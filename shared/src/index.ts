@@ -1,0 +1,8 @@
+// Everything the server and the web app both need to agree on lives in this package:
+// the allowed values (statuses, priorities...) and the shapes of API requests and responses.
+// The schemas are written with Zod, so the same definition gives us:
+//   - TypeScript types (z.infer) for the server and the web app,
+//   - runtime validation of incoming requests on the server,
+//   - the OpenAPI description of the API (see server/src/openapi.ts).
+export * from "./domain";
+export * from "./api";
