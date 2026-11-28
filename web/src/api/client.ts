@@ -1,0 +1,50 @@
+import type { ApiError } from "@workhub/shared";
+
+/** Thrown for any non-2xx answer. Carries the API's error code, e.g. "not_found". */
+export class ApiRequestError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly details: unknown;
+
+  constructor(status: number, code: string, message: string, details?: unknown) {
+    super(message);
+    this.name = "ApiRequestError";
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
+}
+
+/**
+ * Calls the API and returns the parsed JSON response.
+ * Paths are relative to /api, e.g. apiFetch("/health").
+ */
+export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  headers.set("Accept", "application/json");
+  if (init.body !== undefined) headers.set("Content-Type", "application/json");
+
+  const res = await fetch(`/api${path}`, { ...init, headers });
+  if (res.status === 204) return undefined as T;
+
+  const body: unknown = await res.json().catch(() => null);
+  if (!res.ok) {
+    const error = (body as ApiError | null)?.error;
+    throw new ApiRequestError(
+      res.status,
+      error?.code ?? "http_error",
+      error?.message ?? `The API answered ${res.status} ${res.statusText}`,
+      error?.details,
+    );
+  }
+  return body as T;
+}
+
+export const api = {
+  get: <T>(path: string) => apiFetch<T>(path),
+  post: <T>(path: string, body: unknown) =>
+    apiFetch<T>(path, { method: "POST", body: JSON.stringify(body) }),
+  patch: <T>(path: string, body: unknown) =>
+    apiFetch<T>(path, { method: "PATCH", body: JSON.stringify(body) }),
+  delete: (path: string) => apiFetch<void>(path, { method: "DELETE" }),
+};

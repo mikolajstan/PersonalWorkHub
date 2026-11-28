@@ -1,0 +1,74 @@
+import { AppShell, Burger, Group, NavLink, Title } from "@mantine/core";
+import { useDisclosure } from "@mantine/hooks";
+import { IconApi, IconChartBar, IconChecklist, IconUsers, type Icon } from "@tabler/icons-react";
+import { Link, Outlet, useLocation } from "react-router";
+import { ApiStatus } from "./ApiStatus";
+import { ColorSchemeToggle } from "./ColorSchemeToggle";
+
+const NAV_ITEMS: { to: string; label: string; icon: Icon }[] = [
+  { to: "/tasks", label: "Tasks", icon: IconChecklist },
+  { to: "/clients", label: "Clients", icon: IconUsers },
+  { to: "/dashboard", label: "Dashboard", icon: IconChartBar },
+];
+
+/** The frame around every page: top bar, side navigation, and the page itself. */
+export function AppLayout() {
+  const [navOpened, nav] = useDisclosure();
+  const { pathname } = useLocation();
+
+  return (
+    <AppShell
+      header={{ height: 56 }}
+      navbar={{ width: 220, breakpoint: "sm", collapsed: { mobile: !navOpened } }}
+      padding="md"
+    >
+      <AppShell.Header>
+        <Group h="100%" px="md" justify="space-between">
+          <Group gap="sm">
+            <Burger
+              opened={navOpened}
+              onClick={nav.toggle}
+              hiddenFrom="sm"
+              size="sm"
+              aria-label="Toggle navigation"
+            />
+            <Title order={4}>Work Hub</Title>
+          </Group>
+          <Group gap="sm">
+            <ApiStatus />
+            <ColorSchemeToggle />
+          </Group>
+        </Group>
+      </AppShell.Header>
+
+      <AppShell.Navbar p="xs">
+        <AppShell.Section grow>
+          {NAV_ITEMS.map(({ to, label, icon: ItemIcon }) => (
+            <NavLink
+              key={to}
+              component={Link}
+              to={to}
+              label={label}
+              leftSection={<ItemIcon size={18} stroke={1.6} />}
+              active={pathname.startsWith(to)}
+              onClick={nav.close}
+            />
+          ))}
+        </AppShell.Section>
+        <AppShell.Section>
+          <NavLink
+            href="/api/docs"
+            target="_blank"
+            label="API docs"
+            description="Try the API in your browser"
+            leftSection={<IconApi size={18} stroke={1.6} />}
+          />
+        </AppShell.Section>
+      </AppShell.Navbar>
+
+      <AppShell.Main>
+        <Outlet />
+      </AppShell.Main>
+    </AppShell>
+  );
+}
