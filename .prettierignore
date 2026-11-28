@@ -1,0 +1,4 @@
+package-lock.json
+server/drizzle/meta/
+dist/
+data/
