@@ -2,7 +2,7 @@
 
 A local personal dashboard for managing projects, clients and everyday tasks. It runs on your own computer, in the browser, on macOS, Windows or Linux.
 
-What it does, and why, is described in [docs/spec.md](docs/spec.md). Steps 1 and 2 of 3 are done: tasks (with checklists, subtasks, tags and their history), clients, projects, passports and settings all work. Alerts and the dashboard come in step 3.
+What it does, and why, is described in [docs/spec.md](docs/spec.md). All three steps of the first version are done: tasks (with checklists, subtasks, tags and their history), clients, projects, passports, alerts, the dashboard and settings all work.
 
 Nothing is ever deleted: tasks are cancelled, and groups, clients, projects and tags are marked as deleted and can be restored (turn on **Show deleted**).
 
@@ -30,6 +30,8 @@ npm start
 ```
 
 This builds the web app and serves everything from one program at **http://localhost:4310**. It's lighter than `npm run dev` and doesn't reload when files change, so use it when you're using the app rather than working on it.
+
+Alerts only come while the app is open in a browser tab, so keep it open while you work (a pinned tab is handy). To get them as notifications from your computer, even when the tab is hidden, open **Settings** and click **Turn on notifications**. The tab's title shows how many tasks need you today, like `(3) Work Hub`.
 
 ## Commands
 
