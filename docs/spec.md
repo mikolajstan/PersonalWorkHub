@@ -39,7 +39,7 @@ It runs locally in the browser, works on macOS, Windows and Linux, and is built 
 
 | Term               | Meaning                                                                                                                                                                                                                                                 |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Group**          | Where work comes from: Netivo, My clients, Internal. Editable; another contractor can become a new group. Every client belongs to at most one group.                                                                                                    |
+| **Group**          | Where work comes from: Netivo, My clients, Internal. Editable; another contractor can become a new group. Every client belongs to at most one group. Each group has a colour, used for it everywhere, including the dashboard's charts.                 |
 | **Client**         | A company or person I work for, or myself. Netivo itself can be a client in the Netivo group, holding internal Netivo projects such as website optimization or backups.                                                                                 |
 | **Project**        | Something done for one client: a website, a retainer, an internal effort. Optional: a task can belong to a client without a project.                                                                                                                    |
 | **Passport**       | Information about a client or project: domain, guidelines (how to work with them, in Markdown), and any number of custom fields such as "Hosting: OVH" or "CMS: WordPress". Every part is optional. A project's passport adds to its client's passport. |
@@ -47,7 +47,7 @@ It runs locally in the browser, works on macOS, Windows and Linux, and is built 
 | **Subtask**        | A full task (its own status, notes and timestamps) that belongs to a parent task. One level deep.                                                                                                                                                       |
 | **Checklist item** | A quick step inside a task. Only text and done/not done.                                                                                                                                                                                                |
 | **Tag**            | A free label on tasks, for anything groups and projects don't cover ("waiting for content", "SEO").                                                                                                                                                     |
-| **Stuck task**     | A task that has stayed In progress or Waiting for 14 days without changing status.                                                                                                                                                                      |
+| **Stuck task**     | A task that has stayed In progress or Waiting for 14 days (changeable in Settings) without changing status.                                                                                                                                             |
 
 ## 4. Task lifecycle
 
@@ -86,6 +86,7 @@ Implemented in [`server/src/db/schema.ts`](../server/src/db/schema.ts). All ids 
 | `task_events`       | task, type, fromStatus, toStatus, createdAt                                                                               | The history of a task.                                                  |
 | `checklist_items`   | task, text, done, doneAt, position                                                                                        |                                                                         |
 | `tags`, `task_tags` | name, color, deletedAt                                                                                                    | Many tags per task. A deleted tag disappears from tasks until restored. |
+| `settings`          | stuckAfterDays                                                                                                            | One row, created by the migration. The app only updates it.             |
 
 Rules the API enforces:
 
@@ -99,8 +100,8 @@ Rules the API enforces:
 
 - **Tasks** (home): quick-add bar at the top; list filtered by status, group, client, project, tag, priority and due date; views for _Open_, _Today_ (due today or overdue), _Next 7 days_, _Stuck_, _Done_ (latest first) and _All_. Clicking a task opens a side panel with notes, checklist, subtasks, tags, CRM link and history.
 - **Clients**: clients grouped by group. A client page shows its passport, its projects and its tasks. A project page shows the project's passport, its client's passport, and its tasks.
-- **Dashboard**: tasks finished per week by group, open tasks per client, how long tasks take from start to end, stuck tasks.
-- **Settings**: groups and tags. Step 3 adds the number of days before a task counts as stuck, and notifications.
+- **Dashboard**: see section 9.
+- **Settings**: groups and tags, the number of days before a task counts as stuck (14 unless changed), and notifications (turn them on, send a test one).
 
 ## 7. API
 
@@ -112,6 +113,8 @@ Everything the web app does goes through the API, so any other tool can do the s
 - Tasks carry `externalId` and `externalUrl`, so an integration can find the task it created earlier.
 
 - Resources: `groups`, `clients`, `projects`, `tags`, `tasks` and `checklist-items`. A client's or project's custom passport fields travel inside it as one list, replaced as a whole when saved. A task comes with its tags, and `GET /api/tasks/{id}` adds its checklist, subtasks and history.
+- `GET /api/settings` and `PATCH /api/settings` read and change the settings (one record).
+- `GET /api/dashboard?weeks=12&timeZone=Europe/Warsaw` answers every number on the dashboard in one go, counted in the given time zone.
 - Lists answer `{ "items": [...], "total": 42 }`.
 
 ### Deleting
@@ -122,23 +125,38 @@ Nothing is ever really deleted:
 - Tasks have no `DELETE`. Set their status to `cancelled` instead.
 - The only things removed for real are a task's checklist lines and a passport's custom fields, since changing those is like editing text.
 
-## 8. Alerts (step 3)
+## 8. Alerts
 
-The app is expected to stay open in a pinned browser tab during the workday. A task with `remindAt` shows a browser notification at that time, and the tab title shows how many tasks are due. This keeps working when the app moves to a server. Alerts while the browser is closed are left for the menu bar widget or web push later.
+The app is expected to stay open in a browser tab during the workday (a pinned tab works well). This keeps working when the app moves to a server.
 
-## 9. Security and privacy
+- When a task's alert time (`remindAt`) comes, a message shows inside the app with three buttons: **Open**, **In 10 min** and **In 1 hour**. If notifications are turned on in Settings, the computer shows a notification too, even when the tab is behind other windows; clicking it brings the app forward with the task open.
+- The app looks at the clock every 20 seconds and asks the API for changes every minute, so an alert made by another tool shows up too. Browsers slow down background tabs, so an alert can come up to about a minute late.
+- Each alert shows once in a browser, which remembers the ones it showed. An alert missed by more than 12 hours, for example overnight while the app was closed, doesn't pop up when the app opens.
+- Once an alert time has passed, the task's panel offers to set it again: in 10 minutes, in 1 hour, or tomorrow at 9:00.
+- The tab title counts the open tasks that need you: due today or earlier, or with an alert that has passed. For example `(3) Work Hub`.
+- Alerts while the browser is closed are left for the menu bar widget or web push later.
+
+## 9. Dashboard
+
+- **Now**: four numbers (open tasks, due today including overdue ones, stuck, done this week), each opening its list of tasks. Open tasks per client, most first, with bars in the colour of the client's group; clicking a client opens it. The five tasks stuck the longest.
+- **Over the last 4 weeks, 12 weeks, 6 months or a year**: tasks finished per week, split by group, and how long tasks took from their first move to In progress until Done (the median, and how many fell in each range from "under a day" to "over 4 weeks"). Cancelled tasks and subtasks don't count as finished.
+- Days and weeks are counted in the browser's time zone, and weeks start on Monday.
+- Hovering a bar, or moving to it with the keyboard, shows the numbers behind it; on a phone, tap a week. The weekly chart and the per-client chart can also be switched to a table of the same numbers.
+- Colours follow the groups. Tasks without a group are gray, so new groups get a colour from an order that stays easy to tell apart, also for colour-blind eyes, and the starting Internal group became orange (it was gray before the dashboard came).
+
+## 10. Security and privacy
 
 - Data stays on this computer, in one SQLite file (`data/workhub.sqlite`). Back it up by copying that file while the app is stopped.
 - There is no login yet, so the server only listens on `127.0.0.1` and only answers requests addressed to `localhost` (this blocks other web pages from reading it through DNS rebinding).
 - Before the app goes on a server, it needs logins (and then profiles), HTTPS, and API keys for integrations.
 
-## 10. Roadmap
+## 11. Roadmap
 
 1. **Spec and skeleton** (done): this document, the project setup, the database tables, the API foundation and docs page, the web app shell.
 2. **Clients, projects and tasks** (done): the API and screens for everything in sections 3 to 7.
-3. **Alerts and dashboard**: notifications, stuck-task flags, charts.
+3. **Alerts and dashboard** (done): sections 8 and 9.
 
-## 11. Decisions from review
+## 12. Decisions from review
 
 Answered on 2026-11-29:
 

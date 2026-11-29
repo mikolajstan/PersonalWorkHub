@@ -1,0 +1,24 @@
+/*
+ * Styles that need :hover or :focus-visible, which inline styles can't express. Vite turns the
+ * class names into unique ones, so they can't clash with other files.
+ */
+
+/* A part of a chart the pointer or keyboard is on gets a light wash, to show it responds. */
+.target {
+  border-radius: var(--mantine-radius-sm);
+  transition: background-color 80ms;
+}
+
+.target:hover,
+.target:focus-visible {
+  background-color: var(--mantine-color-default-hover);
+}
+
+/* A number tile that links to its list of tasks. */
+.tile {
+  transition: background-color 80ms;
+}
+
+.tile:hover {
+  background-color: var(--mantine-color-default-hover);
+}

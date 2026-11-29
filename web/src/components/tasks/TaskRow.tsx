@@ -8,14 +8,10 @@ import {
   IconListCheck,
   IconSubtask,
 } from "@tabler/icons-react";
-import {
-  CLOSED_TASK_STATUSES,
-  STUCK_AFTER_DAYS,
-  TASK_PRIORITY_LABELS,
-  type Task,
-} from "@workhub/shared";
+import { CLOSED_TASK_STATUSES, TASK_PRIORITY_LABELS, type Task } from "@workhub/shared";
+import dayjs from "dayjs";
 import { useUpdateTask } from "../../api/tasks";
-import { dueLabel, PRIORITY_COLORS } from "../../lib/format";
+import { dueLabel, formatDate, PRIORITY_COLORS } from "../../lib/format";
 import { StatusMenu } from "./StatusMenu";
 import { useOpenTask } from "./useOpenTask";
 
@@ -32,6 +28,8 @@ export function TaskRow({ task, hideClient = false, hideProject = false }: TaskR
   const updateTask = useUpdateTask();
   const { openTask } = useOpenTask();
   const closed = CLOSED_TASK_STATUSES.includes(task.status);
+  // Whole days since the last status change, shown on the Stuck badge.
+  const stuckDays = dayjs().diff(task.statusChangedAt, "day");
   const due = task.dueDate ? dueLabel(task.dueDate) : null;
 
   const meta = [hideClient ? null : task.clientName, hideProject ? null : task.projectName].filter(
@@ -85,7 +83,7 @@ export function TaskRow({ task, hideClient = false, hideProject = false }: TaskR
               )}
               {task.title}
               {task.isStuck && (
-                <Tooltip label={`No status change for ${STUCK_AFTER_DAYS} days or more`}>
+                <Tooltip label={`No status change since ${formatDate(task.statusChangedAt)}`}>
                   <Badge
                     size="xs"
                     color="red"
@@ -94,7 +92,7 @@ export function TaskRow({ task, hideClient = false, hideProject = false }: TaskR
                     ml={6}
                     style={{ verticalAlign: 1 }}
                   >
-                    Stuck
+                    Stuck {stuckDays} days
                   </Badge>
                 </Tooltip>
               )}

@@ -11,3 +11,5 @@ export * from "./groups";
 export * from "./clients";
 export * from "./tags";
 export * from "./tasks";
+export * from "./settings";
+export * from "./dashboard";

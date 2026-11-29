@@ -28,8 +28,13 @@ export const CLOSED_TASK_STATUSES: readonly TaskStatus[] = ["done", "cancelled"]
 /** A task in one of these statuses counts as stuck when its status hasn't changed for a while. */
 export const STUCK_TASK_STATUSES: readonly TaskStatus[] = ["in_progress", "waiting"];
 
-/** How many days without a status change make an in-progress or waiting task "stuck". */
-export const STUCK_AFTER_DAYS = 14;
+/**
+ * How many days without a status change make an in-progress or waiting task "stuck", unless
+ * changed in Settings, and the range Settings accepts.
+ */
+export const DEFAULT_STUCK_AFTER_DAYS = 14;
+export const STUCK_AFTER_DAYS_MIN = 1;
+export const STUCK_AFTER_DAYS_MAX = 365;
 
 /** Same levels as the macOS Reminders app, so nothing gets lost when switching. */
 export const TASK_PRIORITIES = ["none", "low", "medium", "high"] as const;
@@ -64,3 +69,20 @@ export const COLORS = [
   "orange",
 ] as const;
 export type Color = (typeof COLORS)[number];
+
+/**
+ * The colours new groups get when none is chosen: the first one no other group has. In this
+ * order, groups next to each other in the dashboard's charts stay easy to tell apart, also for
+ * colour-blind eyes (checked with a colour-vision simulation). Gray isn't in it: the dashboard
+ * uses gray for tasks without a group.
+ */
+export const GROUP_COLOR_ORDER = [
+  "blue",
+  "teal",
+  "orange",
+  "grape",
+  "yellow",
+  "cyan",
+  "pink",
+  "lime",
+] as const satisfies readonly Color[];

@@ -13,11 +13,10 @@ import {
   TextInput,
   Title,
 } from "@mantine/core";
-import { DatePickerInput, DateTimePicker } from "@mantine/dates";
+import { DatePickerInput } from "@mantine/dates";
 import {
   IconAlertTriangle,
   IconArrowBackUp,
-  IconBell,
   IconCalendar,
   IconExternalLink,
   IconPencil,
@@ -31,7 +30,6 @@ import {
   type TaskPriority,
   type TaskUpdate,
 } from "@workhub/shared";
-import dayjs from "dayjs";
 import { useState, type ReactNode } from "react";
 import { useTags } from "../../api/tags";
 import { useUpdateTask } from "../../api/tasks";
@@ -39,6 +37,7 @@ import { formatDateTime, fromNow } from "../../lib/format";
 import { useDraft } from "../../lib/useDraft";
 import { EditableText } from "../EditableText";
 import { Markdown } from "../Markdown";
+import { AlertField } from "./AlertField";
 import { ChecklistEditor } from "./ChecklistEditor";
 import { ClientProjectPicker } from "./ClientProjectPicker";
 import { QuickAddTask } from "./QuickAddTask";
@@ -113,16 +112,7 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
         />
       </Group>
 
-      <DateTimePicker
-        label="Alert"
-        description="Notifications for alerts arrive in the next update; the time is already saved."
-        placeholder="No alert"
-        leftSection={<IconBell size={16} />}
-        value={task.remindAt ? dayjs(task.remindAt).format("YYYY-MM-DD HH:mm:ss") : null}
-        onChange={(value) => save({ remindAt: value ? dayjs(value).toISOString() : null })}
-        valueFormat="D MMM YYYY, HH:mm"
-        clearable
-      />
+      <AlertField task={task} onChange={(remindAt) => save({ remindAt })} />
 
       <TagsInput
         label="Tags"

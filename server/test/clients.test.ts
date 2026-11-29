@@ -21,6 +21,27 @@ describe("groups", () => {
     expect(res.body.total).toBe(3);
   });
 
+  it("starts with Internal in orange, so gray stays free for tasks without a group", async () => {
+    const res = await api().get("/api/groups").expect(200);
+    expect(res.body.items.map((g: { color: string }) => g.color)).toEqual([
+      "blue",
+      "teal",
+      "orange",
+    ]);
+  });
+
+  it("gives a new group the first colour from the order that no group has yet", async () => {
+    const first = await api().post("/api/groups").send({ name: "Agency X" }).expect(201);
+    expect(first.body.color).toBe("grape");
+    // A deleted group's colour is free again.
+    await api().delete(`/api/groups/${first.body.id}`).expect(200);
+    const second = await api().post("/api/groups").send({ name: "Agency Y" }).expect(201);
+    expect(second.body.color).toBe("grape");
+    // A colour picked by hand is kept.
+    const third = await api().post("/api/groups").send({ name: "Agency Z", color: "red" });
+    expect(third.body.color).toBe("red");
+  });
+
   it("refuses a second group with the same name, whatever the letter case", async () => {
     const res = await api().post("/api/groups").send({ name: "NETIVO" }).expect(409);
     expect(res.body.error.code).toBe("group_exists");

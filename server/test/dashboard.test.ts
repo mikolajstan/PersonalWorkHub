@@ -1,0 +1,131 @@
+import request from "supertest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { getDashboard } from "../src/services/dashboard";
+import { createTestApp } from "./helpers";
+
+let test: ReturnType<typeof createTestApp>;
+beforeEach(() => {
+  test = createTestApp();
+});
+afterEach(() => test.sqlite.close());
+
+const api = () => request(test.app);
+
+// A fixed "now" so the weeks don't depend on when the tests run: Wednesday 2 December 2026.
+const NOW = new Date("2026-12-02T12:00:00.000Z");
+const dashboard = (timeZone = "Europe/Warsaw", weeks = 4) =>
+  getDashboard(test.db, { timeZone, weeks }, NOW);
+
+async function createTask(body: Record<string, unknown>) {
+  const res = await api().post("/api/tasks").send(body);
+  expect(res.status, JSON.stringify(res.body)).toBe(201);
+  return res.body as { id: number };
+}
+
+/** Moves a task to a status, then rewrites its times, as if it happened in the past. */
+async function finish(id: number, times: { startedAt?: string; endedAt: string }) {
+  if (times.startedAt) await api().patch(`/api/tasks/${id}`).send({ status: "in_progress" });
+  await api().patch(`/api/tasks/${id}`).send({ status: "done" });
+  test.sqlite
+    .prepare("UPDATE tasks SET started_at = ?, ended_at = ? WHERE id = ?")
+    .run(times.startedAt ?? null, times.endedAt, id);
+}
+
+describe("dashboard", () => {
+  it("lists every week and every group, even with no tasks", () => {
+    const d = dashboard();
+    expect(d.today).toBe("2026-12-02");
+    expect(d.finishedPerWeek.map((w) => w.weekStart)).toEqual([
+      "2026-11-09",
+      "2026-11-16",
+      "2026-11-23",
+      "2026-11-30",
+    ]);
+    expect(d.finishedPerWeek.every((w) => w.done.length === 0)).toBe(true);
+    expect(d.groups.map((g) => g.name)).toEqual(["Netivo", "My clients", "Internal", "No group"]);
+    expect(d.summary).toEqual({ open: 0, dueToday: 0, overdue: 0, stuck: 0, doneThisWeek: 0 });
+    expect(d.durations).toMatchObject({ started: 0, notStarted: 0, medianDays: null });
+  });
+
+  it("counts a task in the week it was finished where you are", async () => {
+    const task = await createTask({ title: "Late night" });
+    // Sunday 23:30 in UTC is already Monday 00:30 in Warsaw.
+    await finish(task.id, { endedAt: "2026-11-29T23:30:00.000Z" });
+
+    const weekOf = (timeZone: string) =>
+      dashboard(timeZone).finishedPerWeek.find((w) => w.done.length > 0)?.weekStart;
+    expect(weekOf("Europe/Warsaw")).toBe("2026-11-30");
+    expect(weekOf("UTC")).toBe("2026-11-23");
+    expect(dashboard("Europe/Warsaw").summary.doneThisWeek).toBe(1);
+    expect(dashboard("UTC").summary.doneThisWeek).toBe(0);
+  });
+
+  it("splits finished tasks by group, leaving out cancelled tasks and subtasks", async () => {
+    const { body: acme } = await api().post("/api/clients").send({ name: "Acme", groupId: 1 });
+    const { body: mine } = await api().post("/api/clients").send({ name: "Mine", groupId: 2 });
+    const a = await createTask({ title: "A", clientId: acme.id });
+    const b = await createTask({ title: "B", clientId: mine.id });
+    const c = await createTask({ title: "C" });
+    const sub = await createTask({ title: "Sub", parentId: a.id });
+    const dropped = await createTask({ title: "Dropped", clientId: acme.id });
+    for (const task of [a, b, c, sub]) await finish(task.id, { endedAt: "2026-12-01T10:00:00Z" });
+    await api().patch(`/api/tasks/${dropped.id}`).send({ status: "cancelled" });
+
+    const thisWeek = dashboard().finishedPerWeek.at(-1)!;
+    expect(thisWeek.done).toEqual([
+      { groupId: 1, count: 1 },
+      { groupId: 2, count: 1 },
+      { groupId: null, count: 1 },
+    ]);
+
+    // A deleted group's clients count as having no group, as on the Clients page.
+    await api().delete("/api/groups/2").expect(200);
+    expect(dashboard().finishedPerWeek.at(-1)!.done).toEqual([
+      { groupId: 1, count: 1 },
+      { groupId: null, count: 2 },
+    ]);
+  });
+
+  it("measures how long finished tasks took from start to Done", async () => {
+    const durations = [0.5, 2, 2.5, 10];
+    for (const days of durations) {
+      const task = await createTask({ title: `${days} days` });
+      const endedAt = new Date("2026-12-01T12:00:00Z");
+      const startedAt = new Date(endedAt.getTime() - days * 24 * 60 * 60 * 1000);
+      await finish(task.id, { startedAt: startedAt.toISOString(), endedAt: endedAt.toISOString() });
+    }
+    const quick = await createTask({ title: "Never started" });
+    await finish(quick.id, { endedAt: "2026-12-01T12:00:00Z" });
+
+    const { durations: d } = dashboard();
+    expect(d.started).toBe(4);
+    expect(d.notStarted).toBe(1);
+    expect(d.medianDays).toBe(2.3); // halfway between 2 and 2.5, rounded
+    expect(d.buckets.map((b) => b.count)).toEqual([1, 2, 0, 1, 0, 0]);
+  });
+
+  it("counts open tasks per client, most first", async () => {
+    const { body: acme } = await api().post("/api/clients").send({ name: "Acme", groupId: 1 });
+    const { body: beta } = await api().post("/api/clients").send({ name: "Beta" });
+    await createTask({ title: "A1", clientId: acme.id });
+    const a2 = await createTask({ title: "A2", clientId: acme.id });
+    await createTask({ title: "A2 sub", parentId: a2.id });
+    await createTask({ title: "B1", clientId: beta.id });
+    await createTask({ title: "Done", clientId: beta.id, status: "done" });
+
+    expect(dashboard().openPerClient.map((c) => [c.name, c.count, c.color])).toEqual([
+      ["Acme", 2, "blue"],
+      ["Beta", 1, "gray"],
+    ]);
+    expect(dashboard().summary.open).toBe(3);
+  });
+
+  it("is served at /api/dashboard and checks the time zone", async () => {
+    const res = await api().get("/api/dashboard?timeZone=Europe/Warsaw&weeks=6").expect(200);
+    expect(res.body.finishedPerWeek).toHaveLength(6);
+    expect(res.body.timeZone).toBe("Europe/Warsaw");
+
+    const bad = await api().get("/api/dashboard?timeZone=Mars/Olympus").expect(400);
+    expect(bad.body.error.code).toBe("validation_failed");
+  });
+});

@@ -27,3 +27,44 @@ export function toUtc<T extends string | null | undefined>(value: T): T {
   if (value === null || value === undefined) return value;
   return new Date(value).toISOString() as T;
 }
+
+/** The time zone this computer is set to, e.g. "Europe/Warsaw". */
+export function serverTimeZone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone;
+}
+
+// Building a date formatter is slow compared with using one, so each time zone gets one, once.
+const formatters = new Map<string, Intl.DateTimeFormat>();
+
+/**
+ * The calendar date of a moment in a time zone. A task finished at 23:30 UTC on a Sunday was
+ * finished on Monday in Warsaw: dateInZone(new Date("2026-11-29T23:30:00Z"), "Europe/Warsaw")
+ * is "2026-11-30".
+ */
+export function dateInZone(moment: Date, timeZone: string): string {
+  let formatter = formatters.get(timeZone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    });
+    formatters.set(timeZone, formatter);
+  }
+  const parts = formatter.formatToParts(moment);
+  const part = (type: string) => parts.find((p) => p.type === type)!.value;
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
+/** The Monday of the week a date is in: mondayOf("2026-11-29"), a Sunday, is "2026-11-23". */
+export function mondayOf(date: string): string {
+  const [year, month, day] = date.split("-").map(Number) as [number, number, number];
+  const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay(); // 0 is Sunday
+  return addDays(date, -((weekday + 6) % 7));
+}
+
+/** Days between two moments, as a fraction: 36 hours is 1.5. */
+export function daysBetween(from: string, to: string): number {
+  return (new Date(to).getTime() - new Date(from).getTime()) / DAY_MS;
+}

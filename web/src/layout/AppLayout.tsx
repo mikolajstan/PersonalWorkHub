@@ -9,6 +9,7 @@ import {
   type Icon,
 } from "@tabler/icons-react";
 import { Link, Outlet, useLocation } from "react-router";
+import { AlertWatcher } from "../alerts/AlertWatcher";
 import { TaskDrawer } from "../components/tasks/TaskDrawer";
 import { ApiStatus } from "./ApiStatus";
 import { ColorSchemeToggle } from "./ColorSchemeToggle";
@@ -99,6 +100,8 @@ export function AppLayout() {
 
       {/* The task side panel. It opens on any page when the address has ?task=12. */}
       <TaskDrawer />
+      {/* Shows alerts when their time comes, and the number of tasks due in the tab title. */}
+      <AlertWatcher />
     </AppShell>
   );
 }

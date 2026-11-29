@@ -16,7 +16,6 @@ import {
 import {
   CLOSED_TASK_STATUSES,
   OPEN_TASK_STATUSES,
-  STUCK_AFTER_DAYS,
   STUCK_TASK_STATUSES,
   type Color,
   type Progress,
@@ -33,6 +32,7 @@ import type { Db, DbOrTx } from "../db";
 import { checklistItems, clients, projects, tags, taskEvents, tasks, taskTags } from "../db/schema";
 import { blankToNull, escapeLike } from "../lib/text";
 import { addDays, daysBefore, localDate, nowIso, toUtc } from "../lib/time";
+import { getSettings } from "./settings";
 import { requireActiveClient } from "./clients";
 import { badRequest, notFound } from "./errors";
 import { requireActiveProject } from "./projects";
@@ -111,7 +111,7 @@ function toTasks(db: DbOrTx, rows: TaskRows, now = new Date()): Task[] {
     subtasksByTask.set(parentId!, { done, total });
   }
 
-  const stuckBefore = daysBefore(STUCK_AFTER_DAYS, now);
+  const stuckBefore = daysBefore(getSettings(db).stuckAfterDays, now);
   const none: Progress = { done: 0, total: 0 };
 
   return rows.map(({ task, clientName, groupId, projectName }) => ({
@@ -139,6 +139,8 @@ const SORTS: Record<TaskSort, SQL[]> = {
   created: [desc(tasks.createdAt), desc(tasks.id)],
   updated: [desc(tasks.updatedAt), desc(tasks.id)],
   ended: [sql`${tasks.endedAt} is null`, desc(tasks.endedAt), desc(tasks.id)],
+  alert: [sql`${tasks.remindAt} is null`, asc(tasks.remindAt), asc(tasks.id)],
+  status_changed: [asc(tasks.statusChangedAt), asc(tasks.id)],
 };
 
 /** Lists tasks matching the filters. See TaskListQuerySchema for what each filter means. */
@@ -168,7 +170,7 @@ export function listTasks(db: DbOrTx, filters: TaskListFilters): { items: Task[]
     case "stuck":
       conditions.push(
         inArray(tasks.status, [...STUCK_TASK_STATUSES]),
-        lte(tasks.statusChangedAt, daysBefore(STUCK_AFTER_DAYS)),
+        lte(tasks.statusChangedAt, daysBefore(getSettings(db).stuckAfterDays)),
       );
       break;
     case "closed":
@@ -202,6 +204,8 @@ export function listTasks(db: DbOrTx, filters: TaskListFilters): { items: Task[]
       ),
     );
   }
+  if (filters.hasAlert === "true") conditions.push(isNotNull(tasks.remindAt));
+  if (filters.hasAlert === "false") conditions.push(isNull(tasks.remindAt));
   if (filters.includeSubtasks !== "true") conditions.push(isNull(tasks.parentId));
 
   const where = and(...conditions);
