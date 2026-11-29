@@ -1,0 +1,222 @@
+import {
+  Anchor,
+  Button,
+  Card,
+  CloseButton,
+  Group,
+  Stack,
+  Table,
+  Text,
+  Textarea,
+  TextInput,
+  Title,
+} from "@mantine/core";
+import { IconPencil, IconPlus, IconWorld } from "@tabler/icons-react";
+import type { PassportField } from "@workhub/shared";
+import { useState, type ReactNode } from "react";
+import { looksLikeUrl, toUrl } from "../../lib/format";
+import { Markdown } from "../Markdown";
+
+export interface Passport {
+  domain: string | null;
+  guidelines: string | null;
+  passportFields: PassportField[];
+}
+
+interface PassportCardProps {
+  passport: Passport;
+  /**
+   * Saves the changes. The form closes once the API has saved them, and stays open (with what
+   * you typed) if it refuses. Leave this out to show the passport without an Edit button.
+   */
+  onSave?: (passport: Passport) => Promise<unknown>;
+  /** Explains what this passport is for, shown when it's empty. */
+  emptyHint: string;
+  title?: string;
+  /** Shown at the top right instead of the Edit button, e.g. a link. */
+  headerRight?: ReactNode;
+}
+
+/** A client's or project's passport: domain, how to work with them, and any custom details. */
+export function PassportCard({
+  passport,
+  onSave,
+  emptyHint,
+  title = "Passport",
+  headerRight,
+}: PassportCardProps) {
+  const [editing, setEditing] = useState(false);
+
+  return (
+    <Card withBorder padding="md">
+      <Group justify="space-between" mb="xs">
+        <Title order={4}>{title}</Title>
+        {headerRight}
+        {onSave && !editing && (
+          <Button
+            variant="subtle"
+            size="compact-sm"
+            leftSection={<IconPencil size={14} />}
+            onClick={() => setEditing(true)}
+          >
+            Edit
+          </Button>
+        )}
+      </Group>
+      {editing && onSave ? (
+        <PassportForm
+          passport={passport}
+          onCancel={() => setEditing(false)}
+          onSave={(value) =>
+            onSave(value).then(
+              () => setEditing(false),
+              () => {}, // Stay open. The reason is already shown as a notification.
+            )
+          }
+        />
+      ) : (
+        <PassportView passport={passport} emptyHint={emptyHint} />
+      )}
+    </Card>
+  );
+}
+
+function PassportView({ passport, emptyHint }: { passport: Passport; emptyHint: string }) {
+  const empty = !passport.domain && !passport.guidelines && passport.passportFields.length === 0;
+  if (empty) {
+    return (
+      <Text size="sm" c="dimmed">
+        {emptyHint}
+      </Text>
+    );
+  }
+
+  return (
+    <Stack gap="sm">
+      {passport.domain && (
+        <Group gap={6}>
+          <IconWorld size={16} />
+          <Anchor href={toUrl(passport.domain)} target="_blank" rel="noreferrer" size="sm">
+            {passport.domain}
+          </Anchor>
+        </Group>
+      )}
+      {passport.guidelines && <Markdown>{passport.guidelines}</Markdown>}
+      {passport.passportFields.length > 0 && (
+        <Table withRowBorders={false} verticalSpacing={4} fz="sm">
+          <Table.Tbody>
+            {passport.passportFields.map((field, index) => (
+              <Table.Tr key={index}>
+                <Table.Td c="dimmed" w="35%" style={{ verticalAlign: "top" }}>
+                  {field.label}
+                </Table.Td>
+                <Table.Td style={{ wordBreak: "break-word" }}>
+                  {looksLikeUrl(field.value) ? (
+                    <Anchor href={toUrl(field.value)} target="_blank" rel="noreferrer" size="sm">
+                      {field.value}
+                    </Anchor>
+                  ) : (
+                    field.value
+                  )}
+                </Table.Td>
+              </Table.Tr>
+            ))}
+          </Table.Tbody>
+        </Table>
+      )}
+    </Stack>
+  );
+}
+
+function PassportForm({
+  passport,
+  onSave,
+  onCancel,
+}: {
+  passport: Passport;
+  onSave: (passport: Passport) => void;
+  onCancel: () => void;
+}) {
+  // The form edits a copy; nothing is sent to the API until Save.
+  const [domain, setDomain] = useState(passport.domain ?? "");
+  const [guidelines, setGuidelines] = useState(passport.guidelines ?? "");
+  const [fields, setFields] = useState<PassportField[]>(passport.passportFields);
+
+  const setField = (index: number, change: Partial<PassportField>) =>
+    setFields((current) => current.map((f, i) => (i === index ? { ...f, ...change } : f)));
+
+  return (
+    <Stack gap="sm">
+      <TextInput
+        label="Domain"
+        placeholder="example.com"
+        value={domain}
+        onChange={(event) => setDomain(event.currentTarget.value)}
+      />
+      <Textarea
+        label="Guidelines"
+        description="How to work with them. Markdown works."
+        autosize
+        minRows={3}
+        value={guidelines}
+        onChange={(event) => setGuidelines(event.currentTarget.value)}
+      />
+      <Stack gap={6}>
+        <Text size="sm" fw={500}>
+          Other details
+        </Text>
+        {fields.map((field, index) => (
+          <Group key={index} gap="xs" wrap="nowrap" align="flex-start">
+            <TextInput
+              placeholder="Label, e.g. Hosting"
+              value={field.label}
+              onChange={(event) => setField(index, { label: event.currentTarget.value })}
+              w="35%"
+              aria-label="Detail label"
+            />
+            <TextInput
+              placeholder="Value"
+              value={field.value}
+              onChange={(event) => setField(index, { value: event.currentTarget.value })}
+              style={{ flex: 1 }}
+              aria-label="Detail value"
+            />
+            <CloseButton
+              mt={6}
+              onClick={() => setFields((current) => current.filter((_, i) => i !== index))}
+              aria-label="Remove detail"
+            />
+          </Group>
+        ))}
+        <Button
+          variant="light"
+          size="xs"
+          w="fit-content"
+          leftSection={<IconPlus size={14} />}
+          onClick={() => setFields((current) => [...current, { label: "", value: "" }])}
+        >
+          Add a detail
+        </Button>
+      </Stack>
+      <Group justify="flex-end">
+        <Button variant="default" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button
+          onClick={() =>
+            onSave({
+              domain: domain.trim() || null,
+              guidelines: guidelines.trim() ? guidelines : null,
+              // Lines without a label are left out.
+              passportFields: fields
+                .map((f) => ({ label: f.label.trim(), value: f.value.trim() }))
+                .filter((f) => f.label),
+            })
+          }
+        >
+          Save
+        </Button>
+      </Group>
+    </Stack>
+  );
+}

@@ -1,15 +1,34 @@
 import { AppShell, Burger, Group, NavLink, Title } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import { IconApi, IconChartBar, IconChecklist, IconUsers, type Icon } from "@tabler/icons-react";
+import {
+  IconApi,
+  IconChartBar,
+  IconChecklist,
+  IconSettings,
+  IconUsers,
+  type Icon,
+} from "@tabler/icons-react";
 import { Link, Outlet, useLocation } from "react-router";
+import { TaskDrawer } from "../components/tasks/TaskDrawer";
 import { ApiStatus } from "./ApiStatus";
 import { ColorSchemeToggle } from "./ColorSchemeToggle";
 
-const NAV_ITEMS: { to: string; label: string; icon: Icon }[] = [
+interface NavItem {
+  to: string;
+  label: string;
+  icon: Icon;
+  /** Other pages that belong to this item, so it stays highlighted there. */
+  alsoActiveOn?: string[];
+}
+
+const NAV_ITEMS: NavItem[] = [
   { to: "/tasks", label: "Tasks", icon: IconChecklist },
-  { to: "/clients", label: "Clients", icon: IconUsers },
+  { to: "/clients", label: "Clients", icon: IconUsers, alsoActiveOn: ["/projects"] },
   { to: "/dashboard", label: "Dashboard", icon: IconChartBar },
 ];
+
+const isActive = (item: NavItem, pathname: string) =>
+  [item.to, ...(item.alsoActiveOn ?? [])].some((path) => pathname.startsWith(path));
 
 /** The frame around every page: top bar, side navigation, and the page itself. */
 export function AppLayout() {
@@ -43,19 +62,27 @@ export function AppLayout() {
 
       <AppShell.Navbar p="xs">
         <AppShell.Section grow>
-          {NAV_ITEMS.map(({ to, label, icon: ItemIcon }) => (
+          {NAV_ITEMS.map((item) => (
             <NavLink
-              key={to}
+              key={item.to}
               component={Link}
-              to={to}
-              label={label}
-              leftSection={<ItemIcon size={18} stroke={1.6} />}
-              active={pathname.startsWith(to)}
+              to={item.to}
+              label={item.label}
+              leftSection={<item.icon size={18} stroke={1.6} />}
+              active={isActive(item, pathname)}
               onClick={nav.close}
             />
           ))}
         </AppShell.Section>
         <AppShell.Section>
+          <NavLink
+            component={Link}
+            to="/settings"
+            label="Settings"
+            leftSection={<IconSettings size={18} stroke={1.6} />}
+            active={pathname.startsWith("/settings")}
+            onClick={nav.close}
+          />
           <NavLink
             href="/api/docs"
             target="_blank"
@@ -69,6 +96,9 @@ export function AppLayout() {
       <AppShell.Main>
         <Outlet />
       </AppShell.Main>
+
+      {/* The task side panel. It opens on any page when the address has ?task=12. */}
+      <TaskDrawer />
     </AppShell>
   );
 }

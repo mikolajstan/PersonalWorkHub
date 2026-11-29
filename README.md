@@ -2,7 +2,9 @@
 
 A local personal dashboard for managing projects, clients and everyday tasks. It runs on your own computer, in the browser, on macOS, Windows or Linux.
 
-What it will do, and why, is described in [docs/spec.md](docs/spec.md). This is step 1 of 3: the foundations are in place, and the task and client screens come next.
+What it does, and why, is described in [docs/spec.md](docs/spec.md). Steps 1 and 2 of 3 are done: tasks (with checklists, subtasks, tags and their history), clients, projects, passports and settings all work. Alerts and the dashboard come in step 3.
+
+Nothing is ever deleted: tasks are cancelled, and groups, clients, projects and tags are marked as deleted and can be restored (turn on **Show deleted**).
 
 ## Getting started
 
@@ -67,9 +69,14 @@ The repository is split into three packages (npm "workspaces"), each with its ow
   1. `src/index.ts` starts everything.
   2. `src/app.ts` lists every step a request goes through.
   3. `src/http/route.ts` defines a route once and gets the Express handler, input validation and OpenAPI docs from it.
-  4. `src/routes/` holds the actual endpoints (only `/api/health` so far).
-  5. `src/db/schema.ts` holds the tables, defined with [Drizzle ORM](https://orm.drizzle.team). `server/drizzle/` holds the SQL migrations generated from it, which the server applies on start.
-- **`web/`**: the browser app, built with [React](https://react.dev) and [Vite](https://vite.dev). [Mantine](https://mantine.dev) provides the components, [React Router](https://reactrouter.com) the pages, and [TanStack Query](https://tanstack.com/query) loads data from the API and keeps it fresh. Start at `src/main.tsx`, then `src/router.tsx`.
+  4. `src/routes/` holds the endpoints: one file per resource (tasks, clients, projects, groups, tags). A route only describes the request and the answer, then calls a service.
+  5. `src/services/` holds the rules: what happens when a task changes status, which client a project's task belongs to, and so on. Each function takes the database and plain values, so tests and future tools (an MCP server, an import script) can use the same rules without going through HTTP.
+  6. `src/db/schema.ts` holds the tables, defined with [Drizzle ORM](https://orm.drizzle.team). `server/drizzle/` holds the SQL migrations generated from it, which the server applies on start.
+- **`web/`**: the browser app, built with [React](https://react.dev) and [Vite](https://vite.dev). [Mantine](https://mantine.dev) provides the components, [React Router](https://reactrouter.com) the pages, and [TanStack Query](https://tanstack.com/query) loads data from the API and keeps it fresh. Start at `src/main.tsx`, then `src/router.tsx`. After that:
+  - `src/pages/` has one file per page.
+  - `src/api/` has a small hook for each API call, such as `useTasks()` or `useUpdateTask()`. Pages never call `fetch` themselves.
+  - `src/components/` has the pieces pages share. `components/tasks/` holds the task list, the task side panel and its editors.
+  - `src/lib/` has helpers with no screen of their own, such as date formatting.
 
 In development, Vite serves the web app on port 5310 and forwards every `/api` request to the API server on port 4310. With `npm start`, the API server serves the built web app itself, so there is only one port.
 

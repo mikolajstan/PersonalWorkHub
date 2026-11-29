@@ -97,10 +97,10 @@ Rules the API enforces:
 
 ## 6. Screens
 
-- **Tasks** (home): quick-add bar at the top; list filtered by status, group, client, project, tag, priority and due date; saved views for _Today_, _Upcoming_, _Stuck_ and _Done recently_. Clicking a task opens a side panel with notes, checklist, subtasks, tags, CRM link and history.
-- **Clients**: clients grouped by group. A client page shows its passport, its projects and its tasks. A project page shows the project's passport and tasks.
+- **Tasks** (home): quick-add bar at the top; list filtered by status, group, client, project, tag, priority and due date; views for _Open_, _Today_ (due today or overdue), _Next 7 days_, _Stuck_, _Done_ (latest first) and _All_. Clicking a task opens a side panel with notes, checklist, subtasks, tags, CRM link and history.
+- **Clients**: clients grouped by group. A client page shows its passport, its projects and its tasks. A project page shows the project's passport, its client's passport, and its tasks.
 - **Dashboard**: tasks finished per week by group, open tasks per client, how long tasks take from start to end, stuck tasks.
-- **Settings**: groups, tags, the number of days before a task counts as stuck, notifications.
+- **Settings**: groups and tags. Step 3 adds the number of days before a task counts as stuck, and notifications.
 
 ## 7. API
 
@@ -135,7 +135,7 @@ The app is expected to stay open in a pinned browser tab during the workday. A t
 ## 10. Roadmap
 
 1. **Spec and skeleton** (done): this document, the project setup, the database tables, the API foundation and docs page, the web app shell.
-2. **Clients, projects and tasks** (in progress): the API and screens for everything in sections 3 to 7.
+2. **Clients, projects and tasks** (done): the API and screens for everything in sections 3 to 7.
 3. **Alerts and dashboard**: notifications, stuck-task flags, charts.
 
 ## 11. Decisions from review

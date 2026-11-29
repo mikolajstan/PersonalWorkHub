@@ -13,8 +13,10 @@ export default defineConfig(({ mode }) => {
     plugins: [react()],
     build: {
       // Vite warns above 500 kB, a limit meant for sites loaded over the internet. This app
-      // loads from your own computer, so React + Mantine in one ~520 kB file is fine.
-      chunkSizeWarningLimit: 1000,
+      // loads from your own computer, so one ~1 MB file (mostly React, React Router and
+      // Mantine; about 300 kB compressed) is fine. Splitting it per page would only matter
+      // once the app is hosted, and even then only on the first visit.
+      chunkSizeWarningLimit: 1500,
     },
     server: {
       port: 5310,

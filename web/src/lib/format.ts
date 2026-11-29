@@ -1,0 +1,53 @@
+import type { TaskPriority, TaskStatus } from "@workhub/shared";
+import dayjs from "dayjs";
+import relativeTime from "dayjs/plugin/relativeTime";
+
+dayjs.extend(relativeTime);
+
+/** Mantine colour for each status, used by badges and buttons. */
+export const STATUS_COLORS: Record<TaskStatus, string> = {
+  todo: "gray",
+  in_progress: "blue",
+  waiting: "yellow",
+  done: "green",
+  cancelled: "dark",
+};
+
+export const PRIORITY_COLORS: Record<TaskPriority, string> = {
+  none: "gray",
+  low: "teal",
+  medium: "orange",
+  high: "red",
+};
+
+/** Today's date on this computer, e.g. "2026-11-29". */
+export const todayDate = () => dayjs().format("YYYY-MM-DD");
+
+/** "29 Nov 2026" */
+export const formatDate = (date: string) => dayjs(date).format("D MMM YYYY");
+
+/** "29 Nov 2026, 14:05", in this computer's time zone. */
+export const formatDateTime = (iso: string) => dayjs(iso).format("D MMM YYYY, HH:mm");
+
+/** "3 days ago" */
+export const fromNow = (iso: string) => dayjs(iso).fromNow();
+
+/** A short, friendly label for a due date, with a colour that gets louder as it gets closer. */
+export function dueLabel(dueDate: string, today = todayDate()): { label: string; color: string } {
+  const days = dayjs(dueDate).diff(dayjs(today), "day");
+  if (days < -1) return { label: `${-days} days overdue`, color: "red" };
+  if (days === -1) return { label: "Yesterday", color: "red" };
+  if (days === 0) return { label: "Today", color: "orange" };
+  if (days === 1) return { label: "Tomorrow", color: "yellow" };
+  if (days < 7) return { label: dayjs(dueDate).format("dddd"), color: "gray" };
+  const sameYear = dayjs(dueDate).year() === dayjs(today).year();
+  return { label: dayjs(dueDate).format(sameYear ? "D MMM" : "D MMM YYYY"), color: "gray" };
+}
+
+/** Turns "acme.com" into a link that works; leaves full URLs alone. */
+export function toUrl(domainOrUrl: string): string {
+  return /^https?:\/\//i.test(domainOrUrl) ? domainOrUrl : `https://${domainOrUrl}`;
+}
+
+/** True for text that looks like a web address, so it can be shown as a link. */
+export const looksLikeUrl = (text: string) => /^(https?:\/\/|www\.)\S+$/i.test(text.trim());
