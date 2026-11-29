@@ -1,7 +1,10 @@
 // Entry point of the web app: sets up the providers every page relies on, then draws the router.
 import "@mantine/core/styles.css";
+import "@mantine/dates/styles.css";
+import "@mantine/notifications/styles.css";
 
 import { MantineProvider } from "@mantine/core";
+import { Notifications } from "@mantine/notifications";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -20,6 +23,8 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     {/* Mantine: the component library (buttons, layout, forms) and the light/dark theme. */}
     <MantineProvider theme={theme} defaultColorScheme="auto">
+      {/* Where pop-up messages appear, e.g. when the API refuses a change. */}
+      <Notifications position="bottom-right" />
       <QueryClientProvider client={queryClient}>
         {/* React Router: decides which page to show for the current address. */}
         <RouterProvider router={router} />

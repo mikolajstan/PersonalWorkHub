@@ -11,7 +11,7 @@ export function DashboardPage() {
         "Tasks finished per week, split by group (Netivo, My clients, Internal)",
         "Open tasks per client",
         "How long tasks take from start to end",
-        "Tasks stuck in progress for too long",
+        "Tasks stuck In progress or Waiting for too long",
       ]}
     />
   );

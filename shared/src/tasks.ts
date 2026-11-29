@@ -1,0 +1,239 @@
+import { z } from "zod";
+import {
+  ColorSchema,
+  DateSchema,
+  IdQuerySchema,
+  IdSchema,
+  listOf,
+  TimestampSchema,
+} from "./common";
+import { TASK_EVENT_TYPES, TASK_PRIORITIES, TASK_STATUSES } from "./domain";
+
+export const TaskStatusSchema = z.enum(TASK_STATUSES).meta({
+  id: "TaskStatus",
+  description: "Where the task is in its lifecycle.",
+});
+
+export const TaskPrioritySchema = z.enum(TASK_PRIORITIES).meta({
+  id: "TaskPriority",
+  description: "How urgent the task is.",
+});
+
+// ---------------------------------------------------------------------------
+// What the API returns
+// ---------------------------------------------------------------------------
+
+export const TaskTagSchema = z
+  .object({ id: IdSchema, name: z.string(), color: ColorSchema })
+  .meta({ id: "TaskTag" });
+export type TaskTag = z.infer<typeof TaskTagSchema>;
+
+export const ProgressSchema = z
+  .object({ done: z.number().int(), total: z.number().int() })
+  .meta({ id: "Progress" });
+export type Progress = z.infer<typeof ProgressSchema>;
+
+export const TaskSchema = z
+  .object({
+    id: IdSchema,
+    title: z.string(),
+    notes: z
+      .string()
+      .nullable()
+      .meta({ description: "What needs to be done and how, in Markdown." }),
+    status: TaskStatusSchema,
+    priority: TaskPrioritySchema,
+
+    clientId: IdSchema.nullable(),
+    clientName: z.string().nullable(),
+    groupId: IdSchema.nullable().meta({ description: "The client's group. Read-only." }),
+    projectId: IdSchema.nullable(),
+    projectName: z.string().nullable(),
+    parentId: IdSchema.nullable().meta({ description: "Set when this is a subtask." }),
+
+    dueDate: DateSchema.nullable(),
+    remindAt: TimestampSchema.nullable().meta({ description: "When to show an alert." }),
+    externalId: z.string().nullable().meta({ description: "Id of this task in another system." }),
+    externalUrl: z
+      .string()
+      .nullable()
+      .meta({ description: "Link to this task in another system." }),
+    position: z.number(),
+
+    tags: z.array(TaskTagSchema),
+    checklistProgress: ProgressSchema,
+    subtaskProgress: ProgressSchema.meta({ description: "Closed subtasks out of all subtasks." }),
+    isStuck: z.boolean().meta({
+      description: "In progress or waiting, with no status change for 14 days or more.",
+    }),
+
+    createdAt: TimestampSchema,
+    updatedAt: TimestampSchema,
+    statusChangedAt: TimestampSchema,
+    startedAt: TimestampSchema.nullable().meta({ description: "First move to in_progress." }),
+    endedAt: TimestampSchema.nullable().meta({ description: "Move to done or cancelled." }),
+  })
+  .meta({ id: "Task" });
+export type Task = z.infer<typeof TaskSchema>;
+
+export const ChecklistItemSchema = z
+  .object({
+    id: IdSchema,
+    taskId: IdSchema,
+    text: z.string(),
+    done: z.boolean(),
+    doneAt: TimestampSchema.nullable(),
+    position: z.number(),
+    createdAt: TimestampSchema,
+    updatedAt: TimestampSchema,
+  })
+  .meta({ id: "ChecklistItem" });
+export type ChecklistItem = z.infer<typeof ChecklistItemSchema>;
+
+export const TaskEventSchema = z
+  .object({
+    id: IdSchema,
+    type: z.enum(TASK_EVENT_TYPES),
+    fromStatus: TaskStatusSchema.nullable(),
+    toStatus: TaskStatusSchema.nullable(),
+    createdAt: TimestampSchema,
+  })
+  .meta({ id: "TaskEvent" });
+export type TaskEvent = z.infer<typeof TaskEventSchema>;
+
+export const TaskDetailSchema = TaskSchema.extend({
+  parent: z.object({ id: IdSchema, title: z.string() }).nullable(),
+  checklist: z.array(ChecklistItemSchema),
+  subtasks: z.array(TaskSchema),
+  events: z.array(TaskEventSchema).meta({ description: "History, oldest first." }),
+}).meta({ id: "TaskDetail" });
+export type TaskDetail = z.infer<typeof TaskDetailSchema>;
+
+export const TaskListSchema = listOf(TaskSchema, "TaskList");
+export type TaskList = z.infer<typeof TaskListSchema>;
+
+// ---------------------------------------------------------------------------
+// What the API accepts
+// ---------------------------------------------------------------------------
+
+const taskFields = {
+  title: z.string().trim().min(1).max(500).meta({ example: "Fix the header on mobile" }),
+  notes: z.string().max(50_000).nullable(),
+  status: TaskStatusSchema,
+  priority: TaskPrioritySchema,
+  clientId: IdSchema.nullable().meta({ description: "Filled in from the project when left out." }),
+  projectId: IdSchema.nullable(),
+  parentId: IdSchema.nullable().meta({ description: "Makes this a subtask of that task." }),
+  dueDate: DateSchema.nullable(),
+  remindAt: z.iso
+    .datetime({ offset: true })
+    .nullable()
+    .meta({ description: "When to show an alert. Any time zone; stored in UTC." }),
+  externalId: z.string().trim().max(200).nullable(),
+  externalUrl: z
+    .url({ protocol: /^https?$/ })
+    .max(2000)
+    .nullable(),
+  tags: z
+    .array(z.string().trim().min(1).max(50))
+    .max(20)
+    .meta({ description: "Tag names. Tags that don't exist yet are created." }),
+};
+
+export const TaskCreateSchema = z
+  .object({
+    title: taskFields.title,
+    notes: taskFields.notes.optional(),
+    status: taskFields.status.optional(),
+    priority: taskFields.priority.optional(),
+    clientId: taskFields.clientId.optional(),
+    projectId: taskFields.projectId.optional(),
+    parentId: taskFields.parentId.optional(),
+    dueDate: taskFields.dueDate.optional(),
+    remindAt: taskFields.remindAt.optional(),
+    externalId: taskFields.externalId.optional(),
+    externalUrl: taskFields.externalUrl.optional(),
+    tags: taskFields.tags.optional(),
+    checklist: z
+      .array(z.string().trim().min(1).max(500))
+      .max(100)
+      .optional()
+      .meta({ description: "Checklist lines to start with." }),
+  })
+  .meta({ id: "TaskCreate" });
+export type TaskCreate = z.infer<typeof TaskCreateSchema>;
+
+export const TaskUpdateSchema = z
+  .object({
+    title: taskFields.title.optional(),
+    notes: taskFields.notes.optional(),
+    status: taskFields.status.optional(),
+    priority: taskFields.priority.optional(),
+    clientId: taskFields.clientId.optional(),
+    projectId: taskFields.projectId.optional(),
+    parentId: taskFields.parentId.optional(),
+    dueDate: taskFields.dueDate.optional(),
+    remindAt: taskFields.remindAt.optional(),
+    externalId: taskFields.externalId.optional(),
+    externalUrl: taskFields.externalUrl.optional(),
+    tags: taskFields.tags.optional().meta({ description: "Replaces all of the task's tags." }),
+    position: z.number().optional(),
+  })
+  .meta({ id: "TaskUpdate" });
+export type TaskUpdate = z.infer<typeof TaskUpdateSchema>;
+
+/** Ready-made filters. The web app's tabs use them, and so can integrations. */
+export const TASK_VIEWS = ["open", "today", "upcoming", "stuck", "closed", "all"] as const;
+export type TaskView = (typeof TASK_VIEWS)[number];
+
+export const TASK_SORTS = ["smart", "due", "created", "updated", "ended"] as const;
+export type TaskSort = (typeof TASK_SORTS)[number];
+
+export const TaskListQuerySchema = z.object({
+  view: z.enum(TASK_VIEWS).optional().meta({
+    description:
+      "open: not done or cancelled (default). today: open and due today or earlier. upcoming: open and due in the next 7 days. stuck: in progress or waiting without a status change for 14 days. closed: done or cancelled. all: everything.",
+  }),
+  status: z
+    .union([TaskStatusSchema, z.array(TaskStatusSchema)])
+    .optional()
+    .meta({ description: "Only these statuses. Repeat the parameter for several." }),
+  priority: TaskPrioritySchema.optional(),
+  groupId: IdQuerySchema.optional(),
+  clientId: IdQuerySchema.optional(),
+  projectId: IdQuerySchema.optional(),
+  tagId: IdQuerySchema.optional(),
+  q: z.string().trim().max(200).optional().meta({ description: "Search in titles and notes." }),
+  includeSubtasks: z
+    .enum(["true", "false"])
+    .optional()
+    .meta({ description: "Also list subtasks as their own rows. Off by default." }),
+  today: DateSchema.optional().meta({
+    description:
+      "Today's date where you are, for the today and upcoming views. Defaults to the server's date.",
+  }),
+  sort: z.enum(TASK_SORTS).optional().meta({
+    description:
+      "smart (default): priority, then due date, then newest. closed lists sort by end time unless set.",
+  }),
+  limit: z.coerce.number().int().min(1).max(1000).optional().meta({ description: "Default 500." }),
+  offset: z.coerce.number().int().min(0).optional(),
+});
+export type TaskListQuery = z.input<typeof TaskListQuerySchema>;
+
+export const ChecklistItemCreateSchema = z
+  .object({ text: z.string().trim().min(1).max(500) })
+  .meta({ id: "ChecklistItemCreate" });
+export type ChecklistItemCreate = z.infer<typeof ChecklistItemCreateSchema>;
+
+export const ChecklistItemUpdateSchema = z
+  .object({
+    text: z.string().trim().min(1).max(500).optional(),
+    done: z.boolean().optional(),
+    position: z.number().optional(),
+  })
+  .meta({ id: "ChecklistItemUpdate" });
+export type ChecklistItemUpdate = z.infer<typeof ChecklistItemUpdateSchema>;
+
+/** The list filters after validation (numbers converted, defaults not yet applied). */
+export type TaskListFilters = z.output<typeof TaskListQuerySchema>;

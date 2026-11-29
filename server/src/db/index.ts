@@ -7,6 +7,9 @@ import * as schema from "./schema";
 
 export type Db = BetterSQLite3Database<typeof schema>;
 
+/** The database, or a transaction on it: helpers that accept this work inside and outside transactions. */
+export type DbOrTx = Db | Parameters<Parameters<Db["transaction"]>[0]>[0];
+
 const MIGRATIONS_DIR = path.resolve(import.meta.dirname, "../../drizzle");
 
 /**

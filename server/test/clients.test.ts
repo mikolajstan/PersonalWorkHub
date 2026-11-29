@@ -1,0 +1,195 @@
+import request from "supertest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createTestApp } from "./helpers";
+
+let test: ReturnType<typeof createTestApp>;
+beforeEach(() => {
+  test = createTestApp();
+});
+afterEach(() => test.sqlite.close());
+
+const api = () => request(test.app);
+
+describe("groups", () => {
+  it("lists the default groups in order", async () => {
+    const res = await api().get("/api/groups").expect(200);
+    expect(res.body.items.map((g: { name: string }) => g.name)).toEqual([
+      "Netivo",
+      "My clients",
+      "Internal",
+    ]);
+    expect(res.body.total).toBe(3);
+  });
+
+  it("refuses a second group with the same name, whatever the letter case", async () => {
+    const res = await api().post("/api/groups").send({ name: "NETIVO" }).expect(409);
+    expect(res.body.error.code).toBe("group_exists");
+  });
+
+  it("marks a group as deleted, hides it, and restores it", async () => {
+    const created = await api().post("/api/groups").send({ name: "Agency X", color: "grape" });
+    expect(created.status).toBe(201);
+    expect(created.body).toMatchObject({ name: "Agency X", color: "grape", position: 4 });
+    const id = created.body.id;
+
+    const deleted = await api().delete(`/api/groups/${id}`).expect(200);
+    expect(deleted.body.deletedAt).not.toBeNull();
+    const visible = await api().get("/api/groups");
+    expect(visible.body.items.map((g: { id: number }) => g.id)).not.toContain(id);
+    const all = await api().get("/api/groups?includeDeleted=true");
+    expect(all.body.items.map((g: { id: number }) => g.id)).toContain(id);
+
+    // Creating it again brings the same group back instead of making a duplicate.
+    const again = await api().post("/api/groups").send({ name: "agency x" }).expect(201);
+    expect(again.body).toMatchObject({ id, name: "agency x", deletedAt: null });
+  });
+});
+
+describe("clients", () => {
+  it("creates a client with a passport and returns it", async () => {
+    const res = await api()
+      .post("/api/clients")
+      .send({
+        name: "Acme",
+        groupId: 1,
+        domain: "acme.com",
+        guidelines: "Always **email** Anna first.",
+        passportFields: [
+          { label: "Hosting", value: "OVH" },
+          { label: "CMS", value: "WordPress" },
+        ],
+      })
+      .expect(201);
+
+    expect(res.body).toMatchObject({
+      name: "Acme",
+      groupId: 1,
+      domain: "acme.com",
+      passportFields: [
+        { label: "Hosting", value: "OVH" },
+        { label: "CMS", value: "WordPress" },
+      ],
+      projectCount: 0,
+      openTaskCount: 0,
+      deletedAt: null,
+    });
+  });
+
+  it("updates only what was sent, and replaces passport fields as a whole", async () => {
+    const { body: client } = await api()
+      .post("/api/clients")
+      .send({ name: "Acme", domain: "acme.com", passportFields: [{ label: "A", value: "1" }] });
+
+    const res = await api()
+      .patch(`/api/clients/${client.id}`)
+      .send({ passportFields: [{ label: "B", value: "2" }], domain: "  " })
+      .expect(200);
+
+    expect(res.body).toMatchObject({
+      name: "Acme",
+      domain: null, // blank text is stored as "nothing"
+      passportFields: [{ label: "B", value: "2" }],
+    });
+  });
+
+  it("won't put a client in a deleted group", async () => {
+    await api().delete("/api/groups/2").expect(200);
+    const res = await api().post("/api/clients").send({ name: "Acme", groupId: 2 }).expect(400);
+    expect(res.body.error.code).toBe("group_deleted");
+  });
+
+  it("counts projects and open tasks", async () => {
+    const { body: client } = await api().post("/api/clients").send({ name: "Acme" });
+    await api().post("/api/projects").send({ clientId: client.id, name: "Site" }).expect(201);
+    await api().post("/api/tasks").send({ title: "One", clientId: client.id }).expect(201);
+    await api().post("/api/tasks").send({ title: "Two", clientId: client.id, status: "done" });
+
+    const res = await api().get(`/api/clients/${client.id}`).expect(200);
+    expect(res.body).toMatchObject({ projectCount: 1, openTaskCount: 1 });
+  });
+
+  // With one client, its id, its project's id and its task's id are all 1, so a count that
+  // compared the wrong ids would still look right. Here no ids line up.
+  it("counts each client's own projects, open tasks and tags when ids don't line up", async () => {
+    await api().post("/api/clients").send({ name: "A" });
+    const { body: b } = await api().post("/api/clients").send({ name: "B" });
+    const { body: c } = await api().post("/api/clients").send({ name: "C" });
+    const { body: site } = await api().post("/api/projects").send({ clientId: c.id, name: "Site" });
+    await api().post("/api/projects").send({ clientId: c.id, name: "Shop" });
+    await api().post("/api/projects").send({ clientId: b.id, name: "Blog" });
+    await api()
+      .post("/api/tasks")
+      .send({ title: "C1", projectId: site.id, tags: ["SEO"] });
+    await api()
+      .post("/api/tasks")
+      .send({ title: "C2", clientId: c.id, tags: ["SEO"] });
+    await api().post("/api/tasks").send({ title: "B1", clientId: b.id });
+
+    const counts = (await api().get("/api/clients")).body.items.map(
+      (x: { name: string; projectCount: number; openTaskCount: number }) => [
+        x.name,
+        x.projectCount,
+        x.openTaskCount,
+      ],
+    );
+    expect(counts).toEqual([
+      ["A", 0, 0],
+      ["B", 1, 1],
+      ["C", 2, 2],
+    ]);
+
+    const projects = (await api().get(`/api/projects?clientId=${c.id}`)).body.items;
+    expect(
+      projects.map((p: { name: string; openTaskCount: number }) => [p.name, p.openTaskCount]),
+    ).toEqual([
+      ["Shop", 0],
+      ["Site", 1],
+    ]);
+
+    const tags = (await api().get("/api/tags")).body.items;
+    expect(tags).toMatchObject([{ name: "SEO", taskCount: 2 }]);
+  });
+
+  it("hides a deleted client and its projects, and keeps everything for a restore", async () => {
+    const { body: client } = await api().post("/api/clients").send({ name: "Acme" });
+    await api().post("/api/projects").send({ clientId: client.id, name: "Site" });
+
+    await api().delete(`/api/clients/${client.id}`).expect(200);
+    expect((await api().get("/api/clients")).body.total).toBe(0);
+    expect((await api().get("/api/projects")).body.total).toBe(0);
+    const stillThere = await api().get(`/api/clients/${client.id}`).expect(200);
+    expect(stillThere.body.deletedAt).not.toBeNull();
+
+    const projectRes = await api().post("/api/projects").send({ clientId: client.id, name: "New" });
+    expect(projectRes.status).toBe(400);
+    expect(projectRes.body.error.code).toBe("client_deleted");
+
+    await api().post(`/api/clients/${client.id}/restore`).expect(200);
+    expect((await api().get("/api/projects")).body.total).toBe(1);
+  });
+
+  it("answers 404 for a client that doesn't exist", async () => {
+    const res = await api().get("/api/clients/999").expect(404);
+    expect(res.body.error.code).toBe("client_not_found");
+  });
+});
+
+describe("projects", () => {
+  it("creates projects with their own passport and lists them per client", async () => {
+    const { body: acme } = await api().post("/api/clients").send({ name: "Acme" });
+    const { body: other } = await api().post("/api/clients").send({ name: "Other" });
+    await api()
+      .post("/api/projects")
+      .send({ clientId: acme.id, name: "Shop", domain: "shop.acme.com" })
+      .expect(201);
+    await api().post("/api/projects").send({ clientId: other.id, name: "Blog" }).expect(201);
+
+    const res = await api().get(`/api/projects?clientId=${acme.id}`).expect(200);
+    expect(res.body.items).toHaveLength(1);
+    expect(res.body.items[0]).toMatchObject({
+      name: "Shop",
+      domain: "shop.acme.com",
+      passportFields: [],
+    });
+  });
+});

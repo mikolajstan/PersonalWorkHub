@@ -1,0 +1,64 @@
+import { Textarea, type TextareaProps } from "@mantine/core";
+import { useRef } from "react";
+import { useDraft } from "../lib/useDraft";
+
+interface EditableTextProps extends Omit<TextareaProps, "value" | "onChange" | "onSave"> {
+  value: string;
+  /** Saves the new text. If it returns a promise that fails, the text goes back to `value`. */
+  onSave: (value: string) => unknown;
+  /** Font size of the text, e.g. a page title. */
+  fontSize?: string;
+}
+
+/**
+ * Text that looks like a heading or a label but can be clicked and edited. It saves when you
+ * press Enter or click elsewhere, and goes back to the old value if left empty, if you press
+ * Escape, or if the API refuses the change (e.g. a group name that's already taken).
+ *
+ * It's a one-line text that wraps when it's too long, rather than an input that cuts it off,
+ * so long titles stay readable on a phone. Line breaks aren't allowed: Enter saves instead.
+ */
+export function EditableText({ value, onSave, fontSize, ...props }: EditableTextProps) {
+  const [draft, setDraft] = useDraft(value);
+  // Escape leaves the field without saving. A ref (not state) because the blur that follows
+  // runs straight away, before React re-renders with new state.
+  const cancelled = useRef(false);
+
+  return (
+    <Textarea
+      variant="unstyled"
+      autosize
+      minRows={1}
+      styles={{
+        input: { fontWeight: 600, fontSize, lineHeight: 1.3, minHeight: 0, paddingBlock: 2 },
+      }}
+      {...props}
+      value={draft}
+      // A pasted line break becomes a space.
+      onChange={(event) => setDraft(event.currentTarget.value.replace(/\s*\n\s*/g, " "))}
+      onBlur={() => {
+        if (cancelled.current) {
+          cancelled.current = false;
+          return;
+        }
+        const trimmed = draft.trim();
+        if (!trimmed) setDraft(value);
+        else if (trimmed !== value) {
+          const result = onSave(trimmed);
+          if (result instanceof Promise) result.catch(() => setDraft(value));
+        }
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") {
+          event.preventDefault(); // no line break
+          event.currentTarget.blur();
+        }
+        if (event.key === "Escape") {
+          cancelled.current = true;
+          setDraft(value);
+          event.currentTarget.blur();
+        }
+      }}
+    />
+  );
+}

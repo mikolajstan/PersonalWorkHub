@@ -15,6 +15,20 @@
       "when": 1795892481072,
       "tag": "0001_seed_client_groups",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1795961094682,
+      "tag": "0002_soft_delete",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1795961099511,
+      "tag": "0003_drop_archived_at",
+      "breakpoints": true
     }
   ]
 }
