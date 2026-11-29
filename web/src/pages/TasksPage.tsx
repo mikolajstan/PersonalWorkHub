@@ -17,6 +17,7 @@ import {
   type TaskView,
 } from "@workhub/shared";
 import { useState } from "react";
+import { useSearchParams } from "react-router";
 import { useClients } from "../api/clients";
 import { useGroups } from "../api/groups";
 import { useTags } from "../api/tags";
@@ -37,9 +38,23 @@ const VIEWS: { value: TaskView; label: string; empty: string }[] = [
 const VIEWS_WITH_SUBTASKS: TaskView[] = ["today", "upcoming", "stuck"];
 
 export function TasksPage() {
-  // Each filter is a piece of React state. Changing one re-renders the page, which builds
-  // a new query, and TaskList loads the matching tasks.
-  const [view, setView] = useState<TaskView>("open");
+  // The view is kept in the address (/tasks?view=stuck), so other pages, like the dashboard,
+  // can link to it. The other filters are React state: changing one re-renders the page,
+  // which builds a new query, and TaskList loads the matching tasks.
+  const [params, setParams] = useSearchParams();
+  const view = VIEWS.find((v) => v.value === params.get("view"))?.value ?? "open";
+  const setView = (value: TaskView) =>
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        if (value === "open") next.delete("view");
+        else next.set("view", value);
+        return next;
+      },
+      // Switching views replaces the address instead of adding a step to the browser history,
+      // so Back still leaves the page.
+      { replace: true },
+    );
   const [groupId, setGroupId] = useState<string | null>(null);
   const [clientId, setClientId] = useState<string | null>(null);
   const [tagId, setTagId] = useState<string | null>(null);

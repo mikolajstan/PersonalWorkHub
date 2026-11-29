@@ -9,9 +9,11 @@ import type { ApiContext } from "./http/route";
 import { serveWebApp } from "./http/web-app";
 import { buildOpenApiDocument, createRegistry } from "./openapi";
 import { clientRoutes } from "./routes/clients";
+import { dashboardRoutes } from "./routes/dashboard";
 import { groupRoutes } from "./routes/groups";
 import { healthRoutes } from "./routes/health";
 import { projectRoutes } from "./routes/projects";
+import { settingsRoutes } from "./routes/settings";
 import { tagRoutes } from "./routes/tags";
 import { taskRoutes } from "./routes/tasks";
 
@@ -44,6 +46,8 @@ export function createApp({ db, config, logRequests = true }: AppOptions): expre
   projectRoutes(api, { db });
   groupRoutes(api, { db });
   tagRoutes(api, { db });
+  settingsRoutes(api, { db });
+  dashboardRoutes(api, { db });
 
   const openApiDocument = buildOpenApiDocument(api.registry, config.version);
   api.router.get("/openapi.json", (_req, res) => {

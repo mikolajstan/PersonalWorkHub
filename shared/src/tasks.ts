@@ -186,13 +186,21 @@ export type TaskUpdate = z.infer<typeof TaskUpdateSchema>;
 export const TASK_VIEWS = ["open", "today", "upcoming", "stuck", "closed", "all"] as const;
 export type TaskView = (typeof TASK_VIEWS)[number];
 
-export const TASK_SORTS = ["smart", "due", "created", "updated", "ended"] as const;
+export const TASK_SORTS = [
+  "smart",
+  "due",
+  "created",
+  "updated",
+  "ended",
+  "alert",
+  "status_changed",
+] as const;
 export type TaskSort = (typeof TASK_SORTS)[number];
 
 export const TaskListQuerySchema = z.object({
   view: z.enum(TASK_VIEWS).optional().meta({
     description:
-      "open: not done or cancelled (default). today: open and due today or earlier. upcoming: open and due in the next 7 days. stuck: in progress or waiting without a status change for 14 days. closed: done or cancelled. all: everything.",
+      "open: not done or cancelled (default). today: open and due today or earlier. upcoming: open and due in the next 7 days. stuck: in progress or waiting without a status change for the number of days set in Settings (14 by default). closed: done or cancelled. all: everything.",
   }),
   status: z
     .union([TaskStatusSchema, z.array(TaskStatusSchema)])
@@ -208,13 +216,16 @@ export const TaskListQuerySchema = z.object({
     .enum(["true", "false"])
     .optional()
     .meta({ description: "Also list subtasks as their own rows. Off by default." }),
+  hasAlert: z.enum(["true", "false"]).optional().meta({
+    description: "true: only tasks with an alert time (remindAt). false: only tasks without one.",
+  }),
   today: DateSchema.optional().meta({
     description:
       "Today's date where you are, for the today and upcoming views. Defaults to the server's date.",
   }),
   sort: z.enum(TASK_SORTS).optional().meta({
     description:
-      "smart (default): priority, then due date, then newest. closed lists sort by end time unless set.",
+      "smart (default): priority, then due date, then newest. due: due date first. created, updated, ended: newest first. alert: earliest alert first. status_changed: longest without a status change first. The closed view sorts by end time unless set.",
   }),
   limit: z.coerce.number().int().min(1).max(1000).optional().meta({ description: "Default 500." }),
   offset: z.coerce.number().int().min(0).optional(),

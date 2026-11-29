@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions, useQuery } from "@tanstack/react-query";
 import type {
   ChecklistItem,
   ChecklistItemUpdate,
@@ -12,10 +12,16 @@ import { queryString } from "../lib/query-string";
 import { api } from "./client";
 import { useApiMutation } from "./mutation";
 
-export function useTasks(query: TaskListQuery) {
-  return useQuery({
+/** How to load a list of tasks, for useQuery. Shared by useTasks and the alert watcher. */
+export const tasksQuery = (query: TaskListQuery) =>
+  queryOptions({
     queryKey: ["tasks", query],
     queryFn: () => api.get<TaskList>(`/tasks${queryString(query)}`),
+  });
+
+export function useTasks(query: TaskListQuery) {
+  return useQuery({
+    ...tasksQuery(query),
     // While new filters load, keep showing the previous list instead of flashing empty.
     placeholderData: keepPreviousData,
   });

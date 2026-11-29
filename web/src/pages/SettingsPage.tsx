@@ -5,6 +5,7 @@ import {
   Card,
   ColorSwatch,
   Group,
+  NumberInput,
   SimpleGrid,
   Skeleton,
   Stack,
@@ -17,14 +18,23 @@ import {
 import { notifications } from "@mantine/notifications";
 import {
   IconArrowBackUp,
+  IconBell,
+  IconBellOff,
   IconChevronDown,
   IconChevronUp,
   IconPlus,
   IconTrash,
 } from "@tabler/icons-react";
 // The shared `Group` type is renamed here, because Mantine also has a <Group> component.
-import { STUCK_AFTER_DAYS, type Color, type Group as ClientGroup, type Tag } from "@workhub/shared";
+import {
+  STUCK_AFTER_DAYS_MAX,
+  STUCK_AFTER_DAYS_MIN,
+  type Color,
+  type Group as ClientGroup,
+  type Tag,
+} from "@workhub/shared";
 import { useState, type ReactNode } from "react";
+import { useDraft } from "../lib/useDraft";
 import {
   useCreateGroup,
   useGroups,
@@ -32,7 +42,9 @@ import {
   useSetGroupDeleted,
   useUpdateGroup,
 } from "../api/groups";
+import { useSettings, useUpdateSettings } from "../api/settings";
 import { useCreateTag, useSetTagDeleted, useTags, useUpdateTag } from "../api/tags";
+import { useNotificationPermission } from "../alerts/useNotificationPermission";
 import { ColorMenu } from "../components/ColorMenu";
 import { EditableText } from "../components/EditableText";
 
@@ -44,15 +56,117 @@ export function SettingsPage() {
         <GroupsCard />
         <TagsCard />
       </SimpleGrid>
-      <Card withBorder padding="md">
-        <Title order={4}>Stuck tasks and alerts</Title>
-        <Text size="sm" c="dimmed" mt={4}>
-          A task counts as stuck when it stays In progress or Waiting for {STUCK_AFTER_DAYS} days
-          without changing status. Changing that number, and browser notifications for alerts, come
-          in the next step.
-        </Text>
-      </Card>
+      <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg">
+        <StuckTasksCard />
+        <NotificationsCard />
+      </SimpleGrid>
     </Stack>
+  );
+}
+
+function StuckTasksCard() {
+  const settings = useSettings();
+  const updateSettings = useUpdateSettings();
+  const saved = settings.data?.stuckAfterDays;
+  // What you type, saved when you leave the box. Empty or out of range goes back.
+  const [draft, setDraft] = useDraft<string | number>(saved ?? "");
+
+  function save() {
+    const days = Number(draft);
+    const valid =
+      Number.isInteger(days) && days >= STUCK_AFTER_DAYS_MIN && days <= STUCK_AFTER_DAYS_MAX;
+    if (!valid || saved === undefined) setDraft(saved ?? "");
+    else if (days !== saved) updateSettings.mutate({ stuckAfterDays: days });
+  }
+
+  return (
+    <Card withBorder padding="md">
+      <Title order={4}>Stuck tasks</Title>
+      <Text size="sm" c="dimmed" mt={4} mb="sm">
+        A task counts as stuck when it stays In progress or Waiting this many days without a status
+        change. Stuck tasks get a red badge, and have their own view on the Tasks page.
+      </Text>
+      {settings.data ? (
+        <NumberInput
+          w={180}
+          label="Days before a task is stuck"
+          min={STUCK_AFTER_DAYS_MIN}
+          max={STUCK_AFTER_DAYS_MAX}
+          allowDecimal={false}
+          allowNegative={false}
+          value={draft}
+          onChange={setDraft}
+          onBlur={save}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") event.currentTarget.blur();
+          }}
+        />
+      ) : (
+        <Skeleton h={60} w={180} />
+      )}
+    </Card>
+  );
+}
+
+function NotificationsCard() {
+  const { state, request } = useNotificationPermission();
+
+  const content: Record<typeof state, ReactNode> = {
+    granted: (
+      <>
+        <Text size="sm">
+          Notifications are on in this browser. When a task's alert time comes, one pops up, even if
+          the app's tab is behind other windows. Keep the app open in a tab while you work, for
+          example as a pinned tab.
+        </Text>
+        <Button
+          variant="default"
+          size="xs"
+          w="fit-content"
+          leftSection={<IconBell size={14} />}
+          onClick={() =>
+            new Notification("Work Hub", {
+              body: "Notifications work. Alerts will look like this.",
+            })
+          }
+        >
+          Send a test notification
+        </Button>
+      </>
+    ),
+    default: (
+      <>
+        <Text size="sm">
+          When a task's alert time comes, a message shows inside the app. Turn on notifications to
+          get them outside the browser too, even when the app's tab is behind other windows.
+        </Text>
+        <Button w="fit-content" leftSection={<IconBell size={16} />} onClick={request}>
+          Turn on notifications
+        </Button>
+      </>
+    ),
+    denied: (
+      <Text size="sm">
+        This browser blocks notifications from the app, so alerts only show inside it. To allow
+        them, click the icon at the left of the address bar, allow Notifications, then reload the
+        page.
+      </Text>
+    ),
+    unsupported: (
+      <Text size="sm">
+        This browser can't show notifications, so alerts only show inside the app.
+      </Text>
+    ),
+  };
+
+  return (
+    <Card withBorder padding="md">
+      <Group gap="xs" mb="sm">
+        {state === "granted" ? <IconBell size={18} /> : <IconBellOff size={18} />}
+        <Title order={4}>Notifications</Title>
+      </Group>
+      <Stack gap="sm">{content[state]}</Stack>
+    </Card>
   );
 }
 

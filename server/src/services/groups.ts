@@ -1,5 +1,11 @@
 import { and, asc, eq, isNull, ne, sql } from "drizzle-orm";
-import type { Color, Group, GroupCreate, GroupUpdate } from "@workhub/shared";
+import {
+  GROUP_COLOR_ORDER,
+  type Color,
+  type Group,
+  type GroupCreate,
+  type GroupUpdate,
+} from "@workhub/shared";
 import type { Db, DbOrTx } from "../db";
 import { clientGroups } from "../db/schema";
 import { nowIso } from "../lib/time";
@@ -48,6 +54,22 @@ function findByName(db: DbOrTx, name: string, exceptId?: number): GroupRow | und
     .get();
 }
 
+/**
+ * The colour for a new group: the first of GROUP_COLOR_ORDER that no group uses. Once all are
+ * taken it starts again from the top (any colour can still be picked in Settings).
+ */
+function nextGroupColor(db: DbOrTx): Color {
+  const used = new Set(
+    db
+      .select({ color: clientGroups.color })
+      .from(clientGroups)
+      .where(isNull(clientGroups.deletedAt))
+      .all()
+      .map((row) => row.color),
+  );
+  return GROUP_COLOR_ORDER.find((color) => !used.has(color)) ?? GROUP_COLOR_ORDER[0];
+}
+
 /** Creates a group. If a deleted group has the same name, it is restored instead. */
 export function createGroup(db: Db, input: GroupCreate): Group {
   return db.transaction((tx) => {
@@ -77,7 +99,7 @@ export function createGroup(db: Db, input: GroupCreate): Group {
       .insert(clientGroups)
       .values({
         name: input.name,
-        color: input.color ?? "gray",
+        color: input.color ?? nextGroupColor(tx),
         position: input.position ?? (last?.position ?? 0) + 1,
       })
       .returning()

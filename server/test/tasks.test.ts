@@ -304,6 +304,31 @@ describe("listing tasks", () => {
     expect(res.body.items.every((t: { isStuck: boolean }) => t.isStuck)).toBe(true);
   });
 
+  it("uses the number of days from the settings", async () => {
+    const task = await createTask({ title: "Slow", status: "in_progress" });
+    const fourDaysAgo = new Date(Date.now() - 4 * 24 * 60 * 60 * 1000).toISOString();
+    test.sqlite
+      .prepare("UPDATE tasks SET status_changed_at = ? WHERE id = ?")
+      .run(fourDaysAgo, task.id);
+    expect(titles(await api().get("/api/tasks?view=stuck"))).toEqual([]);
+
+    await api().patch("/api/settings").send({ stuckAfterDays: 3 }).expect(200);
+    expect(titles(await api().get("/api/tasks?view=stuck"))).toEqual(["Slow"]);
+    expect((await api().get(`/api/tasks/${task.id}`)).body.isStuck).toBe(true);
+  });
+
+  it("lists tasks with an alert, earliest first", async () => {
+    await createTask({ title: "Later", remindAt: "2026-12-02T09:00:00+01:00" });
+    await createTask({ title: "No alert" });
+    await createTask({ title: "Sooner", remindAt: "2026-12-01T09:00:00.000Z" });
+
+    expect(titles(await api().get("/api/tasks?hasAlert=true&sort=alert"))).toEqual([
+      "Sooner",
+      "Later",
+    ]);
+    expect(titles(await api().get("/api/tasks?hasAlert=false"))).toEqual(["No alert"]);
+  });
+
   it("filters by group, client, tag, priority and text", async () => {
     const { body: acme } = await api().post("/api/clients").send({ name: "Acme", groupId: 1 });
     await createTask({ title: "Netivo work", clientId: acme.id, tags: ["SEO"] });

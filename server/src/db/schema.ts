@@ -21,7 +21,14 @@ import {
   text,
   type AnySQLiteColumn,
 } from "drizzle-orm/sqlite-core";
-import { TASK_EVENT_TYPES, TASK_PRIORITIES, TASK_STATUSES } from "@workhub/shared";
+import {
+  DEFAULT_STUCK_AFTER_DAYS,
+  STUCK_AFTER_DAYS_MAX,
+  STUCK_AFTER_DAYS_MIN,
+  TASK_EVENT_TYPES,
+  TASK_PRIORITIES,
+  TASK_STATUSES,
+} from "@workhub/shared";
 
 /** SQL expression for "now" in the same format as JavaScript's Date.toISOString(). */
 const now = sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`;
@@ -228,5 +235,33 @@ export const taskTags = sqliteTable(
   (table) => [
     primaryKey({ columns: [table.taskId, table.tagId] }),
     index("task_tags_tag_id_idx").on(table.tagId),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// Settings
+// ---------------------------------------------------------------------------
+
+/**
+ * Settings for the whole app, kept in a single row (id 1). Each setting is a real column
+ * rather than a key/value pair, so the database checks every value. Once the app has
+ * profiles, each profile can get its own row.
+ */
+export const settings = sqliteTable(
+  "settings",
+  {
+    id: integer("id").primaryKey(),
+    stuckAfterDays: integer("stuck_after_days").notNull().default(DEFAULT_STUCK_AFTER_DAYS),
+    updatedAt: text("updated_at")
+      .notNull()
+      .default(now)
+      .$onUpdate(() => new Date().toISOString()),
+  },
+  (table) => [
+    check("settings_single_row", sql`${table.id} = 1`),
+    check(
+      "settings_stuck_after_days_range",
+      sql`${table.stuckAfterDays} BETWEEN ${sql.raw(String(STUCK_AFTER_DAYS_MIN))} AND ${sql.raw(String(STUCK_AFTER_DAYS_MAX))}`,
+    ),
   ],
 );
