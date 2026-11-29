@@ -1,4 +1,6 @@
-import { z } from "zod";
+// The app's vocabulary as plain values, with no Zod: the web app imports these, and keeping Zod
+// out of this file keeps it out of the web app's download (the web app only needs the types of
+// the API schemas, and types disappear when the code is built).
 
 /**
  * Task statuses, in the order a task usually moves through them.
@@ -7,11 +9,7 @@ import { z } from "zod";
  */
 export const TASK_STATUSES = ["todo", "in_progress", "waiting", "done", "cancelled"] as const;
 
-export const TaskStatusSchema = z.enum(TASK_STATUSES).meta({
-  id: "TaskStatus",
-  description: "Where the task is in its lifecycle.",
-});
-export type TaskStatus = z.infer<typeof TaskStatusSchema>;
+export type TaskStatus = (typeof TASK_STATUSES)[number];
 
 export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
   todo: "To do",
@@ -21,17 +19,22 @@ export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
   cancelled: "Cancelled",
 };
 
+/** Statuses of tasks still to be finished. */
+export const OPEN_TASK_STATUSES: readonly TaskStatus[] = ["todo", "in_progress", "waiting"];
+
 /** Statuses that end a task. Moving into one of them sets the task's `endedAt`. */
 export const CLOSED_TASK_STATUSES: readonly TaskStatus[] = ["done", "cancelled"];
+
+/** A task in one of these statuses counts as stuck when its status hasn't changed for a while. */
+export const STUCK_TASK_STATUSES: readonly TaskStatus[] = ["in_progress", "waiting"];
+
+/** How many days without a status change make an in-progress or waiting task "stuck". */
+export const STUCK_AFTER_DAYS = 14;
 
 /** Same levels as the macOS Reminders app, so nothing gets lost when switching. */
 export const TASK_PRIORITIES = ["none", "low", "medium", "high"] as const;
 
-export const TaskPrioritySchema = z.enum(TASK_PRIORITIES).meta({
-  id: "TaskPriority",
-  description: "How urgent the task is.",
-});
-export type TaskPriority = z.infer<typeof TaskPrioritySchema>;
+export type TaskPriority = (typeof TASK_PRIORITIES)[number];
 
 export const TASK_PRIORITY_LABELS: Record<TaskPriority, string> = {
   none: "None",
@@ -43,3 +46,21 @@ export const TASK_PRIORITY_LABELS: Record<TaskPriority, string> = {
 /** Kinds of entries in a task's history (the `task_events` table). More will be added later. */
 export const TASK_EVENT_TYPES = ["created", "status_changed"] as const;
 export type TaskEventType = (typeof TASK_EVENT_TYPES)[number];
+
+/** Colours the app can show, named after Mantine's palette. */
+export const COLORS = [
+  "gray",
+  "red",
+  "pink",
+  "grape",
+  "violet",
+  "indigo",
+  "blue",
+  "cyan",
+  "teal",
+  "green",
+  "lime",
+  "yellow",
+  "orange",
+] as const;
+export type Color = (typeof COLORS)[number];

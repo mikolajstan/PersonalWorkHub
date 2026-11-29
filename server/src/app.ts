@@ -8,7 +8,12 @@ import { requestLog } from "./http/request-log";
 import type { ApiContext } from "./http/route";
 import { serveWebApp } from "./http/web-app";
 import { buildOpenApiDocument, createRegistry } from "./openapi";
+import { clientRoutes } from "./routes/clients";
+import { groupRoutes } from "./routes/groups";
 import { healthRoutes } from "./routes/health";
+import { projectRoutes } from "./routes/projects";
+import { tagRoutes } from "./routes/tags";
+import { taskRoutes } from "./routes/tasks";
 
 export interface AppOptions {
   db: Db;
@@ -34,7 +39,11 @@ export function createApp({ db, config, logRequests = true }: AppOptions): expre
   api.router.use(express.json({ limit: "1mb" }));
 
   healthRoutes(api, { db, version: config.version });
-  // Next step: client groups, clients, projects, tasks and tags.
+  taskRoutes(api, { db });
+  clientRoutes(api, { db });
+  projectRoutes(api, { db });
+  groupRoutes(api, { db });
+  tagRoutes(api, { db });
 
   const openApiDocument = buildOpenApiDocument(api.registry, config.version);
   api.router.get("/openapi.json", (_req, res) => {

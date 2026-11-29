@@ -36,6 +36,12 @@ const timestamps = () => ({
     .$onUpdate(() => new Date().toISOString()),
 });
 
+/**
+ * Nothing is ever really deleted (see docs/spec.md, "Deleting"). Instead, deletedAt is set,
+ * the record disappears from lists, and clearing it again restores the record.
+ */
+const deletedAt = () => text("deleted_at");
+
 /** SQL list like ('todo', 'done') for CHECK constraints, built from the shared constants. */
 const sqlList = (values: readonly string[]) =>
   sql.raw(`(${values.map((value) => `'${value}'`).join(", ")})`);
@@ -50,6 +56,7 @@ export const clientGroups = sqliteTable("client_groups", {
   name: text("name").notNull().unique(),
   color: text("color").notNull().default("gray"),
   position: integer("position").notNull().default(0),
+  deletedAt: deletedAt(),
   ...timestamps(),
 });
 
@@ -62,7 +69,7 @@ export const clients = sqliteTable(
     groupId: integer("group_id").references(() => clientGroups.id, { onDelete: "set null" }),
     domain: text("domain"),
     guidelines: text("guidelines"),
-    archivedAt: text("archived_at"),
+    deletedAt: deletedAt(),
     ...timestamps(),
   },
   (table) => [index("clients_group_id_idx").on(table.groupId)],
@@ -79,7 +86,7 @@ export const projects = sqliteTable(
     name: text("name").notNull(),
     domain: text("domain"),
     guidelines: text("guidelines"),
-    archivedAt: text("archived_at"),
+    deletedAt: deletedAt(),
     ...timestamps(),
   },
   (table) => [index("projects_client_id_idx").on(table.clientId)],
@@ -203,6 +210,7 @@ export const tags = sqliteTable("tags", {
   id: id(),
   name: text("name").notNull().unique(),
   color: text("color").notNull().default("gray"),
+  deletedAt: deletedAt(),
   ...timestamps(),
 });
 

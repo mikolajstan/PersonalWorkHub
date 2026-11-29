@@ -1,0 +1,476 @@
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  exists,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
+import {
+  CLOSED_TASK_STATUSES,
+  OPEN_TASK_STATUSES,
+  STUCK_AFTER_DAYS,
+  STUCK_TASK_STATUSES,
+  type Color,
+  type Progress,
+  type Task,
+  type TaskCreate,
+  type TaskDetail,
+  type TaskListFilters,
+  type TaskSort,
+  type TaskStatus,
+  type TaskTag,
+  type TaskUpdate,
+} from "@workhub/shared";
+import type { Db, DbOrTx } from "../db";
+import { checklistItems, clients, projects, tags, taskEvents, tasks, taskTags } from "../db/schema";
+import { blankToNull, escapeLike } from "../lib/text";
+import { addDays, daysBefore, localDate, nowIso, toUtc } from "../lib/time";
+import { requireActiveClient } from "./clients";
+import { badRequest, notFound } from "./errors";
+import { requireActiveProject } from "./projects";
+import { resolveTagIds } from "./tags";
+
+type TaskRow = typeof tasks.$inferSelect;
+
+// ---------------------------------------------------------------------------
+// Reading
+// ---------------------------------------------------------------------------
+
+/** Tasks with their client's and project's names, which every list shows. */
+function selectTasks(db: DbOrTx) {
+  return db
+    .select({
+      task: tasks,
+      clientName: clients.name,
+      groupId: clients.groupId,
+      projectName: projects.name,
+    })
+    .from(tasks)
+    .leftJoin(clients, eq(tasks.clientId, clients.id))
+    .leftJoin(projects, eq(tasks.projectId, projects.id));
+}
+
+type TaskRows = ReturnType<ReturnType<typeof selectTasks>["all"]>;
+
+/**
+ * Turns database rows into API tasks. Tags and progress counts for all the rows are loaded
+ * with one query each, instead of one query per task.
+ */
+function toTasks(db: DbOrTx, rows: TaskRows, now = new Date()): Task[] {
+  const ids = rows.map((row) => row.task.id);
+  if (ids.length === 0) return [];
+
+  const tagsByTask = new Map<number, TaskTag[]>();
+  const tagRows = db
+    .select({ taskId: taskTags.taskId, id: tags.id, name: tags.name, color: tags.color })
+    .from(taskTags)
+    .innerJoin(tags, eq(taskTags.tagId, tags.id))
+    .where(and(inArray(taskTags.taskId, ids), isNull(tags.deletedAt)))
+    .orderBy(asc(sql`${tags.name} collate nocase`))
+    .all();
+  for (const { taskId, id, name, color } of tagRows) {
+    tagsByTask.set(taskId, [
+      ...(tagsByTask.get(taskId) ?? []),
+      { id, name, color: color as Color },
+    ]);
+  }
+
+  const checklistByTask = new Map<number, Progress>();
+  const checklistRows = db
+    .select({
+      taskId: checklistItems.taskId,
+      total: sql<number>`count(*)`,
+      done: sql<number>`sum(${checklistItems.done})`,
+    })
+    .from(checklistItems)
+    .where(inArray(checklistItems.taskId, ids))
+    .groupBy(checklistItems.taskId)
+    .all();
+  for (const { taskId, total, done } of checklistRows) checklistByTask.set(taskId, { done, total });
+
+  const subtasksByTask = new Map<number, Progress>();
+  const subtaskRows = db
+    .select({
+      parentId: tasks.parentId,
+      total: sql<number>`count(*)`,
+      done: sql<number>`sum(case when ${inArray(tasks.status, [...CLOSED_TASK_STATUSES])} then 1 else 0 end)`,
+    })
+    .from(tasks)
+    .where(inArray(tasks.parentId, ids))
+    .groupBy(tasks.parentId)
+    .all();
+  for (const { parentId, total, done } of subtaskRows) {
+    subtasksByTask.set(parentId!, { done, total });
+  }
+
+  const stuckBefore = daysBefore(STUCK_AFTER_DAYS, now);
+  const none: Progress = { done: 0, total: 0 };
+
+  return rows.map(({ task, clientName, groupId, projectName }) => ({
+    ...task,
+    clientName,
+    groupId,
+    projectName,
+    tags: tagsByTask.get(task.id) ?? [],
+    checklistProgress: checklistByTask.get(task.id) ?? none,
+    subtaskProgress: subtasksByTask.get(task.id) ?? none,
+    isStuck: isStuck(task, stuckBefore),
+  }));
+}
+
+function isStuck(task: TaskRow, stuckBefore: string): boolean {
+  return STUCK_TASK_STATUSES.includes(task.status) && task.statusChangedAt <= stuckBefore;
+}
+
+const priorityRank = sql`case ${tasks.priority} when 'high' then 0 when 'medium' then 1 when 'low' then 2 else 3 end`;
+const noDueDateLast = sql`${tasks.dueDate} is null`;
+
+const SORTS: Record<TaskSort, SQL[]> = {
+  smart: [priorityRank, noDueDateLast, asc(tasks.dueDate), desc(tasks.createdAt), desc(tasks.id)],
+  due: [noDueDateLast, asc(tasks.dueDate), priorityRank, desc(tasks.createdAt)],
+  created: [desc(tasks.createdAt), desc(tasks.id)],
+  updated: [desc(tasks.updatedAt), desc(tasks.id)],
+  ended: [sql`${tasks.endedAt} is null`, desc(tasks.endedAt), desc(tasks.id)],
+};
+
+/** Lists tasks matching the filters. See TaskListQuerySchema for what each filter means. */
+export function listTasks(db: DbOrTx, filters: TaskListFilters): { items: Task[]; total: number } {
+  const view = filters.view ?? "open";
+  const today = filters.today ?? localDate();
+  const conditions: (SQL | undefined)[] = [];
+
+  switch (view) {
+    case "open":
+      conditions.push(inArray(tasks.status, [...OPEN_TASK_STATUSES]));
+      break;
+    case "today":
+      conditions.push(
+        inArray(tasks.status, [...OPEN_TASK_STATUSES]),
+        isNotNull(tasks.dueDate),
+        lte(tasks.dueDate, today),
+      );
+      break;
+    case "upcoming":
+      conditions.push(
+        inArray(tasks.status, [...OPEN_TASK_STATUSES]),
+        gt(tasks.dueDate, today),
+        lte(tasks.dueDate, addDays(today, 7)),
+      );
+      break;
+    case "stuck":
+      conditions.push(
+        inArray(tasks.status, [...STUCK_TASK_STATUSES]),
+        lte(tasks.statusChangedAt, daysBefore(STUCK_AFTER_DAYS)),
+      );
+      break;
+    case "closed":
+      conditions.push(inArray(tasks.status, [...CLOSED_TASK_STATUSES]));
+      break;
+    case "all":
+      break;
+  }
+
+  if (filters.status) conditions.push(inArray(tasks.status, [filters.status].flat()));
+  if (filters.priority) conditions.push(eq(tasks.priority, filters.priority));
+  if (filters.groupId) conditions.push(eq(clients.groupId, filters.groupId));
+  if (filters.clientId) conditions.push(eq(tasks.clientId, filters.clientId));
+  if (filters.projectId) conditions.push(eq(tasks.projectId, filters.projectId));
+  if (filters.tagId) {
+    conditions.push(
+      exists(
+        db
+          .select({ one: sql`1` })
+          .from(taskTags)
+          .where(and(eq(taskTags.taskId, tasks.id), eq(taskTags.tagId, filters.tagId))),
+      ),
+    );
+  }
+  if (filters.q) {
+    const pattern = `%${escapeLike(filters.q)}%`;
+    conditions.push(
+      or(
+        sql`${tasks.title} like ${pattern} escape '\\'`,
+        sql`${tasks.notes} like ${pattern} escape '\\'`,
+      ),
+    );
+  }
+  if (filters.includeSubtasks !== "true") conditions.push(isNull(tasks.parentId));
+
+  const where = and(...conditions);
+  const sort = filters.sort ?? (view === "closed" ? "ended" : "smart");
+  const rows = selectTasks(db)
+    .where(where)
+    .orderBy(...SORTS[sort])
+    .limit(filters.limit ?? 500)
+    .offset(filters.offset ?? 0)
+    .all();
+  const { total } = db
+    .select({ total: sql<number>`count(*)` })
+    .from(tasks)
+    .leftJoin(clients, eq(tasks.clientId, clients.id))
+    .where(where)
+    .get()!;
+
+  return { items: toTasks(db, rows), total };
+}
+
+/** One task with everything the task panel shows: checklist, subtasks and history. */
+export function getTask(db: DbOrTx, id: number): TaskDetail {
+  const rows = selectTasks(db).where(eq(tasks.id, id)).all();
+  if (rows.length === 0) notFound("task", id);
+  const task = toTasks(db, rows)[0]!;
+
+  const parent = task.parentId
+    ? (db
+        .select({ id: tasks.id, title: tasks.title })
+        .from(tasks)
+        .where(eq(tasks.id, task.parentId))
+        .get() ?? null)
+    : null;
+  const checklist = db
+    .select()
+    .from(checklistItems)
+    .where(eq(checklistItems.taskId, id))
+    .orderBy(asc(checklistItems.position), asc(checklistItems.id))
+    .all();
+  const subtaskRows = selectTasks(db)
+    .where(eq(tasks.parentId, id))
+    .orderBy(asc(tasks.position), asc(tasks.createdAt), asc(tasks.id))
+    .all();
+  const events = db
+    .select({
+      id: taskEvents.id,
+      type: taskEvents.type,
+      fromStatus: taskEvents.fromStatus,
+      toStatus: taskEvents.toStatus,
+      createdAt: taskEvents.createdAt,
+    })
+    .from(taskEvents)
+    .where(eq(taskEvents.taskId, id))
+    .orderBy(asc(taskEvents.createdAt), asc(taskEvents.id))
+    .all();
+
+  return { ...task, parent, checklist, subtasks: toTasks(db, subtaskRows), events };
+}
+
+export function requireTaskRow(db: DbOrTx, id: number): TaskRow {
+  const row = db.select().from(tasks).where(eq(tasks.id, id)).get();
+  if (!row) notFound("task", id);
+  return row;
+}
+
+// ---------------------------------------------------------------------------
+// Rules
+// ---------------------------------------------------------------------------
+
+/**
+ * The timestamps that change with the status. This is where "the server records the
+ * times, the app never asks for them" (docs/spec.md, section 4) happens.
+ */
+function statusFields(
+  from: TaskStatus | null,
+  to: TaskStatus,
+  current: { startedAt: string | null; endedAt: string | null },
+  now: string,
+) {
+  const wasClosed = from !== null && CLOSED_TASK_STATUSES.includes(from);
+  const isClosed = CLOSED_TASK_STATUSES.includes(to);
+  return {
+    status: to,
+    statusChangedAt: now,
+    // Set the first time the task is started, then kept.
+    startedAt: current.startedAt ?? (to === "in_progress" ? now : null),
+    // Set when the task closes; moving between done and cancelled keeps the first end time.
+    endedAt: isClosed ? (wasClosed && current.endedAt ? current.endedAt : now) : null,
+  };
+}
+
+type Assignment = { clientId: number | null; projectId: number | null };
+
+/**
+ * Works out a task's client and project from what was sent, and checks they fit together:
+ * a task's project must belong to the task's client.
+ */
+function resolveAssignment(
+  db: DbOrTx,
+  current: Assignment,
+  input: { clientId?: number | null; projectId?: number | null },
+): Assignment {
+  let clientId = input.clientId !== undefined ? input.clientId : current.clientId;
+  const projectId = input.projectId !== undefined ? input.projectId : current.projectId;
+
+  if (input.clientId != null && input.clientId !== current.clientId) {
+    requireActiveClient(db, input.clientId);
+  }
+
+  if (input.projectId != null && input.projectId !== current.projectId) {
+    // A newly chosen project decides the client, unless a client was sent too.
+    const project = requireActiveProject(db, input.projectId);
+    if (input.clientId === undefined) clientId = project.clientId;
+    else if (input.clientId !== project.clientId) mismatch();
+  } else if (projectId != null && clientId !== current.clientId) {
+    // The client changed but the project didn't: it must still be that client's project.
+    const project = db.select().from(projects).where(eq(projects.id, projectId)).get();
+    if (project && project.clientId !== clientId) mismatch();
+  }
+  return { clientId, projectId };
+}
+
+function mismatch(): never {
+  badRequest(
+    "project_client_mismatch",
+    "The project belongs to a different client. Send projectId: null to clear it, or pick one of this client's projects.",
+  );
+}
+
+/** Subtasks are one level deep: a parent must be a top-level task, and a parent can't become a subtask. */
+function requireParent(db: DbOrTx, parentId: number, taskId: number | null): TaskRow {
+  const parent = db.select().from(tasks).where(eq(tasks.id, parentId)).get();
+  if (!parent) badRequest("parent_not_found", `Task ${parentId} does not exist`);
+  if (parent.parentId !== null) {
+    badRequest(
+      "invalid_parent",
+      "Subtasks can't have subtasks: pick a top-level task as the parent.",
+    );
+  }
+  if (taskId !== null) {
+    if (parentId === taskId) badRequest("invalid_parent", "A task can't be its own parent.");
+    const child = db.select({ id: tasks.id }).from(tasks).where(eq(tasks.parentId, taskId)).get();
+    if (child) {
+      badRequest(
+        "invalid_parent",
+        "This task has subtasks of its own, so it can't become a subtask.",
+      );
+    }
+  }
+  return parent;
+}
+
+/**
+ * Sets a task's tags from a list of names. Links to deleted tags are kept, so restoring a
+ * tag puts it back on the tasks that had it.
+ */
+function setTaskTags(db: DbOrTx, taskId: number, names: string[]): void {
+  const activeTagIds = db.select({ id: tags.id }).from(tags).where(isNull(tags.deletedAt));
+  db.delete(taskTags)
+    .where(and(eq(taskTags.taskId, taskId), inArray(taskTags.tagId, activeTagIds)))
+    .run();
+  const tagIds = resolveTagIds(db, names);
+  if (tagIds.length === 0) return;
+  db.insert(taskTags)
+    .values(tagIds.map((tagId) => ({ taskId, tagId })))
+    .onConflictDoNothing()
+    .run();
+}
+
+// ---------------------------------------------------------------------------
+// Writing
+// ---------------------------------------------------------------------------
+
+export function createTask(db: Db, input: TaskCreate): TaskDetail {
+  const id = db.transaction((tx) => {
+    const now = nowIso();
+    const parent = input.parentId != null ? requireParent(tx, input.parentId, null) : null;
+
+    // A subtask starts with its parent's client and project, unless they were sent.
+    const inherit = parent && input.clientId === undefined && input.projectId === undefined;
+    const { clientId, projectId } = inherit
+      ? { clientId: parent.clientId, projectId: parent.projectId }
+      : resolveAssignment(tx, { clientId: null, projectId: null }, input);
+
+    const status = input.status ?? "todo";
+    const row = tx
+      .insert(tasks)
+      .values({
+        title: input.title,
+        notes: blankToNull(input.notes) ?? null,
+        priority: input.priority ?? "none",
+        clientId,
+        projectId,
+        parentId: input.parentId ?? null,
+        dueDate: input.dueDate ?? null,
+        remindAt: toUtc(input.remindAt) ?? null,
+        externalId: blankToNull(input.externalId) ?? null,
+        externalUrl: input.externalUrl ?? null,
+        ...statusFields(null, status, { startedAt: null, endedAt: null }, now),
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning({ id: tasks.id })
+      .get();
+
+    tx.insert(taskEvents)
+      .values({ taskId: row.id, type: "created", toStatus: status, createdAt: now })
+      .run();
+    if (input.tags?.length) setTaskTags(tx, row.id, input.tags);
+    if (input.checklist?.length) {
+      tx.insert(checklistItems)
+        .values(
+          input.checklist.map((text, index) => ({ taskId: row.id, text, position: index + 1 })),
+        )
+        .run();
+    }
+    return row.id;
+  });
+  return getTask(db, id);
+}
+
+export function updateTask(db: Db, id: number, input: TaskUpdate): TaskDetail {
+  db.transaction((tx) => {
+    const existing = requireTaskRow(tx, id);
+    const now = nowIso();
+
+    if (input.parentId != null && input.parentId !== existing.parentId) {
+      requireParent(tx, input.parentId, id);
+    }
+    const { clientId, projectId } = resolveAssignment(tx, existing, input);
+    const statusChanged = input.status !== undefined && input.status !== existing.status;
+
+    tx.update(tasks)
+      .set({
+        // Fields left undefined are not sent to the database, so they keep their value.
+        title: input.title,
+        notes: blankToNull(input.notes),
+        priority: input.priority,
+        parentId: input.parentId,
+        dueDate: input.dueDate,
+        remindAt: toUtc(input.remindAt),
+        externalId: blankToNull(input.externalId),
+        externalUrl: input.externalUrl,
+        position: input.position,
+        clientId,
+        projectId,
+        ...(statusChanged ? statusFields(existing.status, input.status!, existing, now) : {}),
+        updatedAt: now,
+      })
+      .where(eq(tasks.id, id))
+      .run();
+
+    if (statusChanged) {
+      tx.insert(taskEvents)
+        .values({
+          taskId: id,
+          type: "status_changed",
+          fromStatus: existing.status,
+          toStatus: input.status,
+          createdAt: now,
+        })
+        .run();
+    }
+    if (input.tags !== undefined) setTaskTags(tx, id, input.tags);
+  });
+  return getTask(db, id);
+}
+
+/** Records that a task changed without touching its fields, e.g. when its checklist changes. */
+export function touchTask(db: DbOrTx, id: number): void {
+  db.update(tasks).set({ updatedAt: nowIso() }).where(eq(tasks.id, id)).run();
+}

@@ -1,0 +1,73 @@
+import { z } from "zod";
+import {
+  GroupCreateSchema,
+  GroupListSchema,
+  GroupSchema,
+  GroupUpdateSchema,
+  IdParamsSchema,
+  IncludeDeletedSchema,
+} from "@workhub/shared";
+import type { Db } from "../db";
+import { defineRoute, type ApiContext } from "../http/route";
+import { createGroup, listGroups, setGroupDeleted, updateGroup } from "../services/groups";
+import { softDeleteRoutes } from "./soft-delete";
+
+export function groupRoutes(api: ApiContext, { db }: { db: Db }): void {
+  const tag = "Groups";
+
+  defineRoute(
+    api,
+    {
+      method: "get",
+      path: "/groups",
+      tag,
+      summary: "List client groups",
+      query: z.object({ includeDeleted: IncludeDeletedSchema }),
+      response: GroupListSchema,
+    },
+    ({ query }) => {
+      const items = listGroups(db, { includeDeleted: query.includeDeleted === "true" });
+      return { items, total: items.length };
+    },
+  );
+
+  defineRoute(
+    api,
+    {
+      method: "post",
+      path: "/groups",
+      tag,
+      summary: "Create a client group",
+      description: "If a deleted group has the same name, it is restored instead.",
+      body: GroupCreateSchema,
+      response: GroupSchema,
+      status: 201,
+      errors: { 409: "A group with this name already exists." },
+    },
+    ({ body }) => createGroup(db, body),
+  );
+
+  defineRoute(
+    api,
+    {
+      method: "patch",
+      path: "/groups/:id",
+      tag,
+      summary: "Rename, recolour or reorder a client group",
+      params: IdParamsSchema,
+      body: GroupUpdateSchema,
+      response: GroupSchema,
+      errors: { 404: "The group does not exist.", 409: "Another group has this name." },
+    },
+    ({ params, body }) => updateGroup(db, params.id, body),
+  );
+
+  softDeleteRoutes(api, {
+    path: "/groups",
+    tag,
+    noun: "group",
+    schema: GroupSchema,
+    setDeleted: (id, deleted) => setGroupDeleted(db, id, deleted),
+    whatHappens: "Its clients keep it, and show as ungrouped until it's restored.",
+  });
+}
