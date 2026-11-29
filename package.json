@@ -14,6 +14,7 @@
   ],
   "scripts": {
     "dev": "concurrently --names api,web --prefix-colors blue,magenta --kill-others-on-fail \"npm run dev -w @workhub/server\" \"npm run dev -w @workhub/web\"",
+    "demo": "npm run demo -w @workhub/server",
     "build": "npm run build -w @workhub/web",
     "start": "npm run build && npm run start -w @workhub/server",
     "typecheck": "npm run typecheck --workspaces --if-present",
