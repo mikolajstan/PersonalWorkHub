@@ -1,0 +1,2 @@
+# Keep LF line endings in the repo on every OS, so Windows checkouts don't produce noisy diffs.
+* text=auto eol=lf

@@ -1,0 +1,224 @@
+// The database schema: every table, column and relationship the app stores.
+//
+// This file is the source of truth. After changing it, run `npm run db:generate`:
+// drizzle-kit compares it with the previous migrations and writes a new SQL file into
+// server/drizzle/. The server applies pending migrations automatically when it starts.
+//
+// Conventions:
+// - Ids are auto-incrementing integers, never reused, so an id an integration saved
+//   (an MCP server, the CRM...) can never point at a different row later.
+// - Timestamps are ISO 8601 strings in UTC, e.g. "2026-11-28T18:05:00.123Z". They sort
+//   correctly as text and are readable when you open the database in a browser tool.
+// - Due dates are plain calendar dates ("2026-12-01") with no time zone on purpose.
+import { sql } from "drizzle-orm";
+import {
+  check,
+  index,
+  integer,
+  primaryKey,
+  real,
+  sqliteTable,
+  text,
+  type AnySQLiteColumn,
+} from "drizzle-orm/sqlite-core";
+import { TASK_EVENT_TYPES, TASK_PRIORITIES, TASK_STATUSES } from "@workhub/shared";
+
+/** SQL expression for "now" in the same format as JavaScript's Date.toISOString(). */
+const now = sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`;
+
+const id = () => integer("id").primaryKey({ autoIncrement: true });
+
+const timestamps = () => ({
+  createdAt: text("created_at").notNull().default(now),
+  updatedAt: text("updated_at")
+    .notNull()
+    .default(now)
+    .$onUpdate(() => new Date().toISOString()),
+});
+
+/** SQL list like ('todo', 'done') for CHECK constraints, built from the shared constants. */
+const sqlList = (values: readonly string[]) =>
+  sql.raw(`(${values.map((value) => `'${value}'`).join(", ")})`);
+
+// ---------------------------------------------------------------------------
+// Clients and projects
+// ---------------------------------------------------------------------------
+
+/** Where work comes from: Netivo, my own clients, internal work... Editable in the app. */
+export const clientGroups = sqliteTable("client_groups", {
+  id: id(),
+  name: text("name").notNull().unique(),
+  color: text("color").notNull().default("gray"),
+  position: integer("position").notNull().default(0),
+  ...timestamps(),
+});
+
+/** A client. Its passport is the domain, the guidelines and any custom passport fields. */
+export const clients = sqliteTable(
+  "clients",
+  {
+    id: id(),
+    name: text("name").notNull(),
+    groupId: integer("group_id").references(() => clientGroups.id, { onDelete: "set null" }),
+    domain: text("domain"),
+    guidelines: text("guidelines"),
+    archivedAt: text("archived_at"),
+    ...timestamps(),
+  },
+  (table) => [index("clients_group_id_idx").on(table.groupId)],
+);
+
+/** A project always belongs to one client: a website, a retainer, an internal effort... */
+export const projects = sqliteTable(
+  "projects",
+  {
+    id: id(),
+    clientId: integer("client_id")
+      .notNull()
+      .references(() => clients.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    domain: text("domain"),
+    guidelines: text("guidelines"),
+    archivedAt: text("archived_at"),
+    ...timestamps(),
+  },
+  (table) => [index("projects_client_id_idx").on(table.clientId)],
+);
+
+/**
+ * Extra passport entries ("Hosting: OVH", "CMS: WordPress", "Contact: Anna"...).
+ * Each row belongs to exactly one client or one project, never both.
+ */
+export const passportFields = sqliteTable(
+  "passport_fields",
+  {
+    id: id(),
+    clientId: integer("client_id").references(() => clients.id, { onDelete: "cascade" }),
+    projectId: integer("project_id").references(() => projects.id, { onDelete: "cascade" }),
+    label: text("label").notNull(),
+    value: text("value").notNull().default(""),
+    position: integer("position").notNull().default(0),
+    ...timestamps(),
+  },
+  (table) => [
+    index("passport_fields_client_id_idx").on(table.clientId),
+    index("passport_fields_project_id_idx").on(table.projectId),
+    check(
+      "passport_fields_one_owner",
+      sql`(${table.clientId} IS NULL) <> (${table.projectId} IS NULL)`,
+    ),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// Tasks
+// ---------------------------------------------------------------------------
+
+export const tasks = sqliteTable(
+  "tasks",
+  {
+    id: id(),
+    title: text("title").notNull(),
+    /** Markdown: what needs to be done and how. */
+    notes: text("notes"),
+    status: text("status", { enum: TASK_STATUSES }).notNull().default("todo"),
+    priority: text("priority", { enum: TASK_PRIORITIES }).notNull().default("none"),
+
+    clientId: integer("client_id").references(() => clients.id, { onDelete: "set null" }),
+    projectId: integer("project_id").references(() => projects.id, { onDelete: "set null" }),
+    /** Set for subtasks. Subtasks are one level deep; deleting a task deletes its subtasks. */
+    parentId: integer("parent_id").references((): AnySQLiteColumn => tasks.id, {
+      onDelete: "cascade",
+    }),
+
+    /** Calendar date, "YYYY-MM-DD". */
+    dueDate: text("due_date"),
+    /** Moment to show an alert, ISO 8601 UTC. */
+    remindAt: text("remind_at"),
+
+    /** Id and link of the same task in another system, e.g. Netivo's CRM. */
+    externalId: text("external_id"),
+    externalUrl: text("external_url"),
+
+    /** Manual sort order inside a list. A number between two neighbours, so moving one task never renumbers the rest. */
+    position: real("position").notNull().default(0),
+
+    ...timestamps(),
+    /** When the status last changed. Used to spot tasks that are stuck. */
+    statusChangedAt: text("status_changed_at").notNull().default(now),
+    /** First time the task moved to "in_progress". */
+    startedAt: text("started_at"),
+    /** When the task moved to "done" or "cancelled". Cleared if it's reopened. */
+    endedAt: text("ended_at"),
+  },
+  (table) => [
+    index("tasks_status_idx").on(table.status),
+    index("tasks_client_id_idx").on(table.clientId),
+    index("tasks_project_id_idx").on(table.projectId),
+    index("tasks_parent_id_idx").on(table.parentId),
+    index("tasks_due_date_idx").on(table.dueDate),
+    check("tasks_status_valid", sql`${table.status} IN ${sqlList(TASK_STATUSES)}`),
+    check("tasks_priority_valid", sql`${table.priority} IN ${sqlList(TASK_PRIORITIES)}`),
+    check(
+      "tasks_due_date_format",
+      sql`${table.dueDate} IS NULL OR ${table.dueDate} GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]'`,
+    ),
+  ],
+);
+
+/** A task's history: when it was created and every status change, with the time it happened. */
+export const taskEvents = sqliteTable(
+  "task_events",
+  {
+    id: id(),
+    taskId: integer("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    type: text("type", { enum: TASK_EVENT_TYPES }).notNull(),
+    fromStatus: text("from_status", { enum: TASK_STATUSES }),
+    toStatus: text("to_status", { enum: TASK_STATUSES }),
+    createdAt: text("created_at").notNull().default(now),
+  },
+  (table) => [index("task_events_task_id_idx").on(table.taskId, table.createdAt)],
+);
+
+/** Quick steps inside a task. Unlike subtasks, they have no status, notes or timestamps of their own. */
+export const checklistItems = sqliteTable(
+  "checklist_items",
+  {
+    id: id(),
+    taskId: integer("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    text: text("text").notNull(),
+    done: integer("done", { mode: "boolean" }).notNull().default(false),
+    doneAt: text("done_at"),
+    position: real("position").notNull().default(0),
+    ...timestamps(),
+  },
+  (table) => [index("checklist_items_task_id_idx").on(table.taskId)],
+);
+
+export const tags = sqliteTable("tags", {
+  id: id(),
+  name: text("name").notNull().unique(),
+  color: text("color").notNull().default("gray"),
+  ...timestamps(),
+});
+
+/** Which tags each task has (a many-to-many link table). */
+export const taskTags = sqliteTable(
+  "task_tags",
+  {
+    taskId: integer("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    tagId: integer("tag_id")
+      .notNull()
+      .references(() => tags.id, { onDelete: "cascade" }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.taskId, table.tagId] }),
+    index("task_tags_tag_id_idx").on(table.tagId),
+  ],
+);

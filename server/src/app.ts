@@ -1,0 +1,56 @@
+import express from "express";
+import swaggerUi from "swagger-ui-express";
+import type { Config } from "./config";
+import type { Db } from "./db";
+import { apiNotFound, errorHandler } from "./http/errors";
+import { hostCheck } from "./http/host-check";
+import { requestLog } from "./http/request-log";
+import type { ApiContext } from "./http/route";
+import { serveWebApp } from "./http/web-app";
+import { buildOpenApiDocument, createRegistry } from "./openapi";
+import { healthRoutes } from "./routes/health";
+
+export interface AppOptions {
+  db: Db;
+  config: Config;
+  /** Print a line for each API request. Tests turn it off. */
+  logRequests?: boolean;
+}
+
+/**
+ * Builds the Express application without starting it, so tests can send it requests
+ * directly. index.ts is what actually listens on a port.
+ *
+ * A request passes through the middleware below in order, top to bottom.
+ */
+export function createApp({ db, config, logRequests = true }: AppOptions): express.Express {
+  const app = express();
+  app.disable("x-powered-by");
+  app.use(hostCheck(config.allowedHosts));
+
+  // ---- The JSON API, under /api ----
+  const api: ApiContext = { router: express.Router(), registry: createRegistry() };
+  if (logRequests) api.router.use(requestLog);
+  api.router.use(express.json({ limit: "1mb" }));
+
+  healthRoutes(api, { db, version: config.version });
+  // Next step: client groups, clients, projects, tasks and tags.
+
+  const openApiDocument = buildOpenApiDocument(api.registry, config.version);
+  api.router.get("/openapi.json", (_req, res) => {
+    res.json(openApiDocument);
+  });
+  api.router.use(
+    "/docs",
+    swaggerUi.serve,
+    swaggerUi.setup(openApiDocument, { customSiteTitle: "Work Hub API" }),
+  );
+  api.router.use(apiNotFound);
+  app.use("/api", api.router);
+
+  // ---- The web app, when it has been built ----
+  serveWebApp(app, config.webDistDir);
+
+  app.use(errorHandler);
+  return app;
+}

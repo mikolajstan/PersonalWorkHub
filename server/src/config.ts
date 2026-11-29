@@ -1,0 +1,55 @@
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+
+/** The repository root (this file is in server/src). */
+export const ROOT_DIR = path.resolve(import.meta.dirname, "../..");
+
+export interface Config {
+  host: string;
+  port: number;
+  /** Absolute path of the SQLite file, or ":memory:" for a throwaway database (used in tests). */
+  databasePath: string;
+  /** Host names allowed in the Host header, in addition to localhost. See http/host-check.ts. */
+  allowedHosts: string[];
+  /** Folder with the built web app (npm run build). Served by the API server when it exists. */
+  webDistDir: string;
+  version: string;
+}
+
+/** Reads a .env file at the repository root into process.env, if there is one. */
+export function loadEnvFile(): void {
+  const file = path.join(ROOT_DIR, ".env");
+  if (existsSync(file)) process.loadEnvFile(file);
+}
+
+/** Builds the configuration from environment variables, falling back to defaults. */
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const databasePath = env.DATABASE_PATH ?? "data/workhub.sqlite";
+  return {
+    host: env.HOST ?? "127.0.0.1",
+    port: parsePort(env.PORT, 4310),
+    databasePath: databasePath === ":memory:" ? databasePath : path.resolve(ROOT_DIR, databasePath),
+    allowedHosts: (env.ALLOWED_HOSTS ?? "")
+      .split(",")
+      .map((host) => host.trim())
+      .filter(Boolean),
+    webDistDir: path.join(ROOT_DIR, "web", "dist"),
+    version: readVersion(),
+  };
+}
+
+function parsePort(value: string | undefined, fallback: number): number {
+  if (value === undefined || value === "") return fallback;
+  const port = Number(value);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error(`PORT must be a number between 1 and 65535, got "${value}"`);
+  }
+  return port;
+}
+
+function readVersion(): string {
+  const pkg = JSON.parse(readFileSync(path.join(ROOT_DIR, "package.json"), "utf8")) as {
+    version: string;
+  };
+  return pkg.version;
+}

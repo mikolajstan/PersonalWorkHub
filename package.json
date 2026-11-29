@@ -1,0 +1,32 @@
+{
+  "name": "personal-work-hub",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A local personal dashboard for managing projects, clients and everyday tasks.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.22.0"
+  },
+  "workspaces": [
+    "shared",
+    "server",
+    "web"
+  ],
+  "scripts": {
+    "dev": "concurrently --names api,web --prefix-colors blue,magenta --kill-others-on-fail \"npm run dev -w @workhub/server\" \"npm run dev -w @workhub/web\"",
+    "build": "npm run build -w @workhub/web",
+    "start": "npm run build && npm run start -w @workhub/server",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "db:generate": "npm run db:generate -w @workhub/server",
+    "db:studio": "npm run db:studio -w @workhub/server",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "concurrently": "^10.0.7",
+    "prettier": "^3.10.1",
+    "typescript": "^7.0.2"
+  }
+}
