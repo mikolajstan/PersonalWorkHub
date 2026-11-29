@@ -40,6 +40,7 @@ Alerts only come while the app is open in a browser tab, so keep it open while y
 | `npm run dev`         | Development mode: API on port 4310, web app with live reload on port 5310. |
 | `npm start`           | Builds the web app, then serves the app and the API on port 4310.          |
 | `npm run demo`        | Like `npm run dev`, on a separate database full of made-up demo data.      |
+| `npm run demo:studio` | Like `npm run db:studio`, on the demo database.                            |
 | `npm test`            | Runs the automated tests.                                                  |
 | `npm run typecheck`   | Checks the TypeScript types in every package.                              |
 | `npm run format`      | Formats every file with Prettier.                                          |
@@ -63,6 +64,8 @@ npm run demo
 ```
 
 This fills a separate file, `data/demo.sqlite`, with made-up clients, projects and half a year of tasks, then starts the app on it at **http://localhost:5310**. Each run builds it again from scratch, so the dates always fit today and anything you change in the demo is thrown away. Stop it with `Ctrl+C`; `npm run dev` brings back your own data. The script is `server/scripts/demo.ts`.
+
+To browse the demo database's tables while it runs, run `npm run demo:studio` in a second terminal. (`npm run db:studio` always opens your own database.)
 
 ## How it fits together
 
