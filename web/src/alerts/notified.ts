@@ -9,7 +9,10 @@ const FORGET_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
 // Also kept in memory, for browsers where localStorage is blocked (some private windows).
 const shownThisSession = new Set<string>();
 
-const keyOf = (task: Task) => `${task.id}@${task.remindAt}`;
+/** A task's alert: which task, and when. */
+type Alert = Pick<Task, "id" | "remindAt">;
+
+const keyOf = (alert: Alert) => `${alert.id}@${alert.remindAt}`;
 
 function load(): Record<string, number> {
   try {
@@ -20,18 +23,22 @@ function load(): Record<string, number> {
   }
 }
 
-export function alreadyNotified(task: Task): boolean {
-  return shownThisSession.has(keyOf(task)) || keyOf(task) in load();
+export function alreadyNotified(alert: Alert): boolean {
+  return shownThisSession.has(keyOf(alert)) || keyOf(alert) in load();
 }
 
-export function rememberNotified(task: Task): void {
-  shownThisSession.add(keyOf(task));
+/**
+ * Marks an alert as shown. The watcher calls it when it shows one; the alert field calls it
+ * when you set an alert time that has already passed, so that one never pops up.
+ */
+export function rememberNotified(alert: Alert): void {
+  shownThisSession.add(keyOf(alert));
   try {
     const now = Date.now();
     const recent = Object.entries(load()).filter(([, shownAt]) => now - shownAt < FORGET_AFTER_MS);
     localStorage.setItem(
       STORAGE_KEY,
-      JSON.stringify(Object.fromEntries([...recent, [keyOf(task), now]])),
+      JSON.stringify(Object.fromEntries([...recent, [keyOf(alert), now]])),
     );
   } catch {
     // Storage is blocked or full. This tab still remembers, through shownThisSession.
