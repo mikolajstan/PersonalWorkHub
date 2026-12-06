@@ -96,6 +96,7 @@ Implemented in [`server/src/db/schema.ts`](../server/src/db/schema.ts). All ids 
 | `checklist_items`   | task, text, done, doneAt, position                                                                                 |                                                                         |
 | `tags`, `task_tags` | name, color, deletedAt                                                                                             | Many tags per task. A deleted tag disappears from tasks until restored. |
 | `settings`          | stuckAfterDays                                                                                                     | One row, created by the migration. The app only updates it.             |
+| `notifications`     | kind (alert, deleted, error), title, message, task, remindAt, undoPath, createdAt, poppedUpAt, readAt, undoneAt    | What the bell lists. A log: rows are added and marked, never deleted.   |
 
 Rules the API enforces:
 
@@ -125,6 +126,7 @@ Everything the web app does goes through the API, so any other tool can do the s
 
 - Resources: `groups`, `clients`, `projects`, `tags`, `tasks`, `checklist-items`, `task-notes` and `task-note-entries`. A client's or project's custom passport fields travel inside it as one list, replaced as a whole when saved. A task comes with its tags, and `GET /api/tasks/{id}` adds its notes (with their entries), checklist, subtasks and history. A note is added with `POST /api/tasks/{id}/notes` (label and first entry), and an entry with `POST /api/task-notes/{id}/entries`.
 - `GET /api/settings` and `PATCH /api/settings` read and change the settings (one record).
+- `GET /api/notifications` lists what the bell shows, with the unread count. `POST /api/notifications/{id}/pop-up` claims an alert's pop-up, `PATCH /api/notifications/{id}` marks one read or unread, and `POST /api/notifications/read-all` marks them up to an id.
 - `GET /api/dashboard?weeks=12&timeZone=Europe/Warsaw` answers every number on the dashboard in one go, counted in the given time zone.
 - Lists answer `{ "items": [...], "total": 42 }`.
 
@@ -134,15 +136,18 @@ Nothing is ever really deleted:
 
 - `DELETE` on a group, client, project, tag, task note or note entry only marks it as deleted (`deletedAt`), and `POST …/{id}/restore` brings it back. Lists leave deleted items out unless asked with `includeDeleted=true`. A deleted note hides its entries with it.
 - Tasks have no `DELETE`. Set their status to `cancelled` instead.
+- Each delete adds a notification to the bell's list, with the path that restores it (see section 8).
 - The only things removed for real are a task's checklist lines and a passport's custom fields, since changing those is like editing text.
 
-## 8. Alerts
+## 8. Alerts and notifications
 
 The app is expected to stay open in a browser tab during the workday (a pinned tab works well). This keeps working when the app moves to a server.
 
-- When a task's alert time (`remindAt`) comes, a message shows inside the app with three buttons: **Open**, **In 10 min** and **In 1 hour**. If notifications are turned on in Settings, the computer shows a notification too, even when the tab is behind other windows; clicking it brings the app forward with the task open.
-- The app looks at the clock every 20 seconds and asks the API for changes every minute, so an alert made by another tool shows up too. Browsers slow down background tabs, so an alert can come up to about a minute late.
-- Each alert shows once in a browser, which remembers the ones it showed. An alert missed by more than 12 hours, for example overnight while the app was closed, doesn't pop up when the app opens.
+- When a task's alert time (`remindAt`) comes, a pop-up shows at the top right, just below the top bar, with three buttons: **Open**, **In 10 min** and **In 1 hour**. It shows over the task panel too. If notifications are turned on in Settings, the computer shows a notification too, even when the tab is behind other windows; clicking it brings the app forward with the task open.
+- The API records each alert as a **notification** when its time comes: one per task and alert time, dated with that time, and only for tasks that aren't done or cancelled. It does this whenever the list of notifications is read, so there's no timer on the server. The app reads it every 15 seconds. Browsers slow down background tabs, so there an alert can come up to about a minute late.
+- Each alert pops up once, in one tab of one browser: before showing it, the app claims the pop-up from the API (`POST /api/notifications/{id}/pop-up`), and only the first claim succeeds. Reloading the page or opening another tab doesn't show it again. An alert missed by more than 12 hours, for example overnight while the computer was off, doesn't pop up; it waits in the bell's list.
+- The **bell** at the far right of the top bar lists notifications, newest first, and counts the unread ones. Besides alerts, it keeps things that were deleted (with **Undo**, which goes through the thing's restore route) and changes the API refused, with what went wrong. Those two pop up as they happen, so they're read from the start. An alert is read once you act on its pop-up, close it, or close the bell's list after looking.
+- A snoozed alert gets a new time, so it becomes a new notification later. The old one stays in the list, without the snooze buttons.
 - An empty alert field opens on the next full hour, and an empty due date on today. The pickers save once you're done with them: when they close after a change, or when you press the check button or Enter. Closing one without a change leaves the field as it was, and Escape drops the change.
 - An alert can't be set in the past: past days are blocked in its picker, and a time earlier today moves up to the next minute. The API refuses one too (`alert_in_past`, with a minute's leeway for clocks), unless it's the alert time the task already has. A due date can be in the past (a task can start out overdue), so past days are only greyed there.
 - Once an alert time has passed, the task's panel offers to set it again: in 10 minutes, in 1 hour, or tomorrow at 9:00.
