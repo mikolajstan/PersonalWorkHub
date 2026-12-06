@@ -27,11 +27,13 @@ import {
   type TaskDateField,
   type TaskDetail,
   type TaskListFilters,
+  type TaskPriority,
   type TaskSort,
   type TaskStatus,
   type TaskTag,
   type TaskUpdate,
 } from "@workhub/shared";
+import { alias } from "drizzle-orm/sqlite-core";
 import type { Db, DbOrTx } from "../db";
 import {
   checklistItems,
@@ -59,7 +61,10 @@ type TaskRow = typeof tasks.$inferSelect;
 // Reading
 // ---------------------------------------------------------------------------
 
-/** Tasks with their client's and project's names, which every list shows. */
+/** A subtask's parent: the same table again, under another name. */
+const parentTasks = alias(tasks, "parent");
+
+/** Tasks with their client's and project's names, which every list shows, and a parent's title. */
 function selectTasks(db: DbOrTx) {
   return db
     .select({
@@ -67,10 +72,12 @@ function selectTasks(db: DbOrTx) {
       clientName: clients.name,
       groupId: clients.groupId,
       projectName: projects.name,
+      parentTitle: parentTasks.title,
     })
     .from(tasks)
     .leftJoin(clients, eq(tasks.clientId, clients.id))
-    .leftJoin(projects, eq(tasks.projectId, projects.id));
+    .leftJoin(projects, eq(tasks.projectId, projects.id))
+    .leftJoin(parentTasks, eq(tasks.parentId, parentTasks.id));
 }
 
 type TaskRows = ReturnType<ReturnType<typeof selectTasks>["all"]>;
@@ -117,23 +124,34 @@ function toTasks(db: DbOrTx, rows: TaskRows, now = new Date()): Task[] {
       parentId: tasks.parentId,
       total: sql<number>`count(*)`,
       done: sql<number>`sum(case when ${inArray(tasks.status, [...CLOSED_TASK_STATUSES])} then 1 else 0 end)`,
+      // The rank of the most urgent open subtask (0 = high), or null when none is open.
+      openRank: sql<
+        number | null
+      >`min(case when ${inArray(tasks.status, [...OPEN_TASK_STATUSES])} then ${priorityRank} end)`,
     })
     .from(tasks)
     .where(inArray(tasks.parentId, ids))
     .groupBy(tasks.parentId)
     .all();
-  for (const { parentId, total, done } of subtaskRows) {
+  const subtaskRankByTask = new Map<number, number>();
+  for (const { parentId, total, done, openRank } of subtaskRows) {
     subtasksByTask.set(parentId!, { done, total });
+    if (openRank !== null) subtaskRankByTask.set(parentId!, openRank);
   }
 
   const stuckBefore = daysBefore(getSettings(db).stuckAfterDays, now);
   const none: Progress = { done: 0, total: 0 };
 
-  return rows.map(({ task, clientName, groupId, projectName }) => ({
+  return rows.map(({ task, clientName, groupId, projectName, parentTitle }) => ({
     ...task,
+    effectivePriority:
+      PRIORITY_BY_RANK[
+        Math.min(PRIORITY_BY_RANK.indexOf(task.priority), subtaskRankByTask.get(task.id) ?? 3)
+      ]!,
     clientName,
     groupId,
     projectName,
+    parentTitle,
     tags: tagsByTask.get(task.id) ?? [],
     checklistProgress: checklistByTask.get(task.id) ?? none,
     subtaskProgress: subtasksByTask.get(task.id) ?? none,
@@ -145,12 +163,28 @@ function isStuck(task: TaskRow, stuckBefore: string): boolean {
   return STUCK_TASK_STATUSES.includes(task.status) && task.statusChangedAt <= stuckBefore;
 }
 
-const priorityRank = sql`case ${tasks.priority} when 'high' then 0 when 'medium' then 1 when 'low' then 2 else 3 end`;
+/** Priorities from most to least urgent: a priority's rank is its place here. */
+const PRIORITY_BY_RANK: readonly TaskPriority[] = ["high", "medium", "low", "none"];
+
+const rankOf = (column: string) =>
+  `case ${column} when 'high' then 0 when 'medium' then 1 when 'low' then 2 else 3 end`;
+const priorityRank = sql.raw(rankOf(`"priority"`));
+const openStatuses = OPEN_TASK_STATUSES.map((status) => `'${status}'`).join(", ");
+
+/**
+ * The rank of a task's effective priority: its own, or its most urgent open subtask's when that
+ * is more urgent, so a parent sorts with its most urgent subtask. Written as plain SQL because
+ * Drizzle doesn't name the outer table's columns inside a subquery.
+ */
+const effectiveRank = sql.raw(
+  `min(${rankOf(`"tasks"."priority"`)}, coalesce((select min(${rankOf("s.priority")}) from "tasks" s where s.parent_id = "tasks"."id" and s.status in (${openStatuses})), 3))`,
+);
 const noDueDateLast = sql`${tasks.dueDate} is null`;
 
 const SORTS: Record<TaskSort, SQL[]> = {
-  smart: [priorityRank, noDueDateLast, asc(tasks.dueDate), desc(tasks.createdAt), desc(tasks.id)],
-  due: [noDueDateLast, asc(tasks.dueDate), priorityRank, desc(tasks.createdAt)],
+  smart: [effectiveRank, noDueDateLast, asc(tasks.dueDate), desc(tasks.createdAt), desc(tasks.id)],
+  position: [asc(tasks.position), asc(tasks.createdAt), asc(tasks.id)],
+  due: [noDueDateLast, asc(tasks.dueDate), effectiveRank, desc(tasks.createdAt)],
   created: [desc(tasks.createdAt), desc(tasks.id)],
   updated: [desc(tasks.updatedAt), desc(tasks.id)],
   ended: [sql`${tasks.endedAt} is null`, desc(tasks.endedAt), desc(tasks.id)],
@@ -200,6 +234,7 @@ export function listTasks(db: DbOrTx, filters: TaskListFilters): { items: Task[]
   if (filters.groupId) conditions.push(eq(clients.groupId, filters.groupId));
   if (filters.clientId) conditions.push(eq(tasks.clientId, filters.clientId));
   if (filters.projectId) conditions.push(eq(tasks.projectId, filters.projectId));
+  if (filters.parentId) conditions.push(eq(tasks.parentId, filters.parentId));
   if (filters.tagId) {
     conditions.push(
       exists(
@@ -232,7 +267,9 @@ export function listTasks(db: DbOrTx, filters: TaskListFilters): { items: Task[]
   }
   if (filters.hasAlert === "true") conditions.push(isNotNull(tasks.remindAt));
   if (filters.hasAlert === "false") conditions.push(isNull(tasks.remindAt));
-  if (filters.includeSubtasks !== "true") conditions.push(isNull(tasks.parentId));
+  if (filters.includeSubtasks !== "true" && !filters.parentId) {
+    conditions.push(isNull(tasks.parentId));
+  }
 
   const where = and(...conditions);
   const sort = filters.sort ?? (view === "closed" ? "ended" : "smart");
