@@ -10,6 +10,7 @@ export function notifyDeleted(what: string, undo: () => void) {
         <Button
           size="compact-sm"
           variant="subtle"
+          style={{ flexShrink: 0 }}
           onClick={() => {
             undo();
             notifications.hide(id);
