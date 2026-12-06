@@ -2,7 +2,7 @@
 
 A local personal dashboard for managing projects, clients and everyday tasks. It runs on your own computer, in the browser, on macOS, Windows or Linux.
 
-What it does, and why, is described in [docs/spec.md](docs/spec.md). All three steps of the first version are done: tasks (with checklists, subtasks, tags and their history), clients, projects, passports, alerts, the dashboard and settings all work.
+What it does, and why, is described in [docs/spec.md](docs/spec.md). All three steps of the first version are done: tasks (with checklists, subtasks, tags and their history), clients, projects, passports, alerts, the dashboard and settings all work. What changed in each version is in [CHANGES.md](CHANGES.md).
 
 Nothing is ever deleted: tasks are cancelled, and groups, clients, projects and tags are marked as deleted and can be restored (turn on **Show deleted**).
 
@@ -47,7 +47,9 @@ Alerts only come while the app is open in a browser tab, so keep it open while y
 
 ## Settings
 
-Defaults work out of the box. To change them, copy `.env.example` to `.env` and uncomment the lines you need: the port, where the database file lives, or extra host names allowed to reach the server.
+Defaults work out of the box. To change them, copy `.env.example` to `.env` and uncomment the lines you need: the port, where the database file lives, extra host names allowed to reach the server, or how much the server log shows.
+
+The server prints a line for each request, starting with the date and time. Requests the app makes on its own all day (health checks, and `304 Not Modified` answers when nothing changed) are left out. Set `LOG_LEVEL=debug` to see them too.
 
 ## Your data
 
@@ -81,6 +83,12 @@ The repository is split into three packages (npm "workspaces"), each with its ow
   - `src/lib/` has helpers with no screen of their own, such as date formatting.
 
 In development, Vite serves the web app on port 5310 and forwards every `/api` request to the API server on port 4310. With `npm start`, the API server serves the built web app itself, so there is only one port.
+
+### Branches and versions
+
+- `master` holds the latest release. `develop` collects the work for the next one.
+- Each piece of work gets its own branch from `develop`, named like `fix/alert-times` or `feature/my-day`, and goes back into `develop` through a pull request.
+- A release raises the version in every `package.json` (the root and the three packages, so they stay the same) and adds a section to [CHANGES.md](CHANGES.md). Then `develop` is merged into `master`.
 
 ### Changing the database
 
