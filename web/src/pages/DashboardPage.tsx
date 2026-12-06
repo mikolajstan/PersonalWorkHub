@@ -67,7 +67,11 @@ export function DashboardPage() {
             label="Open"
             value={data.summary.open}
             to="/tasks"
-            note="Subtasks not counted"
+            note={
+              data.summary.openSubtasks > 0
+                ? `Including ${plural(data.summary.openSubtasks, "subtask")}`
+                : "No open subtasks"
+            }
           />
           <StatTile
             label="Due today"
@@ -145,3 +149,6 @@ export function DashboardPage() {
     </Stack>
   );
 }
+
+/** "1 subtask", "3 subtasks". */
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;

@@ -37,7 +37,7 @@ export function OpenPerClientCard({ clients, groups }: OpenPerClientCardProps) {
   return (
     <DashboardCard
       title="Open tasks per client"
-      description="Most first. Subtasks don't count. Click a client to open it."
+      description="Most first, subtasks included. Click a client to open it."
       legend={
         shownGroups.length > 1 && (
           <Legend
