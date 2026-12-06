@@ -4,6 +4,7 @@ import type { Config } from "./config";
 import type { Db } from "./db";
 import { apiNotFound, errorHandler } from "./http/errors";
 import { hostCheck } from "./http/host-check";
+import { recordRefusedChanges } from "./http/record-errors";
 import { requestLog } from "./http/request-log";
 import type { ApiContext } from "./http/route";
 import { redirectToDevServer, serveWebApp } from "./http/web-app";
@@ -12,6 +13,7 @@ import { clientRoutes } from "./routes/clients";
 import { dashboardRoutes } from "./routes/dashboard";
 import { groupRoutes } from "./routes/groups";
 import { healthRoutes } from "./routes/health";
+import { notificationRoutes } from "./routes/notifications";
 import { projectRoutes } from "./routes/projects";
 import { settingsRoutes } from "./routes/settings";
 import { tagRoutes } from "./routes/tags";
@@ -48,6 +50,7 @@ export function createApp({ db, config, logRequests = true }: AppOptions): expre
   tagRoutes(api, { db });
   settingsRoutes(api, { db });
   dashboardRoutes(api, { db });
+  notificationRoutes(api, { db });
 
   const openApiDocument = buildOpenApiDocument(api.registry, config.version);
   api.router.get("/openapi.json", (_req, res) => {
@@ -59,6 +62,8 @@ export function createApp({ db, config, logRequests = true }: AppOptions): expre
     swaggerUi.setup(openApiDocument, { customSiteTitle: "Work Hub API" }),
   );
   api.router.use(apiNotFound);
+  // Errors in the routes above pass through here on their way to errorHandler.
+  api.router.use(recordRefusedChanges(db));
   app.use("/api", api.router);
 
   // ---- The web app: from Vite during development, otherwise the build, when there is one ----

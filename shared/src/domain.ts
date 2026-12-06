@@ -67,6 +67,39 @@ export const TASK_DATE_LABELS: Record<TaskDateField, string> = {
 };
 
 /**
+ * What the bell in the top bar lists:
+ * - alert: a task's alert time came;
+ * - deleted: something was marked as deleted, and can be brought back from the list;
+ * - error: the API refused a change.
+ */
+export const NOTIFICATION_KINDS = ["alert", "deleted", "error"] as const;
+export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
+
+/**
+ * An alert that passed longer ago than this, e.g. overnight while the computer was off, doesn't
+ * pop up when you open the app. It waits in the bell's list instead.
+ */
+export const ALERT_POP_UP_WITHIN_MS = 12 * 60 * 60 * 1000;
+
+/**
+ * How a note entry is named in messages: its first words as plain text (without Markdown's
+ * marks), e.g. 'Entry "Called the client…"'.
+ */
+export function entryLabel(body: string): string {
+  const oneLine = body
+    .replace(/^\s*(?:[-+]|\d+\.)\s+/gm, "")
+    .replace(/[*`~#>]+/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (oneLine.length <= 40) return `Entry "${oneLine}"`;
+  let start = oneLine.slice(0, 40);
+  // End on a whole word, unless that leaves too little.
+  const lastSpace = start.lastIndexOf(" ");
+  if (oneLine[40] !== " " && lastSpace > 20) start = start.slice(0, lastSpace);
+  return `Entry "${start.replace(/[\s,.;:]+$/, "")}…"`;
+}
+
+/**
  * The app's ready-made colours, named after Mantine's palette. The app knows a light and a dark
  * shade of each, so they look right in both colour schemes.
  */
