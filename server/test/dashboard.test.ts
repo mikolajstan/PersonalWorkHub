@@ -43,7 +43,14 @@ describe("dashboard", () => {
     ]);
     expect(d.finishedPerWeek.every((w) => w.done.length === 0)).toBe(true);
     expect(d.groups.map((g) => g.name)).toEqual(["Netivo", "My clients", "Internal", "No group"]);
-    expect(d.summary).toEqual({ open: 0, dueToday: 0, overdue: 0, stuck: 0, doneThisWeek: 0 });
+    expect(d.summary).toEqual({
+      open: 0,
+      openSubtasks: 0,
+      dueToday: 0,
+      overdue: 0,
+      stuck: 0,
+      doneThisWeek: 0,
+    });
     expect(d.durations).toMatchObject({ started: 0, notStarted: 0, medianDays: null });
   });
 
@@ -60,7 +67,7 @@ describe("dashboard", () => {
     expect(dashboard("UTC").summary.doneThisWeek).toBe(0);
   });
 
-  it("splits finished tasks by group, leaving out cancelled tasks and subtasks", async () => {
+  it("splits finished tasks and subtasks by group, leaving out cancelled tasks", async () => {
     const { body: acme } = await api().post("/api/clients").send({ name: "Acme", groupId: 1 });
     const { body: mine } = await api().post("/api/clients").send({ name: "Mine", groupId: 2 });
     const a = await createTask({ title: "A", clientId: acme.id });
@@ -71,17 +78,19 @@ describe("dashboard", () => {
     for (const task of [a, b, c, sub]) await finish(task.id, { endedAt: "2026-12-01T10:00:00Z" });
     await api().patch(`/api/tasks/${dropped.id}`).send({ status: "cancelled" });
 
+    // The subtask takes its parent's client, Acme, so it counts for Acme's group.
     const thisWeek = dashboard().finishedPerWeek.at(-1)!;
     expect(thisWeek.done).toEqual([
-      { groupId: 1, count: 1 },
+      { groupId: 1, count: 2 },
       { groupId: 2, count: 1 },
       { groupId: null, count: 1 },
     ]);
+    expect(dashboard().summary.doneThisWeek).toBe(4);
 
     // A deleted group's clients count as having no group, as on the Clients page.
     await api().delete("/api/groups/2").expect(200);
     expect(dashboard().finishedPerWeek.at(-1)!.done).toEqual([
-      { groupId: 1, count: 1 },
+      { groupId: 1, count: 2 },
       { groupId: null, count: 2 },
     ]);
   });
@@ -104,7 +113,7 @@ describe("dashboard", () => {
     expect(d.buckets.map((b) => b.count)).toEqual([1, 2, 0, 1, 0, 0]);
   });
 
-  it("counts open tasks per client, most first", async () => {
+  it("counts open tasks and subtasks per client, most first", async () => {
     const { body: acme } = await api().post("/api/clients").send({ name: "Acme", groupId: 1 });
     const { body: beta } = await api().post("/api/clients").send({ name: "Beta" });
     await createTask({ title: "A1", clientId: acme.id });
@@ -114,10 +123,37 @@ describe("dashboard", () => {
     await createTask({ title: "Done", clientId: beta.id, status: "done" });
 
     expect(dashboard().openPerClient.map((c) => [c.name, c.count, c.color])).toEqual([
-      ["Acme", 2, "blue"],
+      ["Acme", 3, "blue"],
       ["Beta", 1, "gray"],
     ]);
-    expect(dashboard().summary.open).toBe(3);
+    expect(dashboard().summary).toMatchObject({ open: 4, openSubtasks: 1 });
+  });
+
+  it("counts subtasks in every number, like the Today and Stuck views", async () => {
+    const parent = await createTask({ title: "Parent", dueDate: "2026-12-02" });
+    const sub = await createTask({
+      title: "Overdue sub",
+      parentId: parent.id,
+      dueDate: "2026-12-01",
+    });
+    const stuckSub = await createTask({ title: "Stuck sub", parentId: parent.id });
+    await api().patch(`/api/tasks/${stuckSub.id}`).send({ status: "in_progress" });
+    test.sqlite
+      .prepare("UPDATE tasks SET status_changed_at = ? WHERE id = ?")
+      .run("2026-11-01T10:00:00.000Z", stuckSub.id);
+    const doneSub = await createTask({ title: "Done sub", parentId: parent.id });
+    await finish(doneSub.id, { endedAt: "2026-12-01T10:00:00Z" });
+
+    const { summary } = dashboard();
+    expect(summary).toMatchObject({
+      open: 3,
+      openSubtasks: 2,
+      dueToday: 2,
+      overdue: 1,
+      stuck: 1,
+      doneThisWeek: 1,
+    });
+    expect(sub.id).toBeGreaterThan(parent.id);
   });
 
   it("is served at /api/dashboard and checks the time zone", async () => {

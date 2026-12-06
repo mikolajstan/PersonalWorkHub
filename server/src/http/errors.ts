@@ -1,5 +1,6 @@
 import type { ErrorRequestHandler, RequestHandler, Response } from "express";
 import type { ApiError } from "@workhub/shared";
+import { logError } from "../lib/log";
 
 /**
  * Throw this anywhere in a route handler to answer with an error, e.g.
@@ -57,7 +58,7 @@ export const errorHandler: ErrorRequestHandler = (err: unknown, _req, res, next)
     return sendError(res, err.status, code, err.message);
   }
 
-  console.error(err);
+  logError("Unexpected error:", err);
   sendError(res, 500, "internal_error", "Something went wrong on the server. See the server log.");
 };
 

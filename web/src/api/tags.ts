@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import type { Tag, TagCreate, TagList, TagUpdate } from "@workhub/shared";
 import { queryString } from "../lib/query-string";
-import { api } from "./client";
+import { api, LIST_STALE_TIME } from "./client";
 import { useApiMutation } from "./mutation";
 
 export function useTags(options: { includeDeleted?: boolean } = {}) {
@@ -10,6 +10,7 @@ export function useTags(options: { includeDeleted?: boolean } = {}) {
     queryFn: () =>
       api.get<TagList>(`/tags${queryString({ includeDeleted: options.includeDeleted })}`),
     select: (list) => list.items,
+    staleTime: LIST_STALE_TIME,
   });
 }
 

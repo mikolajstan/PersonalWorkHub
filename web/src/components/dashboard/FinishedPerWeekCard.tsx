@@ -64,7 +64,7 @@ export function FinishedPerWeekCard({ weeks, groups }: FinishedPerWeekCardProps)
   return (
     <DashboardCard
       title="Finished per week"
-      description="Tasks moved to Done, by group. Cancelled tasks and subtasks don't count."
+      description="Tasks and subtasks moved to Done, by group. Cancelled tasks don't count."
       legend={
         series.length > 0 && (
           <Legend
