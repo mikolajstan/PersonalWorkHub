@@ -11,17 +11,19 @@ import {
   Text,
   Title,
 } from "@mantine/core";
-import { IconPlus } from "@tabler/icons-react";
-import type { Client } from "@workhub/shared";
+import { IconPlus, IconSettings } from "@tabler/icons-react";
+import type { Client, Color } from "@workhub/shared";
 import { useState } from "react";
 import { Link } from "react-router";
 import { useClients } from "../api/clients";
 import { useGroups } from "../api/groups";
 import { NewClientModal } from "../components/clients/NewClientModal";
+import { NewGroupModal } from "../components/clients/NewGroupModal";
+import { colorCss } from "../lib/colors";
 
 export function ClientsPage() {
   const [showDeleted, setShowDeleted] = useState(false);
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState<"client" | "group" | null>(null);
   const clients = useClients({ includeDeleted: showDeleted });
   const groups = useGroups();
 
@@ -40,13 +42,29 @@ export function ClientsPage() {
     <Stack maw={1100}>
       <Group justify="space-between">
         <Title order={2}>Clients</Title>
-        <Group>
+        <Group gap="sm">
           <Switch
             label="Show deleted"
             checked={showDeleted}
             onChange={(event) => setShowDeleted(event.currentTarget.checked)}
           />
-          <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)}>
+          {/* Renaming, reordering and deleting groups is done in Settings. */}
+          <Button
+            component={Link}
+            to="/settings"
+            variant="subtle"
+            leftSection={<IconSettings size={16} />}
+          >
+            Manage groups
+          </Button>
+          <Button
+            variant="default"
+            leftSection={<IconPlus size={16} />}
+            onClick={() => setCreating("group")}
+          >
+            New group
+          </Button>
+          <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating("client")}>
             New client
           </Button>
         </Group>
@@ -60,26 +78,45 @@ export function ClientsPage() {
           clients={clients.data.filter((c) => c.groupId === group.id)}
         />
       ))}
-      {ungrouped.length > 0 && <ClientSection title="No group" color="gray" clients={ungrouped} />}
+      {ungrouped.length > 0 && (
+        <ClientSection title="No group" color="gray" clients={ungrouped} grouped={false} />
+      )}
 
-      <NewClientModal opened={creating} onClose={() => setCreating(false)} />
+      <NewClientModal opened={creating === "client"} onClose={() => setCreating(null)} />
+      <NewGroupModal opened={creating === "group"} onClose={() => setCreating(null)} />
     </Stack>
   );
+}
+
+/**
+ * What a client's card says under its name: its domain, or what a built-in client is for. A
+ * built-in client shows under No group only when its group was deleted.
+ */
+function cardSubtitle(client: Client, grouped: boolean) {
+  if (client.domain) return client.domain;
+  if (!client.builtIn) return "No domain";
+  return grouped ? "The group's own client" : "Its group was deleted";
 }
 
 function ClientSection({
   title,
   color,
   clients,
+  grouped = true,
 }: {
   title: string;
-  color: string;
+  color: Color;
   clients: Client[];
+  /** False for the "No group" section. */
+  grouped?: boolean;
 }) {
+  // The group's own client comes first; the others follow by name, as the API sorts them.
+  const sorted = [...clients].sort((a, b) => Number(b.builtIn) - Number(a.builtIn));
+
   return (
     <Stack gap="xs">
       <Group gap="xs">
-        <ColorSwatch color={`var(--mantine-color-${color}-filled)`} size={12} />
+        <ColorSwatch color={colorCss(color)} size={12} />
         <Title order={4}>{title}</Title>
         <Text c="dimmed" size="sm">
           {clients.length}
@@ -91,7 +128,7 @@ function ClientSection({
         </Text>
       ) : (
         <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing="sm">
-          {clients.map((client) => (
+          {sorted.map((client) => (
             <Card
               key={client.id}
               component={Link}
@@ -111,7 +148,7 @@ function ClientSection({
                 )}
               </Group>
               <Text size="xs" c="dimmed" truncate>
-                {client.domain ?? "No domain"}
+                {cardSubtitle(client, grouped)}
               </Text>
               <Text size="xs" mt={6}>
                 {client.openTaskCount} open {client.openTaskCount === 1 ? "task" : "tasks"} ·{" "}

@@ -10,6 +10,7 @@ import {
   Select,
   Skeleton,
   Stack,
+  Text,
   Title,
 } from "@mantine/core";
 import { IconTrash } from "@tabler/icons-react";
@@ -24,6 +25,7 @@ import { DeletedNotice } from "../components/DeletedNotice";
 import { EditableText } from "../components/EditableText";
 import { QuickAddTask } from "../components/tasks/QuickAddTask";
 import { TaskList } from "../components/tasks/TaskList";
+import { colorCss } from "../lib/colors";
 
 export function ClientPage() {
   const clientId = Number(useParams().id);
@@ -60,31 +62,47 @@ export function ClientPage() {
 
       <Group justify="space-between" align="flex-start">
         <Stack gap={4} style={{ flex: 1, minWidth: 220 }}>
-          <EditableText
-            value={c.name}
-            onSave={(name) => updateClient.mutateAsync({ id: c.id, name })}
-            fontSize="var(--mantine-h2-font-size)"
-            aria-label="Client name"
-          />
-          <Select
-            w={220}
-            size="xs"
-            placeholder="No group"
-            // The group's colour dot, as on the Clients page.
-            leftSection={
-              <ColorSwatch
-                size={10}
-                color={`var(--mantine-color-${currentGroup?.color ?? "gray"}-filled)`}
+          {c.builtIn ? (
+            // A group's own client is named after the group, and stays in it.
+            <>
+              <Title order={2} lh={1.3} py={2}>
+                {c.name}
+              </Title>
+              <Text size="sm" c="dimmed">
+                The {currentGroup?.name ?? ""} group's own client, for work for the group itself.
+                It's named after the group: rename the group in{" "}
+                <Anchor component={Link} to="/settings" size="sm">
+                  Settings
+                </Anchor>
+                .
+              </Text>
+            </>
+          ) : (
+            <>
+              <EditableText
+                value={c.name}
+                onSave={(name) => updateClient.mutateAsync({ id: c.id, name })}
+                fontSize="var(--mantine-h2-font-size)"
+                aria-label="Client name"
               />
-            }
-            data={groupOptions}
-            value={c.groupId ? String(c.groupId) : null}
-            onChange={(value) =>
-              updateClient.mutate({ id: c.id, groupId: value ? Number(value) : null })
-            }
-            clearable
-            aria-label="Group"
-          />
+              <Select
+                w={220}
+                size="xs"
+                placeholder="No group"
+                // The group's colour dot, as on the Clients page.
+                leftSection={
+                  <ColorSwatch size={10} color={colorCss(currentGroup?.color ?? "gray")} />
+                }
+                data={groupOptions}
+                value={c.groupId ? String(c.groupId) : null}
+                onChange={(value) =>
+                  updateClient.mutate({ id: c.id, groupId: value ? Number(value) : null })
+                }
+                clearable
+                aria-label="Group"
+              />
+            </>
+          )}
         </Stack>
         {!deleted && (
           <Button
