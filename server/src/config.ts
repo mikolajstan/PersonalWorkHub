@@ -4,6 +4,10 @@ import path from "node:path";
 /** The repository root (this file is in server/src). */
 export const ROOT_DIR = path.resolve(import.meta.dirname, "../..");
 
+/** How much the server log shows. "debug" adds health checks and 304 answers (http/request-log.ts). */
+export const LOG_LEVELS = ["info", "debug"] as const;
+export type LogLevel = (typeof LOG_LEVELS)[number];
+
 export interface Config {
   host: string;
   port: number;
@@ -14,6 +18,7 @@ export interface Config {
   /** Folder with the built web app (npm run build). Served by the API server when it exists. */
   webDistDir: string;
   version: string;
+  logLevel: LogLevel;
 }
 
 /** Reads a .env file at the repository root into process.env, if there is one. */
@@ -35,6 +40,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       .filter(Boolean),
     webDistDir: path.join(ROOT_DIR, "web", "dist"),
     version: readVersion(),
+    logLevel: parseLogLevel(env.LOG_LEVEL),
   };
 }
 
@@ -45,6 +51,15 @@ function parsePort(value: string | undefined, fallback: number): number {
     throw new Error(`PORT must be a number between 1 and 65535, got "${value}"`);
   }
   return port;
+}
+
+function parseLogLevel(value: string | undefined): LogLevel {
+  if (value === undefined || value === "") return "info";
+  const level = value.toLowerCase();
+  if (!LOG_LEVELS.includes(level as LogLevel)) {
+    throw new Error(`LOG_LEVEL must be one of ${LOG_LEVELS.join(", ")}, got "${value}"`);
+  }
+  return level as LogLevel;
 }
 
 function readVersion(): string {

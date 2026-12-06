@@ -37,7 +37,7 @@ export function createApp({ db, config, logRequests = true }: AppOptions): expre
 
   // ---- The JSON API, under /api ----
   const api: ApiContext = { router: express.Router(), registry: createRegistry() };
-  if (logRequests) api.router.use(requestLog);
+  if (logRequests) api.router.use(requestLog(config.logLevel));
   api.router.use(express.json({ limit: "1mb" }));
 
   healthRoutes(api, { db, version: config.version });
