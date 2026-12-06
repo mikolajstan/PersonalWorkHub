@@ -51,6 +51,10 @@ export const ClientSchema = z
     id: IdSchema,
     name: z.string(),
     groupId: IdSchema.nullable(),
+    builtIn: z.boolean().meta({
+      description:
+        "The group's own client, for work for the group itself, e.g. \"Netivo (internal)\". Every group has one, made with the group. It's named after its group and stays in it, so its name and group can't be changed (error `built_in_client`). It can be deleted and restored like any client.",
+    }),
     ...passportOutput,
     projectCount: z.number().int().meta({ description: "Projects not marked as deleted." }),
     openTaskCount: z.number().int().meta({ description: "Top-level tasks still to do." }),
