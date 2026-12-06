@@ -13,11 +13,9 @@ import {
   TextInput,
   Title,
 } from "@mantine/core";
-import { DatePickerInput } from "@mantine/dates";
 import {
   IconAlertTriangle,
   IconArrowBackUp,
-  IconCalendar,
   IconExternalLink,
   IconPencil,
   IconX,
@@ -40,6 +38,7 @@ import { Markdown } from "../Markdown";
 import { AlertField } from "./AlertField";
 import { ChecklistEditor } from "./ChecklistEditor";
 import { ClientProjectPicker } from "./ClientProjectPicker";
+import { DueDateField } from "./DueDateField";
 import { QuickAddTask } from "./QuickAddTask";
 import { StatusMenu } from "./StatusMenu";
 import { TaskHistory } from "./TaskHistory";
@@ -101,15 +100,7 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
           onChange={(value) => value && save({ priority: value as TaskPriority })}
           allowDeselect={false}
         />
-        <DatePickerInput
-          label="Due date"
-          placeholder="No due date"
-          leftSection={<IconCalendar size={16} />}
-          value={task.dueDate}
-          onChange={(dueDate) => save({ dueDate })}
-          valueFormat="D MMM YYYY"
-          clearable
-        />
+        <DueDateField dueDate={task.dueDate} onChange={(dueDate) => save({ dueDate })} />
       </Group>
 
       <AlertField task={task} onChange={(remindAt) => save({ remindAt })} />

@@ -1,0 +1,55 @@
+# Changes
+
+What changed in each version of Personal Work Hub, newest first. The version number is in `package.json` (and in each package's own `package.json`), and the API reports it at `/api/health`.
+
+Versions follow [semantic versioning](https://semver.org): while the app is below 1.0, the middle number goes up for new features and the last one for fixes and small improvements.
+
+How a release is made:
+
+1. Work happens on a branch cut from `develop`, such as `fix/...` or `feature/...`, and goes back into `develop` through a pull request.
+2. Each release raises the version and adds a section here.
+3. When `develop` is ready, it's merged into `master`.
+
+## 0.1.1 (2026-12-06)
+
+Fixes from the first round of feedback, after a week of daily use.
+
+### Fixed
+
+- **Alerts came back while you typed the time.** The alert field saved every keystroke, so typing 14:45 briefly saved 14:00 and 14:04, and those times, already in the past, popped up as alerts. The date pickers now save once you're done: when the picker closes after a change, or when you press the check button or Enter. Escape closes the picker without saving.
+- **Port 4310 showed an old version during development.** With `npm run dev`, the API server also served the last `npm start` build, so a tab left open on localhost:4310 ran old web app code against the new API. During development it now sends you to port 5310.
+- **The dashboard left out subtasks in some numbers.** Subtasks now count everywhere, like they already did in the Today and Stuck views: open tasks, open tasks per client, done this week and tasks finished per week. The Open tile says how many of its tasks are subtasks.
+
+### Changed
+
+- **Empty date pickers open on a sensible date.** The due date opens with today selected, and the alert at the next full hour (at 14:23, that's 15:00 today). Nothing is saved until you pick a date or confirm, so opening a picker just to look leaves the field empty.
+- **Alerts can't be set in the past.** In the alert picker, past days are shaded and can't be picked, and a time earlier today moves up to the next minute. The API refuses a past alert time too (error `alert_in_past`), so other tools follow the same rule. An alert that has already passed stays as it is until you change it.
+- **Past days are greyed in the due date picker.** They can still be picked, for a task that's already overdue.
+- **The server log is quieter and shows the time.** Each line starts with the date and time, like `[2026-12-06 14:05:09] GET /api/tasks 200 (3.1 ms)`. Health checks (the app asks every 30 seconds whether the server still runs) and `304 Not Modified` answers are left out. To see them, set `LOG_LEVEL=debug` in `.env`.
+- **Fewer repeated requests.** The lists of clients, projects, groups and tags are kept for a minute instead of being loaded again each time you open a task. Changing one of them in the app still shows up at once.
+- Continuous integration also runs on pushes to `develop`.
+
+## 0.1.0 (2026-11-29)
+
+The first version, built in three steps.
+
+### Step 1: plan and skeleton
+
+- The spec in [docs/spec.md](docs/spec.md): what the app is for, the data, the screens and the API.
+- Three npm workspaces: `shared/` (types and validation with Zod), `server/` (an Express API with a SQLite database through Drizzle ORM) and `web/` (React, Vite and Mantine).
+- The API is described with OpenAPI, generated from the same schemas that validate requests, and can be tried out at `/api/docs`.
+- Tests, type checks, formatting and a build run on Linux and Windows on every pull request.
+
+### Step 2: clients, projects and tasks
+
+- Client groups (Netivo, My clients, Internal to start with), clients and projects, each client and project with a passport: domain, guidelines and your own fields.
+- Tasks with a status (To do, In progress, Waiting, Done, Cancelled), priority, due date, notes in Markdown, a checklist, subtasks (one level deep), tags and a link to the CRM.
+- Created, started and ended times are recorded on their own, and each status change goes into the task's history.
+- The Tasks page with a quick-add bar, the views Open, Today, Next 7 days, Stuck, Done and All, filters, and a side panel to edit a task.
+- Nothing is ever deleted: tasks are cancelled, and groups, clients, projects and tags are marked as deleted and can be restored.
+
+### Step 3: alerts and the dashboard
+
+- Alerts: at a task's alert time, a message shows in the app with Open, In 10 min and In 1 hour, and the computer shows a notification if you turned them on in Settings. The tab title counts the tasks that need you today.
+- A task counts as stuck after 14 days in progress or waiting; the number of days can be changed in Settings.
+- The dashboard: open tasks, due today, stuck and done this week; open tasks per client; the tasks stuck the longest; tasks finished per week by group; and how long tasks took from start to done.

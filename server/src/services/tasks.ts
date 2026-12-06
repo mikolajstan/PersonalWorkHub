@@ -379,7 +379,26 @@ function setTaskTags(db: DbOrTx, taskId: number, names: string[]): void {
 // Writing
 // ---------------------------------------------------------------------------
 
+/** How far in the past an alert time may be, to allow for clocks that are a little apart. */
+const ALERT_GRACE_MS = 60_000;
+
+/**
+ * An alert can't be set in the past: it would have nothing left to remind you of, and would pop
+ * up at once. The web app's picker blocks this too; this rule covers every other tool. Sending
+ * an alert time that's already stored is fine, so an alert that has passed can stay as it is.
+ */
+function checkAlertTime(remindAt: string | null | undefined, current: string | null): void {
+  if (!remindAt) return;
+  const utc = toUtc(remindAt);
+  if (utc === current || new Date(utc).getTime() >= Date.now() - ALERT_GRACE_MS) return;
+  badRequest(
+    "alert_in_past",
+    `The alert time ${remindAt} has already passed. An alert can only be set from now on.`,
+  );
+}
+
 export function createTask(db: Db, input: TaskCreate): TaskDetail {
+  checkAlertTime(input.remindAt, null);
   const id = db.transaction((tx) => {
     const now = nowIso();
     const parent = input.parentId != null ? requireParent(tx, input.parentId, null) : null;
@@ -431,6 +450,7 @@ export function updateTask(db: Db, id: number, input: TaskUpdate): TaskDetail {
   db.transaction((tx) => {
     const existing = requireTaskRow(tx, id);
     const now = nowIso();
+    checkAlertTime(input.remindAt, existing.remindAt);
 
     if (input.parentId != null && input.parentId !== existing.parentId) {
       requireParent(tx, input.parentId, id);

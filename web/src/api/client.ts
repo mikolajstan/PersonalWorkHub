@@ -48,3 +48,11 @@ export const api = {
     apiFetch<T>(path, { method: "PATCH", body: JSON.stringify(body) }),
   delete: <T = void>(path: string) => apiFetch<T>(path, { method: "DELETE" }),
 };
+
+/**
+ * How long the short lists behind pickers and filters (clients, projects, groups, tags) count as
+ * fresh. They rarely change, and when you change them here, useApiMutation reloads them at once.
+ * Without it, every task you open asks for all of them again: harmless, but each one is a
+ * request (usually a 304 Not Modified) in the server log.
+ */
+export const LIST_STALE_TIME = 60_000;

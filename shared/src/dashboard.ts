@@ -58,7 +58,7 @@ export const DashboardClientSchema = z
     groupId: IdSchema.nullable(),
     color: ColorSchema.meta({ description: "The colour of the client's group." }),
     deleted: z.boolean(),
-    count: count.meta({ description: "Open tasks (subtasks not counted)." }),
+    count: count.meta({ description: "Open tasks, subtasks included." }),
   })
   .meta({ id: "DashboardClient" });
 export type DashboardClient = z.infer<typeof DashboardClientSchema>;
@@ -80,7 +80,8 @@ export const DashboardSchema = z
     weeks: count,
     stuckAfterDays: count,
     summary: z.object({
-      open: count.meta({ description: "Open tasks, subtasks not counted (the Open view)." }),
+      open: count.meta({ description: "Open tasks, subtasks included." }),
+      openSubtasks: count.meta({ description: "The part of open that are subtasks." }),
       dueToday: count.meta({
         description: "Open tasks and subtasks due today or earlier (the Today view).",
       }),
@@ -88,7 +89,7 @@ export const DashboardSchema = z
       stuck: count.meta({ description: "Stuck tasks and subtasks (the Stuck view)." }),
       doneThisWeek: count.meta({
         description:
-          "Tasks finished this week, from Monday. Cancelled ones and subtasks don't count.",
+          "Tasks and subtasks finished this week, from Monday. Cancelled ones don't count.",
       }),
     }),
     groups: z.array(DashboardGroupSchema).meta({
@@ -96,7 +97,7 @@ export const DashboardSchema = z
     }),
     finishedPerWeek: z.array(DashboardWeekSchema).meta({
       description:
-        "One entry per week, oldest first. Counts tasks moved to Done, not cancelled ones or subtasks.",
+        "One entry per week, oldest first. Counts tasks and subtasks moved to Done, not cancelled ones.",
     }),
     openPerClient: z.array(DashboardClientSchema).meta({
       description: "Every client with open tasks, most first.",
@@ -104,7 +105,8 @@ export const DashboardSchema = z
     durations: z
       .object({
         started: count.meta({
-          description: "Tasks finished in the period that had been In progress, so have a start.",
+          description:
+            "Tasks and subtasks finished in the period that had been In progress, so have a start.",
         }),
         notStarted: count.meta({
           description: "Tasks finished in the period that went to Done without being In progress.",

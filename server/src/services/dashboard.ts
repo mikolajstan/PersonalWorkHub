@@ -1,17 +1,4 @@
-import {
-  and,
-  asc,
-  desc,
-  eq,
-  gte,
-  inArray,
-  isNotNull,
-  isNull,
-  lt,
-  lte,
-  sql,
-  type SQL,
-} from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, lt, lte, sql, type SQL } from "drizzle-orm";
 import {
   OPEN_TASK_STATUSES,
   STUCK_TASK_STATUSES,
@@ -46,6 +33,11 @@ const DURATION_BUCKETS = [
  * Everything the dashboard shows, computed in one go. Days and weeks are counted in the
  * caller's time zone: a task finished on Monday at 00:30 in Warsaw belongs to that week,
  * although in UTC it was still Sunday.
+ *
+ * Subtasks count everywhere, as tasks of their own: they have their own status, due date
+ * and timestamps, and the Today and Stuck views list them too. So every number here matches
+ * what you can find in the task lists. The only place they're told apart is summary.open,
+ * which also says how many of the open tasks are subtasks.
  */
 export function getDashboard(
   db: DbOrTx,
@@ -70,19 +62,13 @@ export function getDashboard(
     { id: null, name: "No group", color: "gray" },
   ];
 
-  // Tasks moved to Done in the period (not cancelled ones, not subtasks). endedAt is in UTC,
+  // Tasks and subtasks moved to Done in the period (not cancelled ones). endedAt is in UTC,
   // so the query starts a day early, and then each task is placed by its date where you are.
   const finished = db
     .select({ startedAt: tasks.startedAt, endedAt: tasks.endedAt, groupId: clients.groupId })
     .from(tasks)
     .leftJoin(clients, eq(tasks.clientId, clients.id))
-    .where(
-      and(
-        eq(tasks.status, "done"),
-        isNull(tasks.parentId),
-        gte(tasks.endedAt, addDays(firstWeek, -1)),
-      ),
-    )
+    .where(and(eq(tasks.status, "done"), gte(tasks.endedAt, addDays(firstWeek, -1))))
     .all()
     .map((row) => ({
       startedAt: row.startedAt,
@@ -127,7 +113,8 @@ export function getDashboard(
       .get()!.count;
   const isOpen = inArray(tasks.status, [...OPEN_TASK_STATUSES]);
   const summary = {
-    open: countTasks(isOpen, isNull(tasks.parentId)),
+    open: countTasks(isOpen),
+    openSubtasks: countTasks(isOpen, isNotNull(tasks.parentId)),
     dueToday: countTasks(isOpen, isNotNull(tasks.dueDate), lte(tasks.dueDate, today)),
     overdue: countTasks(isOpen, isNotNull(tasks.dueDate), lt(tasks.dueDate, today)),
     stuck: countTasks(
@@ -137,7 +124,7 @@ export function getDashboard(
     doneThisWeek: finished.filter((row) => row.endedOn >= thisWeek).length,
   };
 
-  // Open tasks per client, most first. Tasks without a client are one more row.
+  // Open tasks and subtasks per client, most first. Tasks without a client are one more row.
   const openPerClient = db
     .select({
       clientId: tasks.clientId,
@@ -148,7 +135,7 @@ export function getDashboard(
     })
     .from(tasks)
     .leftJoin(clients, eq(tasks.clientId, clients.id))
-    .where(and(isOpen, isNull(tasks.parentId)))
+    .where(isOpen)
     .groupBy(tasks.clientId)
     .orderBy(desc(sql`count(*)`), asc(sql`${clients.name} collate nocase`))
     .all()

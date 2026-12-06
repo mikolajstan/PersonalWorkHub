@@ -132,14 +132,17 @@ The app is expected to stay open in a browser tab during the workday (a pinned t
 - When a task's alert time (`remindAt`) comes, a message shows inside the app with three buttons: **Open**, **In 10 min** and **In 1 hour**. If notifications are turned on in Settings, the computer shows a notification too, even when the tab is behind other windows; clicking it brings the app forward with the task open.
 - The app looks at the clock every 20 seconds and asks the API for changes every minute, so an alert made by another tool shows up too. Browsers slow down background tabs, so an alert can come up to about a minute late.
 - Each alert shows once in a browser, which remembers the ones it showed. An alert missed by more than 12 hours, for example overnight while the app was closed, doesn't pop up when the app opens.
+- An empty alert field opens on the next full hour, and an empty due date on today. The pickers save once you're done with them: when they close after a change, or when you press the check button or Enter. Closing one without a change leaves the field as it was, and Escape drops the change.
+- An alert can't be set in the past: past days are blocked in its picker, and a time earlier today moves up to the next minute. The API refuses one too (`alert_in_past`, with a minute's leeway for clocks), unless it's the alert time the task already has. A due date can be in the past (a task can start out overdue), so past days are only greyed there.
 - Once an alert time has passed, the task's panel offers to set it again: in 10 minutes, in 1 hour, or tomorrow at 9:00.
 - The tab title counts the open tasks that need you: due today or earlier, or with an alert that has passed. For example `(3) Work Hub`.
 - Alerts while the browser is closed are left for the menu bar widget or web push later.
 
 ## 9. Dashboard
 
-- **Now**: four numbers (open tasks, due today including overdue ones, stuck, done this week), each opening its list of tasks. Open tasks per client, most first, with bars in the colour of the client's group; clicking a client opens it. The five tasks stuck the longest.
-- **Over the last 4 weeks, 12 weeks, 6 months or a year**: tasks finished per week, split by group, and how long tasks took from their first move to In progress until Done (the median, and how many fell in each range from "under a day" to "over 4 weeks"). Cancelled tasks and subtasks don't count as finished.
+- **Now**: four numbers (open tasks, due today including overdue ones, stuck, done this week), each opening its list of tasks. The open number also says how many of those tasks are subtasks. Open tasks per client, most first, with bars in the colour of the client's group; clicking a client opens it. The five tasks stuck the longest.
+- **Over the last 4 weeks, 12 weeks, 6 months or a year**: tasks finished per week, split by group, and how long tasks took from their first move to In progress until Done (the median, and how many fell in each range from "under a day" to "over 4 weeks"). Cancelled tasks don't count as finished.
+- Subtasks count like any other task in every number and chart.
 - Days and weeks are counted in the browser's time zone, and weeks start on Monday.
 - Hovering a bar, or moving to it with the keyboard, shows the numbers behind it; on a phone, tap a week. The weekly chart and the per-client chart can also be switched to a table of the same numbers.
 - Colours follow the groups. Tasks without a group are gray, so new groups get a colour from an order that stays easy to tell apart, also for colour-blind eyes, and the starting Internal group became orange (it was gray before the dashboard came).

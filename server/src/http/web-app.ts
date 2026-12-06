@@ -19,3 +19,14 @@ export function serveWebApp(app: Express, distDir: string): boolean {
   });
   return true;
 }
+
+/**
+ * During development, sends page requests to the Vite dev server. Without this, a tab left open
+ * on this port (from `npm start`) would get the last build from web/dist: older web app code
+ * talking to the newer API, which is confusing to test.
+ */
+export function redirectToDevServer(app: Express, port: number): void {
+  app.get("/{*page}", (req, res) => {
+    res.redirect(`${req.protocol}://${req.hostname}:${port}${req.originalUrl}`);
+  });
+}

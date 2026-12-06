@@ -10,7 +10,7 @@ import type {
   ProjectUpdate,
 } from "@workhub/shared";
 import { queryString } from "../lib/query-string";
-import { api } from "./client";
+import { api, LIST_STALE_TIME } from "./client";
 import { useApiMutation } from "./mutation";
 
 // ---- Clients ----
@@ -21,6 +21,7 @@ export function useClients(options: { includeDeleted?: boolean } = {}) {
     queryFn: () =>
       api.get<ClientList>(`/clients${queryString({ includeDeleted: options.includeDeleted })}`),
     select: (list) => list.items,
+    staleTime: LIST_STALE_TIME,
   });
 }
 
@@ -53,6 +54,7 @@ export function useProjects(options: { clientId?: number; includeDeleted?: boole
     queryKey: ["projects", options],
     queryFn: () => api.get<ProjectList>(`/projects${queryString(options)}`),
     select: (list) => list.items,
+    staleTime: LIST_STALE_TIME,
   });
 }
 

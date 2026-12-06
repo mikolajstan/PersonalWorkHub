@@ -53,8 +53,16 @@ describe("creating tasks", () => {
   });
 
   it("stores alert times in UTC", async () => {
-    const task = await createTask({ title: "Call", remindAt: "2026-12-01T09:30:00+01:00" });
-    expect(task.remindAt).toBe("2026-12-01T08:30:00.000Z");
+    const task = await createTask({ title: "Call", remindAt: "2099-12-01T09:30:00+01:00" });
+    expect(task.remindAt).toBe("2099-12-01T08:30:00.000Z");
+  });
+
+  it("refuses an alert time in the past", async () => {
+    const res = await api()
+      .post("/api/tasks")
+      .send({ title: "Too late", remindAt: "2026-01-01T09:00:00+01:00" })
+      .expect(400);
+    expect(res.body.error.code).toBe("alert_in_past");
   });
 
   it("can start with a checklist and tags", async () => {
@@ -318,9 +326,9 @@ describe("listing tasks", () => {
   });
 
   it("lists tasks with an alert, earliest first", async () => {
-    await createTask({ title: "Later", remindAt: "2026-12-02T09:00:00+01:00" });
+    await createTask({ title: "Later", remindAt: "2099-12-02T09:00:00+01:00" });
     await createTask({ title: "No alert" });
-    await createTask({ title: "Sooner", remindAt: "2026-12-01T09:00:00.000Z" });
+    await createTask({ title: "Sooner", remindAt: "2099-12-01T09:00:00.000Z" });
 
     expect(titles(await api().get("/api/tasks?hasAlert=true&sort=alert"))).toEqual([
       "Sooner",
@@ -350,6 +358,38 @@ describe("listing tasks", () => {
 
     const res = await api().get("/api/tasks?view=all&status=waiting&status=done").expect(200);
     expect(titles(res).sort()).toEqual(["A", "B"]);
+  });
+});
+
+describe("alert times", () => {
+  const minutesFromNow = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
+
+  it("can't be moved into the past, but a few seconds behind is fine", async () => {
+    const task = await createTask({ title: "Call" });
+
+    const res = await api()
+      .patch(`/api/tasks/${task.id}`)
+      .send({ remindAt: minutesFromNow(-5) })
+      .expect(400);
+    expect(res.body.error.code).toBe("alert_in_past");
+
+    await api()
+      .patch(`/api/tasks/${task.id}`)
+      .send({ remindAt: minutesFromNow(-0.2) })
+      .expect(200);
+  });
+
+  it("lets an alert that has passed stay as it is, or be cleared", async () => {
+    const task = await createTask({ title: "Call", remindAt: minutesFromNow(30) });
+    const passed = minutesFromNow(-120);
+    test.sqlite.prepare("UPDATE tasks SET remind_at = ? WHERE id = ?").run(passed, task.id);
+
+    await api()
+      .patch(`/api/tasks/${task.id}`)
+      .send({ title: "Call back", remindAt: passed })
+      .expect(200);
+    const cleared = await api().patch(`/api/tasks/${task.id}`).send({ remindAt: null }).expect(200);
+    expect(cleared.body.remindAt).toBeNull();
   });
 });
 

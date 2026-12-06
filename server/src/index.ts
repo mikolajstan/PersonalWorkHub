@@ -4,6 +4,7 @@ import path from "node:path";
 import { createApp } from "./app";
 import { loadConfig, loadEnvFile } from "./config";
 import { openDatabase } from "./db";
+import { log, logError } from "./lib/log";
 
 loadEnvFile();
 const config = loadConfig();
@@ -13,7 +14,7 @@ const app = createApp({ db, config });
 const server = app.listen(config.port, config.host, (error) => {
   if (error) {
     const inUse = (error as NodeJS.ErrnoException).code === "EADDRINUSE";
-    console.error(
+    logError(
       inUse
         ? `Port ${config.port} is already in use. Stop the other program, or pick another port with PORT in .env.`
         : `The server could not start: ${error.message}`,
@@ -25,11 +26,16 @@ const server = app.listen(config.port, config.host, (error) => {
     ? "localhost"
     : config.host;
   const url = `http://${shownHost}:${config.port}`;
-  console.log(`Work Hub API: ${url}/api (docs at ${url}/api/docs)`);
-  console.log(`Database:     ${config.databasePath}`);
-  if (existsSync(path.join(config.webDistDir, "index.html"))) {
-    console.log(`Built app:    ${url}`);
+  log(`Work Hub API: ${url}/api (docs at ${url}/api/docs)`);
+  log(`Database:     ${config.databasePath}`);
+  if (config.webDevPort) {
+    log(
+      `Web app:      http://${shownHost}:${config.webDevPort} (pages on port ${config.port} go there)`,
+    );
+  } else if (existsSync(path.join(config.webDistDir, "index.html"))) {
+    log(`Built app:    ${url}`);
   }
+  if (config.logLevel === "debug") log("Log level:    debug (health checks and 304s included)");
 });
 
 // Close the database cleanly when the server is stopped (Ctrl+C, or tsx restarting it).
