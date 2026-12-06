@@ -10,6 +10,26 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 0.5.0 (2026-12-07)
+
+The task list rework: the fifth and sixth batches from the first round of feedback. Batch 5 was the mock-ups; this is version 2 of them, "two-line rows, sections by priority".
+
+### Added
+
+- **Sections, with Group by.** The Tasks page splits the list by priority (the default), due date (Overdue, Today, Next 7 days, Later, No due date; done tasks with a past date go under Earlier), client, project or status, or not at all. Clients and projects follow the order of their groups. Click a section's header to fold it away. The browser remembers both the grouping and the folded sections.
+- **Subtasks under their parent.** A task with subtasks has an arrow on the left that shows them under it, in the order the task panel has them, done ones crossed out.
+- **New task button.** It opens the side panel with just a title and a status (To do). Nothing is saved until Add task; the panel then shows the new task, so the other fields can be filled in right away. Back afterwards closes the panel. It's on the Tasks page and on client and project pages, where the new task belongs to that client or project. On the Tasks page it takes the client and project picked in the filters.
+- **A floating + on phones** in place of the New task button, at the bottom right.
+- **A project filter** on the Tasks page, next to the client one. With a client picked it lists only that client's projects.
+- The API: `effectivePriority` and `parentTitle` on every task, `parentId` to list one task's subtasks, and `sort=position` for the panel's order.
+
+### Changed
+
+- **Each task takes two lines**: the title, then the client's group colour, client and project, due date, alert time, checklist and subtask progress, and tags. The rows of a section sit in one card instead of a card each, and the open task is highlighted.
+- **A parent sorts with its most urgent open subtask**: a task with no priority and a High subtask sits with the High tasks, marked "Subtask: High". Once that subtask is done, it goes back to its own place. The priority filter still looks at a task's own priority.
+- A subtask listed on its own (Today, Next 7 days and Stuck) says which task it belongs to.
+- Due dates far ahead are plain text; overdue, today and tomorrow keep their coloured badges.
+
 ## 0.4.0 (2026-12-06)
 
 Notifications: the fourth batch from the first round of feedback.

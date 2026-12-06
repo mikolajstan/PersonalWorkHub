@@ -1,6 +1,20 @@
-import { ActionIcon, Badge, Group, Paper, Text, Tooltip, UnstyledButton } from "@mantine/core";
 import {
+  ActionIcon,
+  Badge,
+  Box,
+  Center,
+  ColorSwatch,
+  Group,
+  Loader,
+  Text,
+  Tooltip,
+  UnstyledButton,
+} from "@mantine/core";
+import {
+  IconAlarm,
   IconAlertTriangle,
+  IconCalendar,
+  IconChevronRight,
   IconCircle,
   IconCircleCheckFilled,
   IconCircleXFilled,
@@ -8,11 +22,20 @@ import {
   IconListCheck,
   IconSubtask,
 } from "@tabler/icons-react";
-import { CLOSED_TASK_STATUSES, TASK_PRIORITY_LABELS, type Task } from "@workhub/shared";
+import { CLOSED_TASK_STATUSES, TASK_PRIORITY_LABELS, type Color, type Task } from "@workhub/shared";
 import dayjs from "dayjs";
-import { useUpdateTask } from "../../api/tasks";
-import { dueLabel, formatDate, PRIORITY_COLORS } from "../../lib/format";
+import { useState } from "react";
+import { useTasks, useUpdateTask } from "../../api/tasks";
+import { colorCss } from "../../lib/colors";
+import {
+  alertLabel,
+  dueLabel,
+  formatDate,
+  formatDateTime,
+  PRIORITY_COLORS,
+} from "../../lib/format";
 import { StatusMenu } from "./StatusMenu";
+import classes from "./TaskList.module.css";
 import { useOpenTask } from "./useOpenTask";
 
 interface TaskRowProps {
@@ -21,53 +44,167 @@ interface TaskRowProps {
   hideClient?: boolean;
   /** Leave out the project's name, e.g. on that project's own page. */
   hideProject?: boolean;
+  /** Shown under its parent: indented, without the client, project or parent. */
+  nested?: boolean;
+  /** The colour of the client's group, for the dot before the client's name. */
+  groupColor?: Color;
 }
 
-/** One task in a list. Clicking it opens the task panel. */
-export function TaskRow({ task, hideClient = false, hideProject = false }: TaskRowProps) {
+/**
+ * One task in a list, on two lines: the title, then where it belongs and when it's due. Clicking
+ * it opens the task panel. A task with subtasks has an arrow that shows them under it.
+ */
+export function TaskRow({
+  task,
+  hideClient = false,
+  hideProject = false,
+  nested = false,
+  groupColor,
+}: TaskRowProps) {
   const updateTask = useUpdateTask();
-  const { openTask } = useOpenTask();
+  const { openTask, openTaskId } = useOpenTask();
+  const [expanded, setExpanded] = useState(false);
   const closed = CLOSED_TASK_STATUSES.includes(task.status);
   // Whole days since the last status change, shown on the Stuck badge.
   const stuckDays = dayjs().diff(task.statusChangedAt, "day");
-  const due = task.dueDate ? dueLabel(task.dueDate) : null;
+  const due = task.dueDate && !closed ? dueLabel(task.dueDate) : null;
+  const alertAhead = task.remindAt && !closed && dayjs(task.remindAt).isAfter(dayjs());
+  const hasSubtasks = !nested && task.subtaskProgress.total > 0;
+  // A parent that sorts higher because of one of its subtasks says so.
+  const urgentSubtask = task.effectivePriority !== task.priority;
 
-  const meta = [hideClient ? null : task.clientName, hideProject ? null : task.projectName].filter(
-    Boolean,
-  );
+  const where = [
+    hideClient || nested ? null : task.clientName,
+    hideProject || nested ? null : task.projectName,
+  ].filter(Boolean);
+
+  const meta = [
+    where.length > 0 && (
+      <Group key="where" gap={6} wrap="nowrap" miw={0}>
+        {groupColor && !hideClient && !nested && (
+          <ColorSwatch color={colorCss(groupColor)} size={8} withShadow={false} />
+        )}
+        <Text size="xs" c="dimmed" truncate>
+          {where.join(" · ")}
+        </Text>
+      </Group>
+    ),
+    task.parentTitle && !nested && (
+      <Group key="parent" gap={4} c="dimmed" wrap="nowrap" miw={0}>
+        <IconSubtask size={12} style={{ flexShrink: 0 }} />
+        <Text size="xs" truncate>
+          Subtask of {task.parentTitle}
+        </Text>
+      </Group>
+    ),
+    due &&
+      (due.color === "gray" ? (
+        <Group key="due" gap={4} c="dimmed" wrap="nowrap">
+          <IconCalendar size={12} />
+          <Text size="xs">{due.label}</Text>
+        </Group>
+      ) : (
+        <Badge
+          key="due"
+          size="xs"
+          variant="light"
+          color={due.color}
+          leftSection={<IconCalendar size={10} />}
+        >
+          {due.label}
+        </Badge>
+      )),
+    alertAhead && (
+      <Tooltip key="alert" label={`Alert at ${formatDateTime(task.remindAt!)}`}>
+        <Group gap={4} c="dimmed" wrap="nowrap">
+          <IconAlarm size={12} />
+          <Text size="xs">{alertLabel(task.remindAt!)}</Text>
+        </Group>
+      </Tooltip>
+    ),
+    task.checklistProgress.total > 0 && (
+      <Group key="checklist" gap={2} c="dimmed" wrap="nowrap">
+        <IconListCheck size={12} />
+        <Text size="xs">
+          {task.checklistProgress.done}/{task.checklistProgress.total}
+        </Text>
+      </Group>
+    ),
+    hasSubtasks && (
+      <Group key="subtasks" gap={2} c="dimmed" wrap="nowrap">
+        <IconSubtask size={12} />
+        <Text size="xs">
+          {task.subtaskProgress.done}/{task.subtaskProgress.total} subtasks
+        </Text>
+      </Group>
+    ),
+    ...task.tags.map((tag) => (
+      <Badge key={`tag-${tag.id}`} size="xs" variant="dot" color={tag.color}>
+        {tag.name}
+      </Badge>
+    )),
+  ].filter(Boolean);
 
   return (
-    <Paper withBorder radius="md" px="sm" py={8}>
-      <Group wrap="nowrap" gap="sm" align="center">
-        <Tooltip label={closed ? "Reopen" : "Mark as done"} openDelay={400}>
-          <ActionIcon
-            variant="subtle"
-            color={task.status === "done" ? "green" : "gray"}
-            radius="xl"
-            onClick={() => updateTask.mutate({ id: task.id, status: closed ? "todo" : "done" })}
-            aria-label={closed ? "Reopen task" : "Mark task as done"}
-          >
-            {task.status === "done" ? (
-              <IconCircleCheckFilled size={20} />
-            ) : task.status === "cancelled" ? (
-              <IconCircleXFilled size={20} />
-            ) : (
-              <IconCircle size={20} />
-            )}
-          </ActionIcon>
-        </Tooltip>
+    <div>
+      <Box
+        className={classes.row}
+        data-active={openTaskId === task.id || undefined}
+        py={nested ? 6 : 10}
+        pr="sm"
+        pl={nested ? 44 : 6}
+      >
+        <Group wrap="nowrap" gap={6} align="flex-start">
+          {!nested && (
+            <Box w={24} pt={4} style={{ flexShrink: 0 }}>
+              {hasSubtasks && (
+                <ActionIcon
+                  variant="subtle"
+                  color="gray"
+                  size="sm"
+                  onClick={() => setExpanded((open) => !open)}
+                  aria-expanded={expanded}
+                  aria-label={`${expanded ? "Hide" : "Show"} subtasks of ${task.title}`}
+                >
+                  <IconChevronRight
+                    size={14}
+                    className={classes.chevron}
+                    data-open={expanded || undefined}
+                  />
+                </ActionIcon>
+              )}
+            </Box>
+          )}
 
-        {/* The title and the badges wrap onto two lines when the row is narrow (on a phone). */}
-        <Group gap="xs" wrap="wrap" style={{ flex: 1, minWidth: 0 }}>
+          <Tooltip label={closed ? "Reopen" : "Mark as done"} openDelay={400}>
+            <ActionIcon
+              variant="subtle"
+              color={task.status === "done" ? "green" : "gray"}
+              radius="xl"
+              size={nested ? "sm" : "md"}
+              onClick={() => updateTask.mutate({ id: task.id, status: closed ? "todo" : "done" })}
+              aria-label={closed ? "Reopen task" : "Mark task as done"}
+            >
+              {task.status === "done" ? (
+                <IconCircleCheckFilled size={nested ? 16 : 20} />
+              ) : task.status === "cancelled" ? (
+                <IconCircleXFilled size={nested ? 16 : 20} />
+              ) : (
+                <IconCircle size={nested ? 16 : 20} />
+              )}
+            </ActionIcon>
+          </Tooltip>
+
           <UnstyledButton
             onClick={() => openTask(task.id)}
-            style={{ flex: "1 1 14rem", minWidth: 0 }}
+            style={{ flex: 1, minWidth: 0 }}
+            pt={nested ? 0 : 2}
           >
-            {/* A <div>, not Text's usual <p>, because a <p> can't hold the Stuck badge's <div>. */}
+            {/* A <div>, not Text's usual <p>, because a <p> can't hold the badges' <div>s. */}
             <Text
               component="div"
               size="sm"
-              fw={500}
+              fw={nested ? 500 : 600}
               lineClamp={2}
               td={closed ? "line-through" : undefined}
               c={closed ? "dimmed" : undefined}
@@ -82,6 +219,19 @@ export function TaskRow({ task, hideClient = false, hideProject = false }: TaskR
                 </Tooltip>
               )}
               {task.title}
+              {urgentSubtask && !closed && (
+                <Tooltip label="Sorted by its most urgent open subtask">
+                  <Badge
+                    size="xs"
+                    variant="light"
+                    color={PRIORITY_COLORS[task.effectivePriority]}
+                    ml={6}
+                    style={{ verticalAlign: 1 }}
+                  >
+                    Subtask: {TASK_PRIORITY_LABELS[task.effectivePriority]}
+                  </Badge>
+                </Tooltip>
+              )}
               {task.isStuck && (
                 <Tooltip label={`No status change since ${formatDate(task.statusChangedAt)}`}>
                   <Badge
@@ -98,49 +248,40 @@ export function TaskRow({ task, hideClient = false, hideProject = false }: TaskR
               )}
             </Text>
 
-            <Group gap={8} mt={2} wrap="wrap">
-              {meta.length > 0 && (
-                <Text size="xs" c="dimmed">
-                  {meta.join(" · ")}
-                </Text>
-              )}
-              {task.checklistProgress.total > 0 && (
-                <Group gap={2} c="dimmed">
-                  <IconListCheck size={12} />
-                  <Text size="xs">
-                    {task.checklistProgress.done}/{task.checklistProgress.total}
-                  </Text>
-                </Group>
-              )}
-              {task.subtaskProgress.total > 0 && (
-                <Group gap={2} c="dimmed">
-                  <IconSubtask size={12} />
-                  <Text size="xs">
-                    {task.subtaskProgress.done}/{task.subtaskProgress.total}
-                  </Text>
-                </Group>
-              )}
-              {task.tags.map((tag) => (
-                <Badge key={tag.id} size="xs" variant="dot" color={tag.color}>
-                  {tag.name}
-                </Badge>
-              ))}
-            </Group>
+            {meta.length > 0 && (
+              <Group gap="4px 12px" mt={4} wrap="wrap">
+                {meta}
+              </Group>
+            )}
           </UnstyledButton>
 
-          <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
-            {due && !closed && (
-              <Badge size="sm" variant="light" color={due.color}>
-                {due.label}
-              </Badge>
-            )}
+          <Box pt={nested ? 0 : 2} style={{ flexShrink: 0 }}>
             <StatusMenu
               status={task.status}
               onChange={(status) => updateTask.mutate({ id: task.id, status })}
             />
-          </Group>
+          </Box>
         </Group>
-      </Group>
-    </Paper>
+      </Box>
+
+      {expanded && <Subtasks parentId={task.id} />}
+    </div>
+  );
+}
+
+/** A task's subtasks, in the order the task panel shows them, done ones included. */
+function Subtasks({ parentId }: { parentId: number }) {
+  const subtasks = useTasks({ parentId, view: "all", sort: "position" });
+
+  return (
+    <div className={classes.subtasks}>
+      {subtasks.data ? (
+        subtasks.data.items.map((subtask) => <TaskRow key={subtask.id} task={subtask} nested />)
+      ) : (
+        <Center py="xs">
+          <Loader size="xs" />
+        </Center>
+      )}
+    </div>
   );
 }

@@ -1,0 +1,31 @@
+/* A section's rows sit in one card, with a line between them. */
+.rows > * + * {
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+
+/* The task that's open in the panel. */
+.row[data-active] {
+  background-color: var(--mantine-primary-color-light);
+}
+
+/* Subtasks shown under their parent: a slightly shaded band, indented. */
+.subtasks {
+  border-top: 1px solid var(--mantine-color-default-border);
+  background-color: var(--mantine-color-gray-0);
+}
+
+:where([data-mantine-color-scheme="dark"]) .subtasks {
+  background-color: var(--mantine-color-dark-6);
+}
+
+.subtasks > * + * {
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+
+.chevron {
+  transition: transform 150ms ease;
+}
+
+.chevron[data-open] {
+  transform: rotate(90deg);
+}

@@ -5,6 +5,7 @@ import {
   Button,
   Divider,
   Group,
+  Paper,
   Select,
   Stack,
   TagsInput,
@@ -43,6 +44,7 @@ import { QuickAddTask } from "./QuickAddTask";
 import { StatusMenu } from "./StatusMenu";
 import { TaskDates } from "./TaskDates";
 import { TaskHistory } from "./TaskHistory";
+import listClasses from "./TaskList.module.css";
 import { TaskNotes } from "./TaskNotes";
 import { TaskRow } from "./TaskRow";
 import { useOpenTask } from "./useOpenTask";
@@ -129,9 +131,18 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
       {task.parentId === null && (
         <Section title={`Subtasks ${progress(task.subtaskProgress)}`}>
           <Stack gap={6}>
-            {task.subtasks.map((subtask) => (
-              <TaskRow key={subtask.id} task={subtask} hideClient hideProject />
-            ))}
+            {task.subtasks.length > 0 && (
+              <Paper
+                withBorder
+                radius="md"
+                className={listClasses.rows}
+                style={{ overflow: "hidden" }}
+              >
+                {task.subtasks.map((subtask) => (
+                  <TaskRow key={subtask.id} task={subtask} hideClient hideProject />
+                ))}
+              </Paper>
+            )}
             <QuickAddTask defaults={{ parentId: task.id }} placeholder="Add a subtask…" />
           </Stack>
         </Section>

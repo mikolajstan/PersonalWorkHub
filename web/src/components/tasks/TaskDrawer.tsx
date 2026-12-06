@@ -1,25 +1,31 @@
 import { Alert, Center, Drawer, Loader } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
 import { useTask } from "../../api/tasks";
+import { NewTaskForm } from "./NewTask";
 import { TaskEditor } from "./TaskEditor";
 import { useOpenTask } from "./useOpenTask";
 
-/** The side panel showing the task named in the address bar (?task=12), on any page. */
+/**
+ * The side panel showing the task named in the address bar (?task=12), on any page. With
+ * ?task=new it shows the New task form.
+ */
 export function TaskDrawer() {
-  const { openTaskId, closeTask } = useOpenTask();
+  const { openTaskId, isNewTask, closeTask } = useOpenTask();
   const task = useTask(openTaskId);
   const isPhone = useMediaQuery("(max-width: 48em)");
 
   return (
     <Drawer
-      opened={openTaskId !== null}
+      opened={openTaskId !== null || isNewTask}
       onClose={closeTask}
       position="right"
       size={isPhone ? "100%" : 600}
-      title={openTaskId ? `Task #${openTaskId}` : undefined}
+      title={isNewTask ? "New task" : openTaskId ? `Task #${openTaskId}` : undefined}
       padding="lg"
     >
-      {task.isError ? (
+      {isNewTask ? (
+        <NewTaskForm />
+      ) : task.isError ? (
         <Alert color="red" title="Couldn't load this task">
           {task.error.message}
         </Alert>
