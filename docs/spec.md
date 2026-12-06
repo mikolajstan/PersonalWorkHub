@@ -133,7 +133,7 @@ The app is expected to stay open in a browser tab during the workday (a pinned t
 - The app looks at the clock every 20 seconds and asks the API for changes every minute, so an alert made by another tool shows up too. Browsers slow down background tabs, so an alert can come up to about a minute late.
 - Each alert shows once in a browser, which remembers the ones it showed. An alert missed by more than 12 hours, for example overnight while the app was closed, doesn't pop up when the app opens.
 - An empty alert field opens on the next full hour, and an empty due date on today. The pickers save once you're done with them: when they close after a change, or when you press the check button or Enter. Closing one without a change leaves the field as it was, and Escape drops the change.
-- An alert time that has already passed when you set it doesn't pop up.
+- An alert can't be set in the past: past days are blocked in its picker, and a time earlier today moves up to the next minute. A due date can be in the past (a task can start out overdue), so past days are only greyed there.
 - Once an alert time has passed, the task's panel offers to set it again: in 10 minutes, in 1 hour, or tomorrow at 9:00.
 - The tab title counts the open tasks that need you: due today or earlier, or with an alert that has passed. For example `(3) Work Hub`.
 - Alerts while the browser is closed are left for the menu bar widget or web push later.

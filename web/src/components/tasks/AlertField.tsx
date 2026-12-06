@@ -5,10 +5,11 @@ import { CLOSED_TASK_STATUSES, type Task } from "@workhub/shared";
 import dayjs from "dayjs";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import { rememberNotified } from "../../alerts/notified";
 import { useNotificationPermission } from "../../alerts/useNotificationPermission";
+import { todayDate } from "../../lib/format";
 import { useNow } from "../../lib/useNow";
 import { usePickerDraft } from "../../lib/usePickerDraft";
+import classes from "./date-pickers.module.css";
 
 /** The format the picker works in: local time, without a time zone. */
 const PICKER_FORMAT = "YYYY-MM-DD HH:mm:ss";
@@ -20,10 +21,16 @@ const PICKER_FORMAT = "YYYY-MM-DD HH:mm:ss";
  */
 const KEEP_PANEL_ON_ESCAPE = { "data-mantine-stop-propagation": true };
 
+/** The earliest alert time you can set: the start of the next minute. */
+const earliestAlert = () => dayjs().add(1, "minute").startOf("minute");
+
 /**
  * A task's alert time, with what to expect from it, and snooze buttons once it has passed.
  * An empty field opens on the next full hour today. The time is saved when you're done with
  * the picker (see usePickerDraft), not while you type it.
+ *
+ * An alert can't be set in the past: past days are blocked, and a time earlier today moves up to
+ * the next minute. An alert that has already passed stays as it is until you change it.
  */
 export function AlertField({
   task,
@@ -42,13 +49,17 @@ export function AlertField({
     saved: task.remindAt ? dayjs(task.remindAt).format(PICKER_FORMAT) : null,
     suggest: () => dayjs().add(1, "hour").startOf("hour").format(PICKER_FORMAT),
     onSave: (value) => {
-      const remindAt = value ? dayjs(value).toISOString() : null;
-      // An alert time you set in the past has nothing left to remind you of: mark it as already
-      // shown, so it doesn't pop up the moment it's saved.
-      if (remindAt && new Date(remindAt) <= new Date()) rememberNotified({ id: task.id, remindAt });
-      onChange(remindAt);
+      if (!value) return onChange(null);
+      // The time field only applies its minimum when you leave it, so a time typed and
+      // confirmed with Enter can still be in the past. It moves up here instead.
+      const time = dayjs(value);
+      const earliest = earliestAlert();
+      onChange((time.isBefore(earliest) ? earliest : time).toISOString());
     },
   });
+  // Today, the time field doesn't go below the next minute. Mantine's minDate would do this too,
+  // but it also changes an alert that has already passed as soon as you open and close the picker.
+  const draftIsToday = pickerProps.value !== null && pickerProps.value.startsWith(todayDate());
 
   const description: Record<typeof state, ReactNode> = {
     granted: "A notification pops up at this time while the app is open in a browser tab.",
@@ -77,7 +88,10 @@ export function AlertField({
         clearable
         {...pickerProps}
         submitButtonProps={submitButtonProps}
+        excludeDate={(date) => date < todayDate()}
+        getDayProps={(date) => (date < todayDate() ? { className: classes.blockedDay } : {})}
         timePickerProps={{
+          min: draftIsToday ? earliestAlert().format("HH:mm:ss") : undefined,
           hoursInputProps: KEEP_PANEL_ON_ESCAPE,
           minutesInputProps: KEEP_PANEL_ON_ESCAPE,
         }}

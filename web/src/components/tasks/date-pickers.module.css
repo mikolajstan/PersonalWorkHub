@@ -1,0 +1,20 @@
+/*
+ * Days before today in the task's date pickers. Mantine's own rules for days are a single class,
+ * so these add :not(...) to win over them, and leave the picked day as Mantine draws it.
+ */
+
+/* Due date: a past day can still be picked (a task can start out overdue), so it's only greyed. */
+.pastDay:not([data-selected]) {
+  color: var(--mantine-color-dimmed);
+}
+
+/* Alert: a past day can't be picked, so it's shaded as well, to look blocked rather than faint. */
+.blockedDay:not([data-selected]) {
+  color: var(--mantine-color-dimmed);
+  background-color: var(--mantine-color-gray-2);
+  opacity: 1;
+}
+
+:where([data-mantine-color-scheme="dark"]) .blockedDay:not([data-selected]) {
+  background-color: var(--mantine-color-dark-5);
+}

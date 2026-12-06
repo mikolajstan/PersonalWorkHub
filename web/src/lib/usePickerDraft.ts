@@ -24,7 +24,7 @@ interface PickerDraftOptions<T> {
  * - An empty picker opens on a suggested value (`suggest`). Closing it without touching anything
  *   leaves the field empty, so opening a picker just to look never sets a date.
  * - Escape closes the dropdown and drops the draft.
- * - A change while the dropdown is closed (the clear button) is saved at once.
+ * - Clearing the field while the dropdown is closed (the clear button) is saved at once.
  *
  * Spread `pickerProps` on the picker, and give a DateTimePicker `submitButtonProps` too. Escape
  * and Enter are caught on the field's wrapper, which sees the dropdown's keys before the picker
@@ -50,7 +50,10 @@ export function usePickerDraft<T>({ saved, suggest, onSave }: PickerDraftOptions
   const change = (value: T | null) => {
     setDraft(value);
     if (session.current) session.current = { touched: true, value };
-    else commit(value);
+    // While the dropdown is closed, the change you can make is clearing the field (the ×), which
+    // saves at once. Mantine can also adjust the value just after closing (the time field applies
+    // its minimum when it loses focus), after the save; that one isn't saved a second time.
+    else if (value === null) commit(null);
   };
 
   // Mantine may report the close twice (the check button closes it, and so does the popover).

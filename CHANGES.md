@@ -17,12 +17,13 @@ Fixes from the first round of feedback, after a week of daily use.
 ### Fixed
 
 - **Alerts came back while you typed the time.** The alert field saved every keystroke, so typing 14:45 briefly saved 14:00 and 14:04, and those times, already in the past, popped up as alerts. The date pickers now save once you're done: when the picker closes after a change, or when you press the check button or Enter. Escape closes the picker without saving.
-- **An alert time set in the past no longer pops up.** There's nothing left to remind you of, so it's marked as shown when you save it.
 - **The dashboard left out subtasks in some numbers.** Subtasks now count everywhere, like they already did in the Today and Stuck views: open tasks, open tasks per client, done this week and tasks finished per week. The Open tile says how many of its tasks are subtasks.
 
 ### Changed
 
 - **Empty date pickers open on a sensible date.** The due date opens with today selected, and the alert at the next full hour (at 14:23, that's 15:00 today). Nothing is saved until you pick a date or confirm, so opening a picker just to look leaves the field empty.
+- **Alerts can't be set in the past.** In the alert picker, past days are shaded and can't be picked, and a time earlier today moves up to the next minute. An alert that has already passed stays as it is until you change it.
+- **Past days are greyed in the due date picker.** They can still be picked, for a task that's already overdue.
 - **The server log is quieter and shows the time.** Each line starts with the date and time, like `[2026-12-06 14:05:09] GET /api/tasks 200 (3.1 ms)`. Health checks (the app asks every 30 seconds whether the server still runs) and `304 Not Modified` answers are left out. To see them, set `LOG_LEVEL=debug` in `.env`.
 - **Fewer repeated requests.** The lists of clients, projects, groups and tags are kept for a minute instead of being loaded again each time you open a task. Changing one of them in the app still shows up at once.
 - Continuous integration also runs on pushes to `develop`.
