@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { COLORS } from "./domain";
+import { COLORS, type HexColor } from "./domain";
 
 export const IdSchema = z.number().int().positive();
 
@@ -13,7 +13,19 @@ export const DateSchema = z.iso.date().meta({
   example: "2026-12-01",
 });
 
-export const ColorSchema = z.enum(COLORS).meta({ id: "Color" });
+/** A hand-picked colour. Either case is accepted, and it's stored in lowercase. */
+const HexColorSchema = z
+  .templateLiteral(["#", z.string().regex(/^[0-9a-fA-F]{6}$/)])
+  .overwrite((color) => color.toLowerCase() as HexColor)
+  // The API description can't see inside a template literal, so it gets the pattern spelled out.
+  .meta({ pattern: "^#[0-9a-fA-F]{6}$" });
+
+export const ColorSchema = z.union([z.enum(COLORS), HexColorSchema]).meta({
+  id: "Color",
+  description:
+    'One of the ready-made colours (light and dark shades come with it), or any colour as hex, e.g. "#3a7bd5".',
+  example: "blue",
+});
 
 /** Path parameters of routes like /clients/:id. Query strings and paths are text, so coerce. */
 export const IdParamsSchema = z.object({
