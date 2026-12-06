@@ -6,20 +6,15 @@ import dayjs from "dayjs";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { useNotificationPermission } from "../../alerts/useNotificationPermission";
-import { todayDate } from "../../lib/format";
+import { PICKER_FORMAT, todayDate } from "../../lib/format";
 import { useNow } from "../../lib/useNow";
 import { usePickerDraft } from "../../lib/usePickerDraft";
 import classes from "./date-pickers.module.css";
+import { KEEP_PANEL_ON_ESCAPE } from "./keepPanel";
 
-/** The format the picker works in: local time, without a time zone. */
-const PICKER_FORMAT = "YYYY-MM-DD HH:mm:ss";
-
-/**
- * Escape in the picker should close only the picker, not the task panel around it. Mantine
- * marks the calendar's buttons with this attribute so the panel ignores their Escape, but not
- * the hour and minute fields, so they get it here.
- */
-const KEEP_PANEL_ON_ESCAPE = { "data-mantine-stop-propagation": true };
+// Escape in the picker should close only the picker, not the task panel around it. Mantine
+// marks the calendar's buttons so the panel ignores their Escape, but not the hour and minute
+// fields, so they get KEEP_PANEL_ON_ESCAPE.
 
 /** The earliest alert time you can set: the start of the next minute. */
 const earliestAlert = () => dayjs().add(1, "minute").startOf("minute");

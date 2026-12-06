@@ -15,7 +15,6 @@ import {
   Title,
   Tooltip,
 } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
 import {
   IconAlertTriangle,
   IconArrowBackUp,
@@ -49,6 +48,7 @@ import { useNotificationPermission } from "../alerts/useNotificationPermission";
 import { ColorMenu } from "../components/ColorMenu";
 import { useGroupsLookingLike, useLookAlikeGroups } from "../components/dashboard/chartColors";
 import { EditableText } from "../components/EditableText";
+import { notifyDeleted } from "../components/notifyDeleted";
 import { colorCss, groupColorWarning, lookAlikeSentence } from "../lib/colors";
 
 export function SettingsPage() {
@@ -455,25 +455,4 @@ function ListRow({ name, color, deleted, children, ...actions }: ListRowProps) {
       </Tooltip>
     </Group>
   );
-}
-
-/** A notification saying something was deleted, with a button to undo it. */
-function notifyDeleted(what: string, undo: () => void) {
-  const id = notifications.show({
-    message: (
-      <Group justify="space-between" wrap="nowrap">
-        <Text size="sm">{what} was deleted.</Text>
-        <Button
-          size="compact-sm"
-          variant="subtle"
-          onClick={() => {
-            undo();
-            notifications.hide(id);
-          }}
-        >
-          Undo
-        </Button>
-      </Group>
-    ),
-  });
 }
