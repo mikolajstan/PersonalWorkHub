@@ -40,7 +40,7 @@ It runs locally in the browser, works on macOS, Windows and Linux, and is built 
 | Term               | Meaning                                                                                                                                                                                                                                                 |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Group**          | Where work comes from: Netivo, My clients, Internal. Editable; another contractor can become a new group. Every client belongs to at most one group. Each group has a colour, used for it everywhere, including the dashboard's charts.                 |
-| **Client**         | A company or person I work for, or myself. Netivo itself can be a client in the Netivo group, holding internal Netivo projects such as website optimization or backups.                                                                                 |
+| **Client**         | A company or person I work for, or myself. Every group has a **built-in client** for work for the group itself, such as "Netivo (internal)", holding internal Netivo projects such as website optimization or backups.                                  |
 | **Project**        | Something done for one client: a website, a retainer, an internal effort. Optional: a task can belong to a client without a project.                                                                                                                    |
 | **Passport**       | Information about a client or project: domain, guidelines (how to work with them, in Markdown), and any number of custom fields such as "Hosting: OVH" or "CMS: WordPress". Every part is optional. A project's passport adds to its client's passport. |
 | **Task**           | One thing to do. Has a status, a priority, optional client and project, due date, alert time, notes, checklist, subtasks and tags.                                                                                                                      |
@@ -79,7 +79,7 @@ Implemented in [`server/src/db/schema.ts`](../server/src/db/schema.ts). All ids 
 | Table               | Main columns                                                                                                              | Notes                                                                   |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
 | `client_groups`     | name, color, position, deletedAt                                                                                          | Starts with Netivo, My clients, Internal.                               |
-| `clients`           | name, group, domain, guidelines, deletedAt                                                                                | Clients of a deleted group show as ungrouped.                           |
+| `clients`           | name, group, builtIn, domain, guidelines, deletedAt                                                                       | Clients of a deleted group show as ungrouped. One built-in per group.   |
 | `projects`          | client, name, domain, guidelines, deletedAt                                                                               | A deleted client hides its projects too.                                |
 | `passport_fields`   | client _or_ project, label, value, position                                                                               | Belongs to exactly one client or one project.                           |
 | `tasks`             | title, notes, status, priority, client, project, parent, dueDate, remindAt, externalId, externalUrl, position, timestamps | Subtasks have a parent. Never deleted, only cancelled.                  |
@@ -94,14 +94,16 @@ Rules the API enforces:
 - Subtasks are one level deep, and inherit the parent's client and project unless set.
 - A task can only be moved to a client or project that isn't deleted.
 - Group and tag names are unique, ignoring upper and lower case. Creating one with the name of a deleted one restores it.
+- Every group has one built-in client, made with the group and named after it: "Netivo (internal)", or just the group's name when that already says internal ("Internal"). Renaming the group renames it. Its own name and group can't be changed (error `built_in_client`). Deleting the group deletes it too, and restoring the group brings it back, unless it had been deleted on its own before. When the built-in clients came (migration 0006), a client already named like its group, such as a "Netivo" client in the Netivo group, became that group's built-in client.
+- A colour is one of 13 ready-made names (`blue`, `teal`...), which come with a light and a dark shade, or any colour as hex (`#3a7bd5`), stored in lowercase.
 - `dueDate` is a calendar date (`2026-12-01`) with no time zone; `remindAt` is an exact moment.
 
 ## 6. Screens
 
 - **Tasks** (home): quick-add bar at the top; list filtered by status, group, client, project, tag, priority and due date; views for _Open_, _Today_ (due today or overdue), _Next 7 days_, _Stuck_, _Done_ (latest first) and _All_. Clicking a task opens a side panel with notes, checklist, subtasks, tags, CRM link and history.
-- **Clients**: clients grouped by group. A client page shows its passport, its projects and its tasks. A project page shows the project's passport, its client's passport, and its tasks.
+- **Clients**: clients grouped by group, each group's built-in client first. Buttons for a new client and a new group (name and colour), and a link to Settings to rename, reorder or delete groups. The New client form can also create a group on the way ("+ New group" in its group list). A client page shows its passport, its projects and its tasks; a built-in client's name and group can't be edited there. A project page shows the project's passport, its client's passport, and its tasks.
 - **Dashboard**: see section 9.
-- **Settings**: groups and tags, the number of days before a task counts as stuck (14 unless changed), and notifications (turn them on, send a test one).
+- **Settings**: groups and tags, the number of days before a task counts as stuck (14 unless changed), and notifications (turn them on, send a test one). A group's or tag's colour is picked from the ready-made swatches, or with a colour picker or a hex code under them.
 
 ## 7. API
 
@@ -146,6 +148,8 @@ The app is expected to stay open in a browser tab during the workday (a pinned t
 - Days and weeks are counted in the browser's time zone, and weeks start on Monday.
 - Hovering a bar, or moving to it with the keyboard, shows the numbers behind it; on a phone, tap a week. The weekly chart and the per-client chart can also be switched to a table of the same numbers.
 - Colours follow the groups. Tasks without a group are gray, so new groups get a colour from an order that stays easy to tell apart, also for colour-blind eyes, and the starting Internal group became orange (it was gray before the dashboard came).
+- A hand-picked colour is drawn as it is, unless it's too pale for the card (or too dark, in dark mode): then it's darkened (or lightened) just enough to reach 3:1 contrast.
+- When two groups' colours are hard to tell apart in a chart (a CIEDE2000 colour difference under 15, measured on the colours as drawn in the current colour scheme), the chart's legend says so, with a link to Settings. Settings warns too, in the Groups card and while you pick a colour.
 
 ## 10. Security and privacy
 

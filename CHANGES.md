@@ -10,6 +10,23 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 0.2.0 (2026-12-06)
+
+Clients and colours: the second batch from the first round of feedback.
+
+### Added
+
+- **Each group has its own client**, for work for the group itself: Netivo gets "Netivo (internal)", so a task or a project (backups, website optimization...) can belong to Netivo itself. It's made with the group and named after it, comes first in its group on the Clients page, and follows the group when it's renamed, deleted or restored. Its name and group can't be changed on their own (the API answers `built_in_client`), but it can be deleted like any client. A group whose name already says internal gives its name as it is, so the starting Internal group's client is just "Internal".
+- **Any colour for groups and tags.** Under the 13 ready-made colours there's now a colour picker and a hex field. In the charts, a hand-picked colour that's too pale for the card is darkened just enough to show (or lightened in dark mode). The API takes hex colours too, like `#3a7bd5`.
+- **A warning when two groups look alike.** When two groups' colours are hard to tell apart in the dashboard's charts, the chart's legend says so, and so does Settings, in the Groups card and while you pick a colour.
+- **New group on the Clients page**, with its name and colour. The colour starts on the one the app would pick: the first of the usual order that no group has yet.
+- **"+ New group" in the New client form**, at the end of the group list, to create a group without leaving the form. The new group is then picked for the client.
+- **A "Manage groups" link on the Clients page**, to Settings, where groups are renamed, reordered and deleted.
+
+### Updating
+
+- The first start after updating adds the built-in clients to your database. If a group already has a client named exactly like it (say a "Netivo" client in the Netivo group), that client becomes the group's built-in one and is renamed "Netivo (internal)", keeping its projects, tasks and passport, so nothing is doubled.
+
 ## 0.1.1 (2026-12-06)
 
 Fixes from the first round of feedback, after a week of daily use.
