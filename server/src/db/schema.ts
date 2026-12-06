@@ -26,6 +26,7 @@ import {
   DEFAULT_STUCK_AFTER_DAYS,
   STUCK_AFTER_DAYS_MAX,
   STUCK_AFTER_DAYS_MIN,
+  TASK_DATE_FIELDS,
   TASK_EVENT_TYPES,
   TASK_PRIORITIES,
   TASK_STATUSES,
@@ -145,8 +146,6 @@ export const tasks = sqliteTable(
   {
     id: id(),
     title: text("title").notNull(),
-    /** Markdown: what needs to be done and how. */
-    notes: text("notes"),
     status: text("status", { enum: TASK_STATUSES }).notNull().default("todo"),
     priority: text("priority", { enum: TASK_PRIORITIES }).notNull().default("none"),
 
@@ -192,7 +191,10 @@ export const tasks = sqliteTable(
   ],
 );
 
-/** A task's history: when it was created and every status change, with the time it happened. */
+/**
+ * A task's history: when it was created, every status change, and every correction of its
+ * dates, with the time it happened.
+ */
 export const taskEvents = sqliteTable(
   "task_events",
   {
@@ -201,11 +203,51 @@ export const taskEvents = sqliteTable(
       .notNull()
       .references(() => tasks.id, { onDelete: "cascade" }),
     type: text("type", { enum: TASK_EVENT_TYPES }).notNull(),
+    // For "created" and "status_changed".
     fromStatus: text("from_status", { enum: TASK_STATUSES }),
     toStatus: text("to_status", { enum: TASK_STATUSES }),
+    // For "date_changed": which date, and its value before and after (ISO 8601 UTC, or null).
+    field: text("field", { enum: TASK_DATE_FIELDS }),
+    fromValue: text("from_value"),
+    toValue: text("to_value"),
     createdAt: text("created_at").notNull().default(now),
   },
   (table) => [index("task_events_task_id_idx").on(table.taskId, table.createdAt)],
+);
+
+/**
+ * A task's notes. Each has a label ("Findings", "What the client said") and its own entries,
+ * each with the time it was written, so a note grows like a log.
+ */
+export const taskNotes = sqliteTable(
+  "task_notes",
+  {
+    id: id(),
+    taskId: integer("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    label: text("label").notNull(),
+    /** Order of the notes in the task, lowest first. */
+    position: real("position").notNull().default(0),
+    deletedAt: deletedAt(),
+    ...timestamps(),
+  },
+  (table) => [index("task_notes_task_id_idx").on(table.taskId)],
+);
+
+/** One dated entry of a note, in Markdown. Its createdAt is the date it shows. */
+export const taskNoteEntries = sqliteTable(
+  "task_note_entries",
+  {
+    id: id(),
+    noteId: integer("note_id")
+      .notNull()
+      .references(() => taskNotes.id, { onDelete: "cascade" }),
+    body: text("body").notNull(),
+    deletedAt: deletedAt(),
+    ...timestamps(),
+  },
+  (table) => [index("task_note_entries_note_id_idx").on(table.noteId, table.createdAt)],
 );
 
 /** Quick steps inside a task. Unlike subtasks, they have no status, notes or timestamps of their own. */

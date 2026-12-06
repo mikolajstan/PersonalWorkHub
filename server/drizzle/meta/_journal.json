@@ -50,6 +50,13 @@
       "when": 1796593997911,
       "tag": "0006_built_in_clients",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796595225981,
+      "tag": "0007_task_notes_and_dates",
+      "breakpoints": true
     }
   ]
 }

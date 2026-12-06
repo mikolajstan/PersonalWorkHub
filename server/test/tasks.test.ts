@@ -340,14 +340,20 @@ describe("listing tasks", () => {
   it("filters by group, client, tag, priority and text", async () => {
     const { body: acme } = await api().post("/api/clients").send({ name: "Acme", groupId: 1 });
     await createTask({ title: "Netivo work", clientId: acme.id, tags: ["SEO"] });
-    await createTask({ title: "My own thing", priority: "high", notes: "costs 50% less" });
+    const own = await createTask({ title: "My own thing", priority: "high" });
+    await api()
+      .post(`/api/tasks/${own.id}/notes`)
+      .send({ label: "Offer", body: "costs 50% less" })
+      .expect(201);
 
     expect(titles(await api().get("/api/tasks?groupId=1"))).toEqual(["Netivo work"]);
     expect(titles(await api().get(`/api/tasks?clientId=${acme.id}`))).toEqual(["Netivo work"]);
     const tagId = (await api().get("/api/tags")).body.items[0].id;
     expect(titles(await api().get(`/api/tasks?tagId=${tagId}`))).toEqual(["Netivo work"]);
     expect(titles(await api().get("/api/tasks?priority=high"))).toEqual(["My own thing"]);
+    // Text is found in titles, and in notes' labels and entries.
     expect(titles(await api().get("/api/tasks?q=50%25"))).toEqual(["My own thing"]);
+    expect(titles(await api().get("/api/tasks?q=offer"))).toEqual(["My own thing"]);
     expect(titles(await api().get("/api/tasks?q=netivo"))).toEqual(["Netivo work"]);
   });
 
