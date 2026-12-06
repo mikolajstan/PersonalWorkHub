@@ -21,6 +21,16 @@ describe("GET /api/health", () => {
   });
 });
 
+describe("web app", () => {
+  it("sends pages to the Vite dev server during npm run dev", async () => {
+    const { app } = setup({ npm_lifecycle_event: "dev" });
+    const res = await request(app).get("/tasks?task=3").expect(302);
+
+    expect(res.headers.location).toBe("http://127.0.0.1:5310/tasks?task=3");
+    await request(app).get("/api/health").expect(200);
+  });
+});
+
 describe("errors", () => {
   it("answers unknown API routes with a JSON 404", async () => {
     const { app } = setup();

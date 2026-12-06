@@ -6,7 +6,7 @@ import { apiNotFound, errorHandler } from "./http/errors";
 import { hostCheck } from "./http/host-check";
 import { requestLog } from "./http/request-log";
 import type { ApiContext } from "./http/route";
-import { serveWebApp } from "./http/web-app";
+import { redirectToDevServer, serveWebApp } from "./http/web-app";
 import { buildOpenApiDocument, createRegistry } from "./openapi";
 import { clientRoutes } from "./routes/clients";
 import { dashboardRoutes } from "./routes/dashboard";
@@ -61,8 +61,9 @@ export function createApp({ db, config, logRequests = true }: AppOptions): expre
   api.router.use(apiNotFound);
   app.use("/api", api.router);
 
-  // ---- The web app, when it has been built ----
-  serveWebApp(app, config.webDistDir);
+  // ---- The web app: from Vite during development, otherwise the build, when there is one ----
+  if (config.webDevPort) redirectToDevServer(app, config.webDevPort);
+  else serveWebApp(app, config.webDistDir);
 
   app.use(errorHandler);
   return app;

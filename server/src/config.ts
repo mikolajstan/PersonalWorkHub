@@ -17,6 +17,11 @@ export interface Config {
   allowedHosts: string[];
   /** Folder with the built web app (npm run build). Served by the API server when it exists. */
   webDistDir: string;
+  /**
+   * Set while running `npm run dev`. Vite then serves the web app on port 5310, so this server
+   * sends page requests there instead of serving an old build from web/dist.
+   */
+  webDevPort: number | null;
   version: string;
   logLevel: LogLevel;
 }
@@ -26,6 +31,9 @@ export function loadEnvFile(): void {
   const file = path.join(ROOT_DIR, ".env");
   if (existsSync(file)) process.loadEnvFile(file);
 }
+
+/** The port Vite serves the web app on during development (web/vite.config.ts). */
+const WEB_DEV_PORT = 5310;
 
 /** Builds the configuration from environment variables, falling back to defaults. */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -39,6 +47,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       .map((host) => host.trim())
       .filter(Boolean),
     webDistDir: path.join(ROOT_DIR, "web", "dist"),
+    // npm tells a script its own name; "dev" is the server's `npm run dev` (see server/package.json).
+    webDevPort: env.npm_lifecycle_event === "dev" ? WEB_DEV_PORT : null,
     version: readVersion(),
     logLevel: parseLogLevel(env.LOG_LEVEL),
   };

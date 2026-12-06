@@ -17,7 +17,7 @@ npm install
 npm run dev
 ```
 
-Then open **http://localhost:5310**. The API documentation is at **http://localhost:5310/api/docs**.
+Then open **http://localhost:5310**. The API documentation is at **http://localhost:5310/api/docs**. A tab still open on port 4310 (from `npm start`) is sent to 5310, so it never shows an older build.
 
 `npm run dev` starts two programs side by side, and their output is labelled `[api]` and `[web]`. Saving a file reloads the page or restarts the API on its own. Stop both with `Ctrl+C`.
 

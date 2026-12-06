@@ -17,6 +17,7 @@ Fixes from the first round of feedback, after a week of daily use.
 ### Fixed
 
 - **Alerts came back while you typed the time.** The alert field saved every keystroke, so typing 14:45 briefly saved 14:00 and 14:04, and those times, already in the past, popped up as alerts. The date pickers now save once you're done: when the picker closes after a change, or when you press the check button or Enter. Escape closes the picker without saving.
+- **Port 4310 showed an old version during development.** With `npm run dev`, the API server also served the last `npm start` build, so a tab left open on localhost:4310 ran old web app code against the new API. During development it now sends you to port 5310.
 - **The dashboard left out subtasks in some numbers.** Subtasks now count everywhere, like they already did in the Today and Stuck views: open tasks, open tasks per client, done this week and tasks finished per week. The Open tile says how many of its tasks are subtasks.
 
 ### Changed

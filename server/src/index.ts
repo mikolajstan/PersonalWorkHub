@@ -28,7 +28,11 @@ const server = app.listen(config.port, config.host, (error) => {
   const url = `http://${shownHost}:${config.port}`;
   log(`Work Hub API: ${url}/api (docs at ${url}/api/docs)`);
   log(`Database:     ${config.databasePath}`);
-  if (existsSync(path.join(config.webDistDir, "index.html"))) {
+  if (config.webDevPort) {
+    log(
+      `Web app:      http://${shownHost}:${config.webDevPort} (pages on port ${config.port} go there)`,
+    );
+  } else if (existsSync(path.join(config.webDistDir, "index.html"))) {
     log(`Built app:    ${url}`);
   }
   if (config.logLevel === "debug") log("Log level:    debug (health checks and 304s included)");
