@@ -125,10 +125,10 @@ const taskFields = {
   projectId: IdSchema.nullable(),
   parentId: IdSchema.nullable().meta({ description: "Makes this a subtask of that task." }),
   dueDate: DateSchema.nullable(),
-  remindAt: z.iso
-    .datetime({ offset: true })
-    .nullable()
-    .meta({ description: "When to show an alert. Any time zone; stored in UTC." }),
+  remindAt: z.iso.datetime({ offset: true }).nullable().meta({
+    description:
+      "When to show an alert. Any time zone; stored in UTC. Can't be in the past (error alert_in_past), except to send back an alert time the task already has.",
+  }),
   externalId: z.string().trim().max(200).nullable(),
   externalUrl: z
     .url({ protocol: /^https?$/ })
