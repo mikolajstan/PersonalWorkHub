@@ -107,7 +107,11 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
         <DueDateField dueDate={task.dueDate} onChange={(dueDate) => save({ dueDate })} />
       </Group>
 
-      <AlertField task={task} onChange={(remindAt) => save({ remindAt })} />
+      <AlertField
+        remindAt={task.remindAt}
+        status={task.status}
+        onChange={(remindAt) => save({ remindAt })}
+      />
 
       <TagsInput
         label="Tags"
