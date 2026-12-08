@@ -51,7 +51,7 @@ import { addDays, daysBefore, localDate, nowIso, toUtc } from "../lib/time";
 import { getSettings } from "./settings";
 import { requireActiveClient } from "./clients";
 import { badRequest, notFound } from "./errors";
-import { loadTaskNotes } from "./notes";
+import { loadNotesOfTasks } from "./notes";
 import { requireActiveProject } from "./projects";
 import { resolveTagIds } from "./tags";
 
@@ -328,12 +328,15 @@ export function getTask(db: DbOrTx, id: number): TaskDetail {
     .orderBy(asc(taskEvents.createdAt), asc(taskEvents.id))
     .all();
 
+  const subtasks = toTasks(db, subtaskRows);
+  const notes = loadNotesOfTasks(db, [id, ...subtasks.map((subtask) => subtask.id)]);
+
   return {
     ...task,
     parent,
-    notes: loadTaskNotes(db, id),
+    notes: notes.get(id)!,
     checklist,
-    subtasks: toTasks(db, subtaskRows),
+    subtasks: subtasks.map((subtask) => ({ ...subtask, notes: notes.get(subtask.id)! })),
     events,
   };
 }

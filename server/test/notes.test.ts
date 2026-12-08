@@ -102,6 +102,64 @@ describe("task notes", () => {
     await api().post(`/api/task-notes/${note.id}/restore`).expect(200);
     expect((await getTask(task.id)).notes[0].entries).toHaveLength(2);
   });
+
+  it("reads a task's notes on their own, and one note by id", async () => {
+    const task = await createTask();
+    const { body: kept } = await api()
+      .post(`/api/tasks/${task.id}/notes`)
+      .send({ label: "How", body: "Use the staging site" })
+      .expect(201);
+    const { body: gone } = await api()
+      .post(`/api/tasks/${task.id}/notes`)
+      .send({ label: "Old", body: "Not needed" })
+      .expect(201);
+    await api().delete(`/api/task-notes/${gone.id}`).expect(200);
+
+    const list = await api().get(`/api/tasks/${task.id}/notes`).expect(200);
+    expect(list.body.total).toBe(1);
+    expect(list.body.items).toEqual((await getTask(task.id)).notes);
+    expect(list.body.items[0]).toMatchObject({
+      id: kept.id,
+      label: "How",
+      entries: [{ body: "Use the staging site" }],
+    });
+
+    const withDeleted = await api()
+      .get(`/api/tasks/${task.id}/notes?includeDeleted=true`)
+      .expect(200);
+    expect(withDeleted.body.items.map((n: { label: string }) => n.label)).toEqual(["How", "Old"]);
+    expect(withDeleted.body.items[1].deletedAt).not.toBeNull();
+
+    const one = await api().get(`/api/task-notes/${kept.id}`).expect(200);
+    expect(one.body).toEqual(list.body.items[0]);
+    expect(
+      (await api().get(`/api/task-notes/${gone.id}`).expect(200)).body.deletedAt,
+    ).not.toBeNull();
+
+    await api().get("/api/tasks/999/notes").expect(404);
+    await api().get("/api/task-notes/999").expect(404);
+  });
+
+  it("lists each subtask's notes in the parent's details", async () => {
+    const parent = await createTask({ title: "Shop audit" });
+    const sub = await createTask({ title: "Check images", parentId: parent.id });
+    await createTask({ title: "Check fonts", parentId: parent.id });
+    await api()
+      .post(`/api/tasks/${parent.id}/notes`)
+      .send({ label: "Brief", body: "Whole shop" })
+      .expect(201);
+    await api()
+      .post(`/api/tasks/${sub.id}/notes`)
+      .send({ label: "Where", body: "Home page hero" })
+      .expect(201);
+
+    const details = await getTask(parent.id);
+    expect(details.notes.map((n: { label: string }) => n.label)).toEqual(["Brief"]);
+    expect(details.subtasks).toHaveLength(2);
+    expect(details.subtasks[0].notes).toEqual((await getTask(sub.id)).notes);
+    expect(details.subtasks[0].notes[0].entries[0].body).toBe("Home page hero");
+    expect(details.subtasks[1].notes).toEqual([]);
+  });
 });
 
 describe("correcting a task's dates", () => {

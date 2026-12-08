@@ -10,6 +10,16 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 0.5.1 (2026-12-08)
+
+Reading a task's notes through the API, so another program (such as an AI agent) can pick up a task and work on it.
+
+### Added
+
+- `GET /api/tasks/{id}/notes` lists a task's notes with their entries. Add `?includeDeleted=true` to see the deleted ones too.
+- `GET /api/task-notes/{id}` returns one note with its entries.
+- `GET /api/tasks/{id}` now gives each subtask its notes, so one call returns the task, its notes, and its subtasks with their notes. The client's passport is at `GET /api/clients/{clientId}` and the project's at `GET /api/projects/{projectId}`.
+
 ## 0.5.0 (2026-12-07)
 
 The task list rework: the fifth and sixth batches from the first round of feedback. Batch 5 was the mock-ups; this is version 2 of them, "two-line rows, sections by priority".

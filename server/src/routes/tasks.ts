@@ -1,9 +1,11 @@
+import { z } from "zod";
 import {
   ChecklistItemCreateSchema,
   ChecklistItemSchema,
   ChecklistItemUpdateSchema,
   entryLabel,
   IdParamsSchema,
+  IncludeDeletedSchema,
   TaskCreateSchema,
   TaskDetailSchema,
   TaskListQuerySchema,
@@ -12,6 +14,7 @@ import {
   TaskNoteEntryCreateSchema,
   TaskNoteEntrySchema,
   TaskNoteEntryUpdateSchema,
+  TaskNoteListSchema,
   TaskNoteSchema,
   TaskNoteUpdateSchema,
   TaskUpdateSchema,
@@ -22,6 +25,8 @@ import { addChecklistItem, deleteChecklistItem, updateChecklistItem } from "../s
 import {
   addNoteEntry,
   createNote,
+  getNote,
+  listTaskNotes,
   noteTaskId,
   setNoteDeleted,
   setNoteEntryDeleted,
@@ -76,6 +81,8 @@ export function taskRoutes(api: ApiContext, { db }: { db: Db }): void {
       path: "/tasks/:id",
       tag,
       summary: "Get one task with its notes, checklist, subtasks and history",
+      description:
+        "Everything needed to work on the task in one call: its notes with their entries, its checklist, its subtasks each with their notes, and its history. The client's passport is at GET /clients/{clientId}, the project's at GET /projects/{projectId}.",
       params: IdParamsSchema,
       response: TaskDetailSchema,
       errors: { 404: "The task does not exist." },
@@ -149,6 +156,39 @@ export function taskRoutes(api: ApiContext, { db }: { db: Db }): void {
   );
 
   // ---- Notes ----
+
+  defineRoute(
+    api,
+    {
+      method: "get",
+      path: "/tasks/:id/notes",
+      tag: "Notes",
+      summary: "List a task's notes",
+      description:
+        "In their order, each with its entries, newest first. The same notes are in GET /tasks/{id}. With includeDeleted, notes and entries marked as deleted are listed too (see their deletedAt).",
+      params: IdParamsSchema,
+      query: z.object({ includeDeleted: IncludeDeletedSchema }),
+      response: TaskNoteListSchema,
+      errors: { 404: "The task does not exist." },
+    },
+    ({ params, query }) => listTaskNotes(db, params.id, query.includeDeleted === "true"),
+  );
+
+  defineRoute(
+    api,
+    {
+      method: "get",
+      path: "/task-notes/:id",
+      tag: "Notes",
+      summary: "Get one note",
+      description:
+        "With its entries that aren't deleted, newest first. A deleted note is still returned, with deletedAt set.",
+      params: IdParamsSchema,
+      response: TaskNoteSchema,
+      errors: { 404: "The note does not exist." },
+    },
+    ({ params }) => getNote(db, params.id),
+  );
 
   defineRoute(
     api,
