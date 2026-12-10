@@ -322,9 +322,10 @@ function OpenItem({
     <Group gap={0} wrap="nowrap" align="flex-start">
       <button
         type="button"
-        className={classes.item}
+        className={`${classes.item} ${classes.openItem}`}
         data-active={active || undefined}
         onClick={onSelect}
+        title={title}
       >
         <Text size="sm" lineClamp={2}>
           {title}
@@ -357,6 +358,7 @@ function CloseButton({ running, onClose }: { running: boolean; onClose: () => vo
       color="gray"
       size="sm"
       mt={6}
+      style={{ flexShrink: 0 }}
       onClick={() => (running ? setAsking((open) => !open) : onClose())}
       aria-label="Close this terminal"
     >
@@ -393,7 +395,7 @@ function CloseButton({ running, onClose }: { running: boolean; onClose: () => vo
 
 function ChatItem({ chat, onSelect }: { chat: TerminalChat; onSelect: () => void }) {
   return (
-    <button type="button" className={classes.item} onClick={onSelect} title="Resume this chat">
+    <button type="button" className={classes.item} onClick={onSelect} title={chat.title}>
       <Text size="sm" lineClamp={2}>
         {chat.title}
       </Text>

@@ -65,6 +65,9 @@
 .item {
   display: block;
   width: 100%;
+  /* A long title (a URL, a file path) wraps instead of pushing the close button out of sight. */
+  min-width: 0;
+  overflow-wrap: anywhere;
   padding: 6px 10px;
   border-radius: var(--mantine-radius-sm);
   text-align: left;
@@ -73,6 +76,12 @@
   background: none;
   border: 0;
   font: inherit;
+}
+
+/* An open chat's item shares its row with the close button, which keeps its size. */
+.openItem {
+  flex: 1;
+  width: auto;
 }
 
 .item:hover {
