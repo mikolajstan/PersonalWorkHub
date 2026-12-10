@@ -82,3 +82,34 @@ describe("migration 0006: built-in clients", () => {
     ).toThrow(/UNIQUE/);
   });
 });
+
+describe("migration 0007: named notes", () => {
+  it("moves each task's notes into a note labelled Notes, then drops the old column", () => {
+    const { sqlite, runTheRest } = migratedUpTo("0007_task_notes_and_dates");
+    sqlite.exec(`
+      INSERT INTO tasks (title, notes, updated_at) VALUES
+        ('With notes', 'Call **Anna** first', '2026-12-01T10:00:00.000Z'),
+        ('Empty notes', '   ', '2026-12-01T10:00:00.000Z'),
+        ('No notes', NULL, '2026-12-01T10:00:00.000Z');
+    `);
+
+    runTheRest();
+
+    const notes = sqlite
+      .prepare(
+        `SELECT n.task_id AS taskId, n.label, e.body, e.created_at AS writtenAt
+         FROM task_notes n JOIN task_note_entries e ON e.note_id = n.id`,
+      )
+      .all();
+    expect(notes).toEqual([
+      {
+        taskId: 1,
+        label: "Notes",
+        body: "Call **Anna** first",
+        writtenAt: "2026-12-01T10:00:00.000Z",
+      },
+    ]);
+    const columns = sqlite.prepare("SELECT name FROM pragma_table_info('tasks')").pluck().all();
+    expect(columns).not.toContain("notes");
+  });
+});

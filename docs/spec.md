@@ -17,8 +17,8 @@ It runs locally in the browser, works on macOS, Windows and Linux, and is built 
 ### In version 1
 
 - Client groups, clients, projects and passports
-- Tasks with status, priority, due date, alert time, notes, checklist, subtasks, tags and a link to the CRM
-- Automatic timestamps and a history of status changes
+- Tasks with status, priority, due date, alert time, named notes, checklist, subtasks, tags and a link to the CRM
+- Automatic timestamps, which can be corrected, and a history of status and date changes
 - Browser notifications for alerts, and flags on tasks that look stuck
 - Dashboard with charts
 - A documented JSON API that the web app itself uses
@@ -44,6 +44,7 @@ It runs locally in the browser, works on macOS, Windows and Linux, and is built 
 | **Project**        | Something done for one client: a website, a retainer, an internal effort. Optional: a task can belong to a client without a project.                                                                                                                    |
 | **Passport**       | Information about a client or project: domain, guidelines (how to work with them, in Markdown), and any number of custom fields such as "Hosting: OVH" or "CMS: WordPress". Every part is optional. A project's passport adds to its client's passport. |
 | **Task**           | One thing to do. Has a status, a priority, optional client and project, due date, alert time, notes, checklist, subtasks and tags.                                                                                                                      |
+| **Note**           | A named part of a task's notes ("Findings", "What the client said"), with its own entries. Each entry is dated when it's written.                                                                                                                       |
 | **Subtask**        | A full task (its own status, notes and timestamps) that belongs to a parent task. One level deep.                                                                                                                                                       |
 | **Checklist item** | A quick step inside a task. Only text and done/not done.                                                                                                                                                                                                |
 | **Tag**            | A free label on tasks, for anything groups and projects don't cover ("waiting for content", "SEO").                                                                                                                                                     |
@@ -61,7 +62,7 @@ It runs locally in the browser, works on macOS, Windows and Linux, and is built 
     └──────────────▶ Cancelled (closed, not counted as done)
 ```
 
-Any status can move to any other; the diagram shows the usual path. The server records the times; the app never asks for them:
+Any status can move to any other; the diagram shows the usual path. The server records the times; the app never asks for them, but they can be corrected afterwards (see below):
 
 | Field             | Set when                                                                  |
 | ----------------- | ------------------------------------------------------------------------- |
@@ -72,21 +73,29 @@ Any status can move to any other; the diagram shows the usual path. The server r
 
 Every status change is also saved as a **task event** (from, to, when), so the full history stays visible, even when a task was reopened.
 
+The created, started and ended dates can be corrected, for a task added after it was started or finished. Each correction is saved as a task event too (which date, from, to). The rules:
+
+- The dates stay in order: created, then started, then ended. None can be in the future.
+- The end date can only be changed on a Done or Cancelled task (error `ended_at_not_allowed`). An In progress task keeps a start date (`started_at_required`).
+- `statusChangedAt` follows a corrected date when that date was the last status change, so the Stuck view counts from the corrected start.
+
 ## 5. Data model
 
 Implemented in [`server/src/db/schema.ts`](../server/src/db/schema.ts). All ids are integers that are never reused. Timestamps are ISO 8601 in UTC. Rows are never deleted by the app (see section 7), so tasks always keep their client and project.
 
-| Table               | Main columns                                                                                                              | Notes                                                                   |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `client_groups`     | name, color, position, deletedAt                                                                                          | Starts with Netivo, My clients, Internal.                               |
-| `clients`           | name, group, builtIn, domain, guidelines, deletedAt                                                                       | Clients of a deleted group show as ungrouped. One built-in per group.   |
-| `projects`          | client, name, domain, guidelines, deletedAt                                                                               | A deleted client hides its projects too.                                |
-| `passport_fields`   | client _or_ project, label, value, position                                                                               | Belongs to exactly one client or one project.                           |
-| `tasks`             | title, notes, status, priority, client, project, parent, dueDate, remindAt, externalId, externalUrl, position, timestamps | Subtasks have a parent. Never deleted, only cancelled.                  |
-| `task_events`       | task, type, fromStatus, toStatus, createdAt                                                                               | The history of a task.                                                  |
-| `checklist_items`   | task, text, done, doneAt, position                                                                                        |                                                                         |
-| `tags`, `task_tags` | name, color, deletedAt                                                                                                    | Many tags per task. A deleted tag disappears from tasks until restored. |
-| `settings`          | stuckAfterDays                                                                                                            | One row, created by the migration. The app only updates it.             |
+| Table               | Main columns                                                                                                       | Notes                                                                   |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
+| `client_groups`     | name, color, position, deletedAt                                                                                   | Starts with Netivo, My clients, Internal.                               |
+| `clients`           | name, group, builtIn, domain, guidelines, deletedAt                                                                | Clients of a deleted group show as ungrouped. One built-in per group.   |
+| `projects`          | client, name, domain, guidelines, deletedAt                                                                        | A deleted client hides its projects too.                                |
+| `passport_fields`   | client _or_ project, label, value, position                                                                        | Belongs to exactly one client or one project.                           |
+| `tasks`             | title, status, priority, client, project, parent, dueDate, remindAt, externalId, externalUrl, position, timestamps | Subtasks have a parent. Never deleted, only cancelled.                  |
+| `task_events`       | task, type, fromStatus, toStatus, field, fromValue, toValue, createdAt                                             | The history of a task: status changes and date corrections.             |
+| `task_notes`        | task, label, position, deletedAt                                                                                   | A task's named notes. Until 0.3.0 a task had one `notes` text.          |
+| `task_note_entries` | note, body (Markdown), createdAt, updatedAt, deletedAt                                                             | An edited entry keeps its createdAt.                                    |
+| `checklist_items`   | task, text, done, doneAt, position                                                                                 |                                                                         |
+| `tags`, `task_tags` | name, color, deletedAt                                                                                             | Many tags per task. A deleted tag disappears from tasks until restored. |
+| `settings`          | stuckAfterDays                                                                                                     | One row, created by the migration. The app only updates it.             |
 
 Rules the API enforces:
 
@@ -100,7 +109,7 @@ Rules the API enforces:
 
 ## 6. Screens
 
-- **Tasks** (home): quick-add bar at the top; list filtered by status, group, client, project, tag, priority and due date; views for _Open_, _Today_ (due today or overdue), _Next 7 days_, _Stuck_, _Done_ (latest first) and _All_. Clicking a task opens a side panel with notes, checklist, subtasks, tags, CRM link and history.
+- **Tasks** (home): quick-add bar at the top; list filtered by status, group, client, project, tag, priority and due date; views for _Open_, _Today_ (due today or overdue), _Next 7 days_, _Stuck_, _Done_ (latest first) and _All_. Clicking a task opens a side panel with its dates (which can be corrected), notes, checklist, subtasks, tags, CRM link and history.
 - **Clients**: clients grouped by group, each group's built-in client first. Buttons for a new client and a new group (name and colour), and a link to Settings to rename, reorder or delete groups. The New client form can also create a group on the way ("+ New group" in its group list). A client page shows its passport, its projects and its tasks; a built-in client's name and group can't be edited there. A project page shows the project's passport, its client's passport, and its tasks.
 - **Dashboard**: see section 9.
 - **Settings**: groups and tags, the number of days before a task counts as stuck (14 unless changed), and notifications (turn them on, send a test one). A group's or tag's colour is picked from the ready-made swatches, or with a colour picker or a hex code under them.
@@ -114,7 +123,7 @@ Everything the web app does goes through the API, so any other tool can do the s
 - Errors always look like `{ "error": { "code": "not_found", "message": "…", "details": … } }`. Invalid input answers `400` with `code: "validation_failed"` and a list of problems.
 - Tasks carry `externalId` and `externalUrl`, so an integration can find the task it created earlier.
 
-- Resources: `groups`, `clients`, `projects`, `tags`, `tasks` and `checklist-items`. A client's or project's custom passport fields travel inside it as one list, replaced as a whole when saved. A task comes with its tags, and `GET /api/tasks/{id}` adds its checklist, subtasks and history.
+- Resources: `groups`, `clients`, `projects`, `tags`, `tasks`, `checklist-items`, `task-notes` and `task-note-entries`. A client's or project's custom passport fields travel inside it as one list, replaced as a whole when saved. A task comes with its tags, and `GET /api/tasks/{id}` adds its notes (with their entries), checklist, subtasks and history. A note is added with `POST /api/tasks/{id}/notes` (label and first entry), and an entry with `POST /api/task-notes/{id}/entries`.
 - `GET /api/settings` and `PATCH /api/settings` read and change the settings (one record).
 - `GET /api/dashboard?weeks=12&timeZone=Europe/Warsaw` answers every number on the dashboard in one go, counted in the given time zone.
 - Lists answer `{ "items": [...], "total": 42 }`.
@@ -123,7 +132,7 @@ Everything the web app does goes through the API, so any other tool can do the s
 
 Nothing is ever really deleted:
 
-- `DELETE` on a group, client, project or tag only marks it as deleted (`deletedAt`), and `POST …/{id}/restore` brings it back. Lists leave deleted items out unless asked with `includeDeleted=true`.
+- `DELETE` on a group, client, project, tag, task note or note entry only marks it as deleted (`deletedAt`), and `POST …/{id}/restore` brings it back. Lists leave deleted items out unless asked with `includeDeleted=true`. A deleted note hides its entries with it.
 - Tasks have no `DELETE`. Set their status to `cancelled` instead.
 - The only things removed for real are a task's checklist lines and a passport's custom fields, since changing those is like editing text.
 

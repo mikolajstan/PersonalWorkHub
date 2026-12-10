@@ -10,6 +10,24 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 0.3.0 (2026-12-06)
+
+The task panel's dates and notes: the third batch from the first round of feedback.
+
+### Added
+
+- **Correct a task's created, started and ended dates.** "Edit dates", next to the dates at the top of the task panel, shows a picker for each, for a task you add after you've already started or finished it. Each change is saved on its own and written to the task's history, like "Started date changed from 30 Nov 2026, 09:00 to 25 Nov 2026, 09:00". The dates must stay in order (created, then started, then ended) and can't be in the future; the end date can only be changed on a Done or Cancelled task, and an In progress task keeps a start date. "In this status since", and so the Stuck view, follow a corrected date. The API takes `createdAt`, `startedAt` and `endedAt` in `PATCH /api/tasks/{id}`, with the errors `date_in_future`, `dates_out_of_order`, `ended_at_not_allowed` and `started_at_required`.
+- **Named notes, each with its own dated entries.** A task can have several notes, like "Findings" or "What the client said". "Add a note" asks for a label and the first entry. Each note has a box to add an entry, and its entries are listed newest first with the date and time they were written. An entry can be edited (it keeps its date and says "edited") or deleted, a note can be renamed by clicking its label or deleted, and a deleted note or entry can be brought back with Undo. Entries take Markdown, and Ctrl+Enter or ⌘+Enter saves.
+- **Search finds notes.** The search on the Tasks page also looks in note labels and entries, not only in titles.
+
+### Changed
+
+- The API's notes live at `/api/tasks/{id}/notes`, `/api/task-notes/{id}` and `/api/task-note-entries/{id}` (see the Notes section at `/api/docs`). Tasks no longer have a `notes` field: the task details (`GET /api/tasks/{id}`) list the task's notes with their entries.
+
+### Updating
+
+- The first start after updating moves each task's notes into a note labelled "Notes", as its first entry, dated when the task was last changed. You can rename that note.
+
 ## 0.2.0 (2026-12-06)
 
 Clients and colours: the second batch from the first round of feedback.

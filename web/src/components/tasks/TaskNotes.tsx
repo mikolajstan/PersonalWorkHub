@@ -1,0 +1,291 @@
+import {
+  ActionIcon,
+  Button,
+  Group,
+  Paper,
+  Stack,
+  Text,
+  Textarea,
+  TextInput,
+  Tooltip,
+} from "@mantine/core";
+import { IconPencil, IconPlus, IconTrash } from "@tabler/icons-react";
+import type { TaskNote, TaskNoteEntry } from "@workhub/shared";
+import { useState, type KeyboardEvent } from "react";
+import {
+  useAddNoteEntry,
+  useCreateNote,
+  useSetNoteDeleted,
+  useSetNoteEntryDeleted,
+  useUpdateNote,
+  useUpdateNoteEntry,
+} from "../../api/tasks";
+import { formatDateTime, fromNow } from "../../lib/format";
+import { EditableText } from "../EditableText";
+import { Markdown } from "../Markdown";
+import { notifyDeleted } from "../notifyDeleted";
+import { KEEP_PANEL_ON_ESCAPE } from "./keepPanel";
+
+const MARKDOWN_HINT = "Markdown works: **bold**, lists, links… Ctrl+Enter or ⌘+Enter saves.";
+
+/** Ctrl+Enter or ⌘+Enter saves; Escape cancels (and doesn't close the task panel). */
+function editKeys(save: () => void, cancel: () => void) {
+  return (event: KeyboardEvent) => {
+    if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      save();
+    }
+    if (event.key === "Escape") cancel();
+  };
+}
+
+/**
+ * A task's notes. Each note has a label ("Findings", "What the client said") and its own entries,
+ * newest first, each with the date it was written. "Add a note" asks for the label and the first
+ * entry together, like "Add a detail" in a passport.
+ */
+export function TaskNotes({ taskId, notes }: { taskId: number; notes: TaskNote[] }) {
+  const [adding, setAdding] = useState(false);
+
+  return (
+    <Stack gap="sm">
+      {notes.map((note) => (
+        <NoteCard key={note.id} note={note} />
+      ))}
+      {adding ? (
+        <NewNoteForm taskId={taskId} onDone={() => setAdding(false)} />
+      ) : (
+        <Button
+          variant="light"
+          size="xs"
+          w="fit-content"
+          leftSection={<IconPlus size={14} />}
+          onClick={() => setAdding(true)}
+        >
+          Add a note
+        </Button>
+      )}
+    </Stack>
+  );
+}
+
+function NewNoteForm({ taskId, onDone }: { taskId: number; onDone: () => void }) {
+  const createNote = useCreateNote();
+  const [label, setLabel] = useState("");
+  const [body, setBody] = useState("");
+  const ready = label.trim() !== "" && body.trim() !== "";
+
+  function save() {
+    if (!ready) return;
+    createNote.mutate(
+      { taskId, label: label.trim(), body: body.trim() },
+      { onSuccess: () => onDone() },
+    );
+  }
+
+  return (
+    <Paper withBorder p="sm">
+      <Stack gap="xs">
+        <TextInput
+          label="Label"
+          placeholder="Findings, Access, What the client said…"
+          value={label}
+          onChange={(event) => setLabel(event.currentTarget.value)}
+          onKeyDown={editKeys(save, onDone)}
+          autoFocus
+          required
+          {...KEEP_PANEL_ON_ESCAPE}
+        />
+        <Textarea
+          label="First entry"
+          description={MARKDOWN_HINT}
+          autosize
+          minRows={3}
+          value={body}
+          onChange={(event) => setBody(event.currentTarget.value)}
+          onKeyDown={editKeys(save, onDone)}
+          required
+          {...KEEP_PANEL_ON_ESCAPE}
+        />
+        <Group justify="flex-end" gap="xs">
+          <Button variant="default" size="xs" onClick={onDone}>
+            Cancel
+          </Button>
+          <Button size="xs" onClick={save} disabled={!ready} loading={createNote.isPending}>
+            Add note
+          </Button>
+        </Group>
+      </Stack>
+    </Paper>
+  );
+}
+
+function NoteCard({ note }: { note: TaskNote }) {
+  const updateNote = useUpdateNote();
+  const setDeleted = useSetNoteDeleted();
+  const addEntry = useAddNoteEntry();
+  const [draft, setDraft] = useState("");
+
+  function add() {
+    const body = draft.trim();
+    if (!body) return;
+    addEntry.mutate({ noteId: note.id, body }, { onSuccess: () => setDraft("") });
+  }
+
+  function remove() {
+    const restore = () => setDeleted.mutate({ id: note.id, deleted: false });
+    setDeleted.mutate(
+      { id: note.id, deleted: true },
+      { onSuccess: () => notifyDeleted(`The note "${note.label}"`, restore) },
+    );
+  }
+
+  return (
+    <Paper withBorder p="sm">
+      <Stack gap="xs">
+        <Group gap="xs" wrap="nowrap" align="flex-start">
+          <EditableText
+            value={note.label}
+            onSave={(label) => updateNote.mutateAsync({ id: note.id, label })}
+            style={{ flex: 1, minWidth: 0 }}
+            aria-label="Note label"
+            {...KEEP_PANEL_ON_ESCAPE}
+          />
+          <Tooltip label="Delete note">
+            <ActionIcon
+              variant="subtle"
+              color="gray"
+              onClick={remove}
+              aria-label={`Delete note ${note.label}`}
+            >
+              <IconTrash size={16} />
+            </ActionIcon>
+          </Tooltip>
+        </Group>
+
+        <Textarea
+          size="xs"
+          autosize
+          minRows={1}
+          placeholder="Add an entry…"
+          aria-label={`New entry in ${note.label}`}
+          value={draft}
+          onChange={(event) => setDraft(event.currentTarget.value)}
+          onKeyDown={editKeys(add, () => setDraft(""))}
+          {...KEEP_PANEL_ON_ESCAPE}
+        />
+        {draft.trim() && (
+          <Group justify="space-between" gap="xs">
+            <Text size="xs" c="dimmed">
+              {MARKDOWN_HINT}
+            </Text>
+            <Button size="compact-xs" onClick={add} loading={addEntry.isPending}>
+              Add entry
+            </Button>
+          </Group>
+        )}
+
+        <Stack gap="sm">
+          {note.entries.map((entry) => (
+            <Entry key={entry.id} entry={entry} />
+          ))}
+        </Stack>
+      </Stack>
+    </Paper>
+  );
+}
+
+function Entry({ entry }: { entry: TaskNoteEntry }) {
+  const updateEntry = useUpdateNoteEntry();
+  const setDeleted = useSetNoteEntryDeleted();
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(entry.body);
+  const edited = entry.updatedAt > entry.createdAt;
+
+  function startEditing() {
+    setDraft(entry.body);
+    setEditing(true);
+  }
+
+  function save() {
+    const body = draft.trim();
+    if (!body) return;
+    if (body === entry.body) return setEditing(false);
+    updateEntry.mutate({ id: entry.id, body }, { onSuccess: () => setEditing(false) });
+  }
+
+  function remove() {
+    const restore = () => setDeleted.mutate({ id: entry.id, deleted: false });
+    setDeleted.mutate(
+      { id: entry.id, deleted: true },
+      { onSuccess: () => notifyDeleted("The entry", restore) },
+    );
+  }
+
+  return (
+    <Stack gap={2}>
+      <Group gap={4} justify="space-between" wrap="nowrap">
+        <Text size="xs" c="dimmed" title={fromNow(entry.createdAt)}>
+          {formatDateTime(entry.createdAt)}
+          {edited && (
+            <Text span size="xs" c="dimmed" title={`Edited ${formatDateTime(entry.updatedAt)}`}>
+              {" "}
+              · edited
+            </Text>
+          )}
+        </Text>
+        {!editing && (
+          <Group gap={0} wrap="nowrap">
+            <ActionIcon
+              size="sm"
+              variant="subtle"
+              color="gray"
+              onClick={startEditing}
+              aria-label="Edit entry"
+            >
+              <IconPencil size={14} />
+            </ActionIcon>
+            <ActionIcon
+              size="sm"
+              variant="subtle"
+              color="gray"
+              onClick={remove}
+              aria-label="Delete entry"
+            >
+              <IconTrash size={14} />
+            </ActionIcon>
+          </Group>
+        )}
+      </Group>
+      {editing ? (
+        <Stack gap={4}>
+          <Textarea
+            autosize
+            minRows={2}
+            autoFocus
+            aria-label="Entry"
+            value={draft}
+            onChange={(event) => setDraft(event.currentTarget.value)}
+            onKeyDown={editKeys(save, () => setEditing(false))}
+            {...KEEP_PANEL_ON_ESCAPE}
+          />
+          <Group justify="flex-end" gap="xs">
+            <Button variant="default" size="compact-xs" onClick={() => setEditing(false)}>
+              Cancel
+            </Button>
+            <Button
+              size="compact-xs"
+              onClick={save}
+              disabled={!draft.trim()}
+              loading={updateEntry.isPending}
+            >
+              Save
+            </Button>
+          </Group>
+        </Stack>
+      ) : (
+        <Markdown>{entry.body}</Markdown>
+      )}
+    </Stack>
+  );
+}

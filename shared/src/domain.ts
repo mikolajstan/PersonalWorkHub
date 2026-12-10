@@ -49,8 +49,22 @@ export const TASK_PRIORITY_LABELS: Record<TaskPriority, string> = {
 };
 
 /** Kinds of entries in a task's history (the `task_events` table). More will be added later. */
-export const TASK_EVENT_TYPES = ["created", "status_changed"] as const;
+export const TASK_EVENT_TYPES = ["created", "status_changed", "date_changed"] as const;
 export type TaskEventType = (typeof TASK_EVENT_TYPES)[number];
+
+/**
+ * A task's dates that the server records by itself and that you can correct afterwards, e.g.
+ * for a task you add after you've already started or finished it. Each correction goes into the
+ * task's history.
+ */
+export const TASK_DATE_FIELDS = ["createdAt", "startedAt", "endedAt"] as const;
+export type TaskDateField = (typeof TASK_DATE_FIELDS)[number];
+
+export const TASK_DATE_LABELS: Record<TaskDateField, string> = {
+  createdAt: "Created",
+  startedAt: "Started",
+  endedAt: "Ended",
+};
 
 /**
  * The app's ready-made colours, named after Mantine's palette. The app knows a light and a dark

@@ -7,12 +7,27 @@ import {
   TaskDetailSchema,
   TaskListQuerySchema,
   TaskListSchema,
+  TaskNoteCreateSchema,
+  TaskNoteEntryCreateSchema,
+  TaskNoteEntrySchema,
+  TaskNoteEntryUpdateSchema,
+  TaskNoteSchema,
+  TaskNoteUpdateSchema,
   TaskUpdateSchema,
 } from "@workhub/shared";
 import type { Db } from "../db";
 import { defineRoute, type ApiContext } from "../http/route";
 import { addChecklistItem, deleteChecklistItem, updateChecklistItem } from "../services/checklist";
+import {
+  addNoteEntry,
+  createNote,
+  setNoteDeleted,
+  setNoteEntryDeleted,
+  updateNote,
+  updateNoteEntry,
+} from "../services/notes";
 import { createTask, getTask, listTasks, updateTask } from "../services/tasks";
+import { softDeleteRoutes } from "./soft-delete";
 
 const bodyErrors = {
   400: "Invalid input, or the client, project or parent can't be used (see the error code).",
@@ -58,7 +73,7 @@ export function taskRoutes(api: ApiContext, { db }: { db: Db }): void {
       method: "get",
       path: "/tasks/:id",
       tag,
-      summary: "Get one task with its checklist, subtasks and history",
+      summary: "Get one task with its notes, checklist, subtasks and history",
       params: IdParamsSchema,
       response: TaskDetailSchema,
       errors: { 404: "The task does not exist." },
@@ -74,7 +89,7 @@ export function taskRoutes(api: ApiContext, { db }: { db: Db }): void {
       tag,
       summary: "Update a task",
       description:
-        "Only the fields you send change. Changing the status records it in the history and updates startedAt and endedAt. Tasks are never deleted: set the status to cancelled.",
+        "Only the fields you send change. Changing the status records it in the history and updates startedAt and endedAt. createdAt, startedAt and endedAt can also be corrected by hand; each correction goes into the history. Tasks are never deleted: set the status to cancelled.",
       params: IdParamsSchema,
       body: TaskUpdateSchema,
       response: TaskDetailSchema,
@@ -130,4 +145,92 @@ export function taskRoutes(api: ApiContext, { db }: { db: Db }): void {
     },
     ({ params }) => deleteChecklistItem(db, params.id),
   );
+
+  // ---- Notes ----
+
+  defineRoute(
+    api,
+    {
+      method: "post",
+      path: "/tasks/:id/notes",
+      tag: "Notes",
+      summary: "Add a note to a task",
+      description: "A note has a label and starts with its first entry, dated now.",
+      params: IdParamsSchema,
+      body: TaskNoteCreateSchema,
+      response: TaskNoteSchema,
+      status: 201,
+      errors: { 404: "The task does not exist." },
+    },
+    ({ params, body }) => createNote(db, params.id, body),
+  );
+
+  defineRoute(
+    api,
+    {
+      method: "patch",
+      path: "/task-notes/:id",
+      tag: "Notes",
+      summary: "Rename or move a note",
+      params: IdParamsSchema,
+      body: TaskNoteUpdateSchema,
+      response: TaskNoteSchema,
+      errors: { 404: "The note does not exist." },
+    },
+    ({ params, body }) => updateNote(db, params.id, body),
+  );
+
+  softDeleteRoutes(api, {
+    path: "/task-notes",
+    tag: "Notes",
+    noun: "note",
+    schema: TaskNoteSchema,
+    setDeleted: (id, deleted) => setNoteDeleted(db, id, deleted),
+    whatHappens: "Its entries are hidden with it.",
+  });
+
+  defineRoute(
+    api,
+    {
+      method: "post",
+      path: "/task-notes/:id/entries",
+      tag: "Notes",
+      summary: "Add an entry to a note",
+      description: "The entry is dated now.",
+      params: IdParamsSchema,
+      body: TaskNoteEntryCreateSchema,
+      response: TaskNoteEntrySchema,
+      status: 201,
+      errors: {
+        400: "The note is deleted (note_deleted).",
+        404: "The note does not exist.",
+      },
+    },
+    ({ params, body }) => addNoteEntry(db, params.id, body),
+  );
+
+  defineRoute(
+    api,
+    {
+      method: "patch",
+      path: "/task-note-entries/:id",
+      tag: "Notes",
+      summary: "Edit a note entry",
+      description: "The entry keeps its date. Its updatedAt shows that it was edited.",
+      params: IdParamsSchema,
+      body: TaskNoteEntryUpdateSchema,
+      response: TaskNoteEntrySchema,
+      errors: { 404: "The entry does not exist." },
+    },
+    ({ params, body }) => updateNoteEntry(db, params.id, body),
+  );
+
+  softDeleteRoutes(api, {
+    path: "/task-note-entries",
+    tag: "Notes",
+    noun: "note entry",
+    schema: TaskNoteEntrySchema,
+    setDeleted: (id, deleted) => setNoteEntryDeleted(db, id, deleted),
+    whatHappens: "It disappears from its note.",
+  });
 }

@@ -23,6 +23,9 @@ export const PRIORITY_COLORS: Record<TaskPriority, string> = {
 /** Today's date on this computer, e.g. "2026-11-29". */
 export const todayDate = () => dayjs().format("YYYY-MM-DD");
 
+/** The format Mantine's date-time pickers work in: local time, without a time zone. */
+export const PICKER_FORMAT = "YYYY-MM-DD HH:mm:ss";
+
 /** "29 Nov 2026" */
 export const formatDate = (date: string) => dayjs(date).format("D MMM YYYY");
 
