@@ -43,6 +43,13 @@
       "when": 1795966486308,
       "tag": "0005_internal_group_color",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796593997911,
+      "tag": "0006_built_in_clients",
+      "breakpoints": true
     }
   ]
 }

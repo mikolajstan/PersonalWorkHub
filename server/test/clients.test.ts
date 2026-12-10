@@ -42,6 +42,20 @@ describe("groups", () => {
     expect(third.body.color).toBe("red");
   });
 
+  it("takes any colour as hex, and keeps it in lowercase", async () => {
+    const group = await api().post("/api/groups").send({ name: "Agency X", color: "#3A7BD5" });
+    expect(group.status).toBe(201);
+    expect(group.body.color).toBe("#3a7bd5");
+    const tag = await api().post("/api/tags").send({ name: "SEO", color: "#FF8800" }).expect(201);
+    expect(tag.body.color).toBe("#ff8800");
+    await api().patch(`/api/tags/${tag.body.id}`).send({ color: "teal" }).expect(200);
+
+    for (const color of ["#3a7bd", "3a7bd5", "#3a7bd5ff", "purple", "#ggggggg"]) {
+      const res = await api().patch(`/api/groups/${group.body.id}`).send({ color });
+      expect(res.status, color).toBe(400);
+    }
+  });
+
   it("refuses a second group with the same name, whatever the letter case", async () => {
     const res = await api().post("/api/groups").send({ name: "NETIVO" }).expect(409);
     expect(res.body.error.code).toBe("group_exists");
@@ -146,13 +160,13 @@ describe("clients", () => {
       .send({ title: "C2", clientId: c.id, tags: ["SEO"] });
     await api().post("/api/tasks").send({ title: "B1", clientId: b.id });
 
-    const counts = (await api().get("/api/clients")).body.items.map(
-      (x: { name: string; projectCount: number; openTaskCount: number }) => [
+    const counts = (await api().get("/api/clients")).body.items
+      .filter((x: { builtIn: boolean }) => !x.builtIn)
+      .map((x: { name: string; projectCount: number; openTaskCount: number }) => [
         x.name,
         x.projectCount,
         x.openTaskCount,
-      ],
-    );
+      ]);
     expect(counts).toEqual([
       ["A", 0, 0],
       ["B", 1, 1],
@@ -176,7 +190,8 @@ describe("clients", () => {
     await api().post("/api/projects").send({ clientId: client.id, name: "Site" });
 
     await api().delete(`/api/clients/${client.id}`).expect(200);
-    expect((await api().get("/api/clients")).body.total).toBe(0);
+    const listed = (await api().get("/api/clients")).body.items.map((c: { id: number }) => c.id);
+    expect(listed).not.toContain(client.id);
     expect((await api().get("/api/projects")).body.total).toBe(0);
     const stillThere = await api().get(`/api/clients/${client.id}`).expect(200);
     expect(stillThere.body.deletedAt).not.toBeNull();
@@ -192,6 +207,110 @@ describe("clients", () => {
   it("answers 404 for a client that doesn't exist", async () => {
     const res = await api().get("/api/clients/999").expect(404);
     expect(res.body.error.code).toBe("client_not_found");
+  });
+});
+
+describe("built-in clients", () => {
+  type ListedClient = { id: number; name: string; groupId: number | null; builtIn: boolean };
+  const builtInClients = async (includeDeleted = false) =>
+    (
+      (await api().get(`/api/clients?includeDeleted=${includeDeleted}`)).body
+        .items as ListedClient[]
+    )
+      .filter((client) => client.builtIn)
+      .map((client) => ({ name: client.name, groupId: client.groupId }));
+
+  it("gives each starting group its own client, named after it", async () => {
+    // Sorted by name, like every client list. "Internal" already says it, so it isn't repeated.
+    expect(await builtInClients()).toEqual([
+      { name: "Internal", groupId: 3 },
+      { name: "My clients (internal)", groupId: 2 },
+      { name: "Netivo (internal)", groupId: 1 },
+    ]);
+  });
+
+  it("comes with a new group, and is renamed, deleted and restored with it", async () => {
+    const { body: group } = await api().post("/api/groups").send({ name: "Agency X" }).expect(201);
+    expect(await builtInClients()).toContainEqual({
+      name: "Agency X (internal)",
+      groupId: group.id,
+    });
+
+    await api().patch(`/api/groups/${group.id}`).send({ name: "Agency Y" }).expect(200);
+    expect(await builtInClients()).toContainEqual({
+      name: "Agency Y (internal)",
+      groupId: group.id,
+    });
+
+    await api().delete(`/api/groups/${group.id}`).expect(200);
+    expect(await builtInClients()).not.toContainEqual({
+      name: "Agency Y (internal)",
+      groupId: group.id,
+    });
+    expect(await builtInClients(true)).toContainEqual({
+      name: "Agency Y (internal)",
+      groupId: group.id,
+    });
+
+    // Creating a group with a deleted group's name brings both back, under the new spelling.
+    await api().post("/api/groups").send({ name: "AGENCY Y" }).expect(201);
+    expect(await builtInClients()).toContainEqual({
+      name: "AGENCY Y (internal)",
+      groupId: group.id,
+    });
+
+    await api().delete(`/api/groups/${group.id}`).expect(200);
+    await api().post(`/api/groups/${group.id}/restore`).expect(200);
+    expect(await builtInClients()).toContainEqual({
+      name: "AGENCY Y (internal)",
+      groupId: group.id,
+    });
+  });
+
+  it("stays deleted when you deleted it yourself, even after its group comes back", async () => {
+    const netivo = (await builtInClients()).find((client) => client.groupId === 1)!;
+    const { body: list } = await api().get("/api/clients");
+    const id = list.items.find((c: ListedClient) => c.name === netivo.name).id;
+
+    await api().delete(`/api/clients/${id}`).expect(200);
+    await api().delete("/api/groups/1").expect(200);
+    await api().post("/api/groups/1/restore").expect(200);
+    expect((await api().get(`/api/clients/${id}`)).body.deletedAt).not.toBeNull();
+
+    // It can still be restored on its own.
+    await api().post(`/api/clients/${id}/restore`).expect(200);
+    expect((await api().get(`/api/clients/${id}`)).body.deletedAt).toBeNull();
+  });
+
+  it("can't be renamed or moved, but takes tasks, projects and a passport", async () => {
+    const { body: list } = await api().get("/api/clients");
+    const netivo = list.items.find((c: ListedClient) => c.name === "Netivo (internal)");
+
+    const renamed = await api().patch(`/api/clients/${netivo.id}`).send({ name: "Netivo HQ" });
+    expect(renamed.status).toBe(400);
+    expect(renamed.body.error.code).toBe("built_in_client");
+    const moved = await api().patch(`/api/clients/${netivo.id}`).send({ groupId: 2 });
+    expect(moved.status).toBe(400);
+    expect(moved.body.error.code).toBe("built_in_client");
+    const ungrouped = await api().patch(`/api/clients/${netivo.id}`).send({ groupId: null });
+    expect(ungrouped.body.error.code).toBe("built_in_client");
+
+    // Sending the name and group it already has is fine, like any other unchanged field.
+    await api()
+      .patch(`/api/clients/${netivo.id}`)
+      .send({ name: "Netivo (internal)", groupId: 1, domain: "netivo.pl" })
+      .expect(200);
+    await api().post("/api/projects").send({ clientId: netivo.id, name: "Backups" }).expect(201);
+    const task = await api()
+      .post("/api/tasks")
+      .send({ title: "Check backups", clientId: netivo.id })
+      .expect(201);
+    expect(task.body.clientName).toBe("Netivo (internal)");
+  });
+
+  it("can't be created by hand", async () => {
+    const res = await api().post("/api/clients").send({ name: "Acme", builtIn: true }).expect(201);
+    expect(res.body.builtIn).toBe(false);
   });
 });
 

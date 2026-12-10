@@ -19,6 +19,7 @@ import {
   real,
   sqliteTable,
   text,
+  uniqueIndex,
   type AnySQLiteColumn,
 } from "drizzle-orm/sqlite-core";
 import {
@@ -74,12 +75,23 @@ export const clients = sqliteTable(
     id: id(),
     name: text("name").notNull(),
     groupId: integer("group_id").references(() => clientGroups.id, { onDelete: "set null" }),
+    /**
+     * The group's own client ("Netivo (internal)"), for work for the group itself. The server
+     * makes one with each group and keeps its name in step with the group's name.
+     */
+    builtIn: integer("built_in", { mode: "boolean" }).notNull().default(false),
     domain: text("domain"),
     guidelines: text("guidelines"),
     deletedAt: deletedAt(),
     ...timestamps(),
   },
-  (table) => [index("clients_group_id_idx").on(table.groupId)],
+  (table) => [
+    index("clients_group_id_idx").on(table.groupId),
+    // At most one built-in client per group. A partial index: it only covers built-in clients.
+    uniqueIndex("clients_built_in_group_idx")
+      .on(table.groupId)
+      .where(sql`${table.builtIn} = 1`),
+  ],
 );
 
 /** A project always belongs to one client: a website, a retainer, an internal effort... */

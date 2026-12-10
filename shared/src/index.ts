@@ -5,6 +5,7 @@
 //   - runtime validation of incoming requests on the server,
 //   - the OpenAPI description of the API (see server/src/openapi.ts).
 export * from "./domain";
+export * from "./colors";
 export * from "./common";
 export * from "./api";
 export * from "./groups";

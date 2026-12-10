@@ -98,6 +98,8 @@ In development, Vite serves the web app on port 5310 and forwards every `/api` r
 
 Commit the schema change and the migration together.
 
+A migration can also change data, for example to fill a new column. Add the SQL at the end of the generated file, after a `--> statement-breakpoint` line, as `0006_built_in_clients.sql` does. `server/test/migrations.test.ts` shows how to test it: the database is migrated up to just before it, the test adds data as it was then, and checks what the migration did.
+
 ## Security
 
 There's no login yet, so the server only accepts connections from this computer (`127.0.0.1`) and only answers requests addressed to `localhost`. Don't change `HOST` in `.env` to share it on a network until the app has logins.
