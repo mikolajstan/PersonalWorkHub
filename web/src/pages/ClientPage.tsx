@@ -24,7 +24,6 @@ import { ProjectsCard } from "../components/clients/ProjectsCard";
 import { DeletedNotice } from "../components/DeletedNotice";
 import { EditableText } from "../components/EditableText";
 import { NewTaskButton } from "../components/tasks/NewTask";
-import { QuickAddTask } from "../components/tasks/QuickAddTask";
 import { TaskList } from "../components/tasks/TaskList";
 import { colorCss } from "../lib/colors";
 
@@ -143,12 +142,6 @@ export function ClientPage() {
                 onChange={(value) => setView(value as TaskView)}
               />
             </Group>
-            {!deleted && (
-              <QuickAddTask
-                defaults={{ clientId: c.id }}
-                placeholder={`Add a task for ${c.name}…`}
-              />
-            )}
             <TaskList query={{ clientId: c.id, view }} hideClient emptyText="No tasks here." />
           </Stack>
         </Grid.Col>

@@ -3,7 +3,7 @@ import { useMediaQuery } from "@mantine/hooks";
 import { useTask } from "../../api/tasks";
 import { NewTaskForm } from "./NewTask";
 import { TaskEditor } from "./TaskEditor";
-import { useOpenTask } from "./useOpenTask";
+import { getNewTaskDefaults, useOpenTask } from "./useOpenTask";
 
 /**
  * The side panel showing the task named in the address bar (?task=12), on any page. With
@@ -20,7 +20,15 @@ export function TaskDrawer() {
       onClose={closeTask}
       position="right"
       size={isPhone ? "100%" : 600}
-      title={isNewTask ? "New task" : openTaskId ? `Task #${openTaskId}` : undefined}
+      title={
+        isNewTask
+          ? getNewTaskDefaults().parentId
+            ? "New subtask"
+            : "New task"
+          : openTaskId
+            ? `Task #${openTaskId}`
+            : undefined
+      }
       padding="lg"
     >
       {isNewTask ? (

@@ -10,6 +10,15 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 0.7.1 (2026-12-10)
+
+Every new task goes through the New task panel, subtasks too (issue #15).
+
+### Changed
+
+- **Add subtask** in a task's panel opens the full New task panel, titled "New subtask", so a subtask gets its status, priority, due date, alert, tags, CRM link, agent flag and checklist before it's saved. It starts with the parent's client and project. After _Add subtask_ the panel goes back to the parent, which lists the new subtask.
+- **The one-line "Add a task…" fields are gone** from the Tasks page and from client and project pages. The _New task_ button (the round + on phones) is now the one way to add a task, so a task never starts with a title alone by accident. Type the title and press Enter in the panel for a quick one.
+
 ## 0.7.0 (2026-12-10)
 
 Task statuses of your own (issue #18), and a flag for tasks an AI agent may do (issue #19).

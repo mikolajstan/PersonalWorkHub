@@ -19,6 +19,7 @@ import {
   IconArrowBackUp,
   IconExternalLink,
   IconPencil,
+  IconPlus,
   IconX,
 } from "@tabler/icons-react";
 import {
@@ -42,7 +43,6 @@ import { AlertField } from "./AlertField";
 import { ChecklistEditor } from "./ChecklistEditor";
 import { ClientProjectPicker } from "./ClientProjectPicker";
 import { DueDateField } from "./DueDateField";
-import { QuickAddTask } from "./QuickAddTask";
 import { StatusMenu } from "./StatusMenu";
 import { TaskDates } from "./TaskDates";
 import { TaskHistory } from "./TaskHistory";
@@ -60,7 +60,7 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
   const updateTask = useUpdateTask();
   const save = (changes: TaskUpdate) => updateTask.mutate({ id: task.id, ...changes });
   const { setStatus, dialog } = useTaskStatus(task);
-  const { openTask } = useOpenTask();
+  const { openTask, openNewTask } = useOpenTask();
   const tags = useTags();
   const statuses = useStatuses();
   const closed = isClosedCategory(task.statusCategory);
@@ -158,7 +158,22 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
                 ))}
               </Paper>
             )}
-            <QuickAddTask defaults={{ parentId: task.id }} placeholder="Add a subtask…" />
+            {/* Opens the full New task panel; after "Add subtask" it comes back here. */}
+            <Button
+              variant="light"
+              size="xs"
+              w="fit-content"
+              leftSection={<IconPlus size={14} />}
+              onClick={() =>
+                openNewTask({
+                  parentId: task.id,
+                  clientId: task.clientId,
+                  projectId: task.projectId,
+                })
+              }
+            >
+              Add subtask
+            </Button>
           </Stack>
         </Section>
       )}
