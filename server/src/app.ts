@@ -7,6 +7,7 @@ import { hostCheck } from "./http/host-check";
 import { recordRefusedChanges } from "./http/record-errors";
 import { requestLog } from "./http/request-log";
 import { setLogLevel } from "./lib/log";
+import { setChangeLogging } from "./services/task-events";
 import type { ApiContext } from "./http/route";
 import { redirectToDevServer, serveWebApp } from "./http/web-app";
 import { buildOpenApiDocument, createRegistry } from "./openapi";
@@ -17,6 +18,7 @@ import { healthRoutes } from "./routes/health";
 import { notificationRoutes } from "./routes/notifications";
 import { projectRoutes } from "./routes/projects";
 import { settingsRoutes } from "./routes/settings";
+import { taskEventRoutes } from "./routes/task-events";
 import { taskStatusRoutes } from "./routes/task-statuses";
 import { tagRoutes } from "./routes/tags";
 import { taskRoutes } from "./routes/tasks";
@@ -26,6 +28,8 @@ export interface AppOptions {
   config: Config;
   /** Print a line for each API request. Tests turn it off. */
   logRequests?: boolean;
+  /** Print a line for each change to a task (services/task-events.ts). Tests turn it off. */
+  logChanges?: boolean;
 }
 
 /**
@@ -34,7 +38,12 @@ export interface AppOptions {
  *
  * A request passes through the middleware below in order, top to bottom.
  */
-export function createApp({ db, config, logRequests = true }: AppOptions): express.Express {
+export function createApp({
+  db,
+  config,
+  logRequests = true,
+  logChanges = true,
+}: AppOptions): express.Express {
   const app = express();
   app.disable("x-powered-by");
   app.use(hostCheck(config.allowedHosts));
@@ -44,10 +53,12 @@ export function createApp({ db, config, logRequests = true }: AppOptions): expre
   // The log starts at the level from .env; Settings can change it while the server runs.
   setLogLevel(config.logLevel);
   if (logRequests) api.router.use(requestLog());
+  setChangeLogging(logChanges);
   api.router.use(express.json({ limit: "1mb" }));
 
   healthRoutes(api, { db, version: config.version });
   taskRoutes(api, { db });
+  taskEventRoutes(api, { db });
   clientRoutes(api, { db });
   projectRoutes(api, { db });
   groupRoutes(api, { db });

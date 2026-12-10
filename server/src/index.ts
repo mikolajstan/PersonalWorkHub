@@ -4,12 +4,17 @@ import path from "node:path";
 import { createApp } from "./app";
 import { loadConfig, loadEnvFile } from "./config";
 import { openDatabase } from "./db";
-import { log, logError, startLogFiles, stopLogFiles } from "./lib/log";
+import { log, logError, setLogRetentionDays, startLogFiles, stopLogFiles } from "./lib/log";
+import { getSettings } from "./services/settings";
 
 loadEnvFile();
 const config = loadConfig();
-if (config.logDir) startLogFiles(config.logDir, config.logRetentionDays);
+// The log files start first, so the database's messages are in them too. How many days of files
+// to keep is a setting in the database, so old files are only cleared once it's open.
+if (config.logDir) startLogFiles(config.logDir);
 const { db, sqlite } = openDatabase(config.databasePath);
+const { logRetentionDays } = getSettings(db);
+setLogRetentionDays(logRetentionDays);
 const app = createApp({ db, config });
 
 const server = app.listen(config.port, config.host, (error) => {
@@ -37,7 +42,7 @@ const server = app.listen(config.port, config.host, (error) => {
     log(`Built app:    ${url}`);
   }
   if (config.logDir) {
-    log(`Log files:    ${config.logDir} (kept ${config.logRetentionDays} days)`);
+    log(`Log files:    ${config.logDir} (kept ${logRetentionDays} days, changed in Settings)`);
   }
   log(`Log level:    ${config.logLevel} (switch debug on or off in Settings)`);
 });

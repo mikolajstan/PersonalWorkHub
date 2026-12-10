@@ -1,10 +1,15 @@
 import { z } from "zod";
 import { TimestampSchema } from "./common";
-import { STUCK_AFTER_DAYS_MAX, STUCK_AFTER_DAYS_MIN } from "./domain";
+import {
+  LOG_RETENTION_DAYS_MAX,
+  LOG_RETENTION_DAYS_MIN,
+  STUCK_AFTER_DAYS_MAX,
+  STUCK_AFTER_DAYS_MIN,
+} from "./domain";
 
 const stuckAfterDays = z.number().int().min(STUCK_AFTER_DAYS_MIN).max(STUCK_AFTER_DAYS_MAX).meta({
   description:
-    "After how many days without a status change an In progress or Waiting task counts as stuck.",
+    "After how many days without a status change a task counts as stuck, in a status that counts for stuck (In progress and Waiting unless changed).",
   example: 14,
 });
 
@@ -18,12 +23,27 @@ const logLevel = z.enum(LOG_LEVELS).meta({
   example: "info",
 });
 
+const logRetentionDays = z
+  .number()
+  .int()
+  .min(LOG_RETENTION_DAYS_MIN)
+  .max(LOG_RETENTION_DAYS_MAX)
+  .meta({
+    description:
+      "How many days of log files the server keeps (one file per day). Older files are deleted when the setting changes and when a new day's file starts.",
+    example: 14,
+  });
+
 export const SettingsSchema = z
-  .object({ stuckAfterDays, logLevel, updatedAt: TimestampSchema })
+  .object({ stuckAfterDays, logLevel, logRetentionDays, updatedAt: TimestampSchema })
   .meta({ id: "Settings", description: "Settings for the whole app." });
 export type Settings = z.infer<typeof SettingsSchema>;
 
 export const SettingsUpdateSchema = z
-  .object({ stuckAfterDays: stuckAfterDays.optional(), logLevel: logLevel.optional() })
+  .object({
+    stuckAfterDays: stuckAfterDays.optional(),
+    logLevel: logLevel.optional(),
+    logRetentionDays: logRetentionDays.optional(),
+  })
   .meta({ id: "SettingsUpdate" });
 export type SettingsUpdate = z.infer<typeof SettingsUpdateSchema>;

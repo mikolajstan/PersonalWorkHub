@@ -51,11 +51,11 @@ Defaults work out of the box. To change them, copy `.env.example` to `.env` and 
 
 ## The server log
 
-The server writes a line for each request, starting with the date and time and a level, for example `[2026-12-10 21:30:12] INFO  GET /api/tasks 200 (1.2 ms)`. It goes to the terminal (in colour) and to one file per day in `data/logs` (`workhub-2026-12-10.log`). Files older than 14 days are deleted when a new day's file starts.
+The server writes a line for each request and for each change to a task, starting with the date and time and a level, for example `[2026-12-10 21:30:12] INFO  GET /api/tasks 200 (1.2 ms)` or `[2026-12-10 21:30:12] INFO  Task #24 "Fix the header": Status changed from To do to Waiting`. It goes to the terminal (in colour) and to one file per day in `data/logs` (`workhub-2026-12-10.log`). Files older than 14 days are deleted; **Settings → Server log** changes the number of days. The same page lists the latest changes to tasks.
 
 Debug entries are left out unless you switch them on: the requests the app makes on its own all day (health checks, and `304 Not Modified` answers when nothing changed), what each change sent, and the size of each answer. Switch them on and off in **Settings → Server log** while the app runs; that lasts until the server restarts. To start with them on, set `LOG_LEVEL=debug` in `.env`.
 
-In `.env`, `LOG_DIR` moves the log files (empty turns them off), and `LOG_RETENTION_DAYS` changes how many days are kept.
+In `.env`, `LOG_DIR` moves the log files (empty turns them off).
 
 ## Your data
 

@@ -23,14 +23,18 @@ import {
   type AnySQLiteColumn,
 } from "drizzle-orm/sqlite-core";
 import {
+  DEFAULT_LOG_RETENTION_DAYS,
   DEFAULT_STUCK_AFTER_DAYS,
+  LOG_RETENTION_DAYS_MAX,
+  LOG_RETENTION_DAYS_MIN,
   NOTIFICATION_KINDS,
   STUCK_AFTER_DAYS_MAX,
   STUCK_AFTER_DAYS_MIN,
-  TASK_DATE_FIELDS,
   TASK_EVENT_TYPES,
   STATUS_CATEGORIES,
   TASK_PRIORITIES,
+  type TaskChangeField,
+  type TaskDateField,
 } from "@workhub/shared";
 
 /** SQL expression for "now" in the same format as JavaScript's Date.toISOString(). */
@@ -241,8 +245,10 @@ export const taskEvents = sqliteTable(
     // Status keys. A status retired later keeps its row, so the history can still name it.
     fromStatus: text("from_status"),
     toStatus: text("to_status"),
-    // For "date_changed": which date, and its value before and after (ISO 8601 UTC, or null).
-    field: text("field", { enum: TASK_DATE_FIELDS }),
+    // For "date_changed" and "field_changed": which date or field changed.
+    field: text("field").$type<TaskDateField | TaskChangeField>(),
+    // The value before and after (dates in ISO 8601 UTC), or for the other types what was
+    // removed (from) or added or changed (to): a tag, a note's label, a checklist step...
     fromValue: text("from_value"),
     toValue: text("to_value"),
     createdAt: text("created_at").notNull().default(now),
@@ -341,6 +347,7 @@ export const settings = sqliteTable(
   {
     id: integer("id").primaryKey(),
     stuckAfterDays: integer("stuck_after_days").notNull().default(DEFAULT_STUCK_AFTER_DAYS),
+    logRetentionDays: integer("log_retention_days").notNull().default(DEFAULT_LOG_RETENTION_DAYS),
     updatedAt: text("updated_at")
       .notNull()
       .default(now)
@@ -351,6 +358,10 @@ export const settings = sqliteTable(
     check(
       "settings_stuck_after_days_range",
       sql`${table.stuckAfterDays} BETWEEN ${sql.raw(String(STUCK_AFTER_DAYS_MIN))} AND ${sql.raw(String(STUCK_AFTER_DAYS_MAX))}`,
+    ),
+    check(
+      "settings_log_retention_days_range",
+      sql`${table.logRetentionDays} BETWEEN ${sql.raw(String(LOG_RETENTION_DAYS_MIN))} AND ${sql.raw(String(LOG_RETENTION_DAYS_MAX))}`,
     ),
   ],
 );

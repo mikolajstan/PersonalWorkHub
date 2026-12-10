@@ -10,6 +10,23 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 0.8.0 (2026-12-10)
+
+Every change to a task is recorded and logged, and Settings shows the latest ones (follow-up to issue #4).
+
+### Added
+
+- **A full history for each task.** Besides status changes and corrected dates, a task's History now lists changes to its title, priority, due date, alert, client, project, parent, CRM link and agent flag (with the values before and after), tags added or removed, subtasks added, notes added, renamed, deleted or restored, note entries added, edited, deleted or restored, and checklist steps added, edited, ticked, unticked or removed. A long history shows its latest 10 changes, with a link for the rest.
+- **Every change goes into the server log**, always, not only with debug entries on: `[2026-12-10 21:30:12] INFO  Task #24 "Fix the header": Status changed from To do to Waiting`. So the daily log files have them too.
+- **Recent changes in Settings**: a table of the latest 50 changes to all tasks, newest first, with _Show older changes_ for more. Clicking a task opens it.
+- **Days to keep log files** is a field in Settings (Server log card), 14 unless changed. Lowering it deletes the older files right away. The API has it as `logRetentionDays` on `/api/settings`.
+- `GET /api/task-events` lists the latest changes, with each task's title (`limit`, `beforeId` for the next page, `taskId` for one task). Each history entry in the API now has `taskId` too.
+
+### Changed
+
+- `LOG_RETENTION_DAYS` in `.env` is gone: the number of days is the Settings field instead, stored in the database. `LOG_DIR` stays.
+- A status change in a task's history reads "Status changed from To do to In progress" (it was "To do to In progress"), the same words as in the log.
+
 ## 0.7.1 (2026-12-10)
 
 Every new task goes through the New task panel, subtasks too (issue #15).

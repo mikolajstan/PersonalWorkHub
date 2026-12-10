@@ -207,3 +207,16 @@ describe("migration 0009: task statuses", () => {
     expect(count("task_events")).toBe(0);
   });
 });
+
+describe("migration 0010: log retention setting", () => {
+  it("keeps the settings row, with 14 days of log files", () => {
+    const { sqlite, runTheRest } = migratedUpTo("0010_change_log");
+    sqlite.exec("UPDATE settings SET stuck_after_days = 7");
+
+    runTheRest();
+
+    expect(
+      sqlite.prepare("SELECT stuck_after_days, log_retention_days FROM settings").get(),
+    ).toEqual({ stuck_after_days: 7, log_retention_days: 14 });
+  });
+});
