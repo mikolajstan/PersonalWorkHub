@@ -348,6 +348,7 @@ export const settings = sqliteTable(
     id: integer("id").primaryKey(),
     stuckAfterDays: integer("stuck_after_days").notNull().default(DEFAULT_STUCK_AFTER_DAYS),
     logRetentionDays: integer("log_retention_days").notNull().default(DEFAULT_LOG_RETENTION_DAYS),
+    terminalEnabled: integer("terminal_enabled", { mode: "boolean" }).notNull().default(true),
     updatedAt: text("updated_at")
       .notNull()
       .default(now)

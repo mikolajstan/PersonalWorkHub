@@ -43,6 +43,7 @@ import { useNotificationPermission } from "../alerts/useNotificationPermission";
 import { useGroupsLookingLike, useLookAlikeGroups } from "../components/dashboard/chartColors";
 import { notifyDeleted } from "../components/notifyDeleted";
 import { ListCard, ListRow } from "../components/settings/ListCard";
+import { ModulesCard } from "../components/settings/ModulesCard";
 import { RecentChangesCard } from "../components/settings/RecentChangesCard";
 import { TaskStatusesCard } from "../components/settings/TaskStatusesCard";
 import { groupColorWarning, lookAlikeSentence } from "../lib/colors";
@@ -60,6 +61,7 @@ export function SettingsPage() {
         <StuckTasksCard />
         <NotificationsCard />
       </SimpleGrid>
+      <ModulesCard />
       <ServerLogCard />
       <RecentChangesCard />
     </Stack>

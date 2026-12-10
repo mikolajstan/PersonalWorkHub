@@ -1,0 +1,289 @@
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import type { IncomingMessage, Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import request from "supertest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import WebSocket from "ws";
+import { APP_CLIENT_HEADER, type TerminalServerMessage } from "@workhub/shared";
+import { createApp, createTerminalManager } from "../src/app";
+import { loadConfig } from "../src/config";
+import { openDatabase } from "../src/db";
+import { claudeChatsDir, listClaudeChats } from "../src/terminal/chats";
+import { attachTerminalSocket, checkTerminalRequest } from "../src/terminal/socket";
+import { createTestApp } from "./helpers";
+
+const cleanups: (() => void | Promise<void>)[] = [];
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+});
+
+function tempDir(): string {
+  const dir = mkdtempSync(path.join(tmpdir(), "workhub-terminal-test-"));
+  cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+describe("who may open the terminal", () => {
+  const req = (headers: Record<string, string>, remoteAddress = "127.0.0.1") =>
+    ({ headers, socket: { remoteAddress } }) as unknown as IncomingMessage;
+  const allowed = { isEnabled: () => true, ports: [4310, 5310] };
+  const page = { host: "localhost:4310", origin: "http://localhost:4310" };
+
+  it("lets this app's own page on this computer in", () => {
+    expect(checkTerminalRequest(req(page), allowed)).toBeNull();
+    // Through Vite under npm run dev.
+    const dev = { host: "localhost:5310", origin: "http://127.0.0.1:5310" };
+    expect(checkTerminalRequest(req(dev, "::ffff:127.0.0.1"), allowed)).toBeNull();
+  });
+
+  it("refuses when the module is off", () => {
+    const off = { ...allowed, isEnabled: () => false };
+    expect(checkTerminalRequest(req(page), off)).toMatch(/switched off/);
+  });
+
+  it("refuses other computers, even when the server listens on the network", () => {
+    expect(checkTerminalRequest(req(page, "192.168.1.20"), allowed)).toMatch(/computer/);
+  });
+
+  it("refuses other host names (DNS rebinding)", () => {
+    const rebound = { host: "evil.example:4310", origin: "http://evil.example:4310" };
+    expect(checkTerminalRequest(req(rebound), allowed)).toMatch(/localhost/);
+  });
+
+  it("refuses other web pages, and connections without an Origin", () => {
+    for (const origin of [
+      "http://evil.example",
+      "http://localhost:3000",
+      "https://localhost:4310",
+      "null",
+    ]) {
+      expect(checkTerminalRequest(req({ ...page, origin }), allowed)).toMatch(/own page/);
+    }
+    expect(checkTerminalRequest(req({ host: page.host }), allowed)).toMatch(/own page/);
+  });
+});
+
+describe("GET /api/terminal and the module switch", () => {
+  it("is on at first, starting claude in the repository", async () => {
+    const { app, config } = createTestApp();
+    const res = await request(app).get("/api/terminal").expect(200);
+    expect(res.body).toMatchObject({
+      enabled: true,
+      running: 0,
+      folder: config.terminal.folder,
+      command: "claude",
+      chats: true,
+    });
+    expect(typeof res.body.available).toBe("boolean");
+  });
+
+  it("follows TERMINAL_FOLDER and TERMINAL_COMMAND", async () => {
+    const folder = tempDir();
+    const { app } = createTestApp({ TERMINAL_FOLDER: folder, TERMINAL_COMMAND: "" });
+    const res = await request(app).get("/api/terminal").expect(200);
+    expect(res.body).toMatchObject({ folder, command: "", chats: false });
+  });
+
+  it("switches off in Settings", async () => {
+    const { app } = createTestApp();
+    await request(app).patch("/api/settings").send({ terminalEnabled: false }).expect(200);
+    expect((await request(app).get("/api/settings")).body.terminalEnabled).toBe(false);
+    expect((await request(app).get("/api/terminal")).body.enabled).toBe(false);
+    expect((await request(app).get("/api/terminal/chats")).body).toEqual({ items: [] });
+  });
+});
+
+describe("changes from outside the app", () => {
+  it("tell the open pages to reload, but the app's own changes don't", async () => {
+    const config = loadConfig({ DATABASE_PATH: ":memory:" });
+    const { db, sqlite } = openDatabase(config.databasePath);
+    cleanups.push(() => void sqlite.close());
+    const terminal = createTerminalManager(config);
+    const changed = vi.spyOn(terminal, "dataChanged");
+    const app = createApp({ db, config, terminal, logRequests: false, logChanges: false });
+
+    await request(app).post("/api/tasks").send({ title: "From claude" }).expect(201);
+    expect(changed).toHaveBeenCalledTimes(1);
+
+    await request(app)
+      .post("/api/tasks")
+      .set(APP_CLIENT_HEADER, "web")
+      .send({ title: "From the app" })
+      .expect(201);
+    await request(app).get("/api/tasks").expect(200);
+    await request(app).post("/api/tasks").send({}).expect(400); // refused: nothing changed
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the list of claude chats", () => {
+  const folder = "/Users/me/work/work-hub";
+
+  it("is read from claude's files for the folder", () => {
+    expect(claudeChatsDir(folder, { CLAUDE_CONFIG_DIR: "/c" })).toBe(
+      path.join("/c", "projects", "-Users-me-work-work-hub"),
+    );
+  });
+
+  it("lists chats newest first, titled by name, summary or first message", async () => {
+    const config = tempDir();
+    const dir = claudeChatsDir(folder, { CLAUDE_CONFIG_DIR: config });
+    mkdirSync(dir, { recursive: true });
+    const chat = (id: string, lines: object[], hoursAgo: number) => {
+      const file = path.join(dir, `${id}.jsonl`);
+      writeFileSync(file, lines.map((line) => JSON.stringify(line)).join("\n"));
+      const time = new Date(Date.now() - hoursAgo * 3_600_000);
+      utimesSync(file, time, time);
+    };
+    const user = (content: unknown, extra = {}) => ({
+      type: "user",
+      message: { role: "user", content },
+      ...extra,
+    });
+    chat(
+      "first-message",
+      [
+        user("<command-name>/clear</command-name>"),
+        user("Caveat: the messages below were generated by the user", { isMeta: true }),
+        user([{ type: "tool_result", content: "x" }]),
+        user([{ type: "text", text: "  Read issue #5\nand start working on it  " }]),
+        user("A later message"),
+      ],
+      1,
+    );
+    chat("summary", [{ type: "summary", summary: "Fix closed subtasks" }, user("look")], 2);
+    chat(
+      "named",
+      [
+        user("hello"),
+        { type: "summary", summary: "Old" },
+        { type: "custom-title", customTitle: "Timer" },
+      ],
+      3,
+    );
+    chat("empty", [{ type: "queue-operation" }], 0);
+    writeFileSync(path.join(dir, "notes.txt"), "not a chat");
+
+    const chats = await listClaudeChats(folder, { env: { CLAUDE_CONFIG_DIR: config } });
+    expect(chats.map(({ id, title }) => ({ id, title }))).toEqual([
+      { id: "first-message", title: "Read issue #5 and start working on it" },
+      { id: "summary", title: "Fix closed subtasks" },
+      { id: "named", title: "Timer" },
+    ]);
+
+    const one = await listClaudeChats(folder, { env: { CLAUDE_CONFIG_DIR: config }, limit: 1 });
+    expect(one.map((c) => c.id)).toEqual(["first-message"]);
+  });
+
+  it("is empty when the folder has no chats yet", async () => {
+    expect(await listClaudeChats(folder, { env: { CLAUDE_CONFIG_DIR: tempDir() } })).toEqual([]);
+  });
+});
+
+// The real thing: a terminal host process, a shell in a pseudo terminal, and a WebSocket. Not on
+// Windows, where the shell is PowerShell and its start-up is too slow for a quick test.
+describe.skipIf(process.platform === "win32")("terminals over the WebSocket", () => {
+  /** A server with the terminal, its host's socket in a temporary folder. */
+  async function startServer(dir: string, sharedConfig?: ReturnType<typeof loadConfig>) {
+    const config =
+      sharedConfig ??
+      loadConfig({ DATABASE_PATH: ":memory:", TERMINAL_COMMAND: "echo ready-$((40+2))" });
+    config.terminal = {
+      ...config.terminal,
+      folder: dir,
+      socketPath: path.join(dir, "host.sock"),
+      tokenPath: path.join(dir, "host.token"),
+    };
+    const { db, sqlite } = openDatabase(":memory:");
+    const terminal = createTerminalManager(config);
+    const app = createApp({ db, config, terminal, logRequests: false, logChanges: false });
+    const server: Server = await new Promise((resolve) => {
+      const started = app.listen(0, "127.0.0.1", () => resolve(started));
+    });
+    const port = (server.address() as AddressInfo).port;
+    attachTerminalSocket(server, { manager: terminal, isEnabled: () => true, ports: [port] });
+    const stop = async () => {
+      terminal.close();
+      await new Promise((resolve) => server.close(resolve));
+      sqlite.close();
+    };
+    return { config, port, terminal, stop };
+  }
+
+  /** Connects like the app's page, collecting what the server sends. */
+  async function connect(port: number) {
+    const messages: TerminalServerMessage[] = [];
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/api/terminal`, {
+      headers: { Origin: `http://localhost:${port}` },
+    });
+    ws.on("message", (raw) => messages.push(JSON.parse(String(raw)) as TerminalServerMessage));
+    await new Promise((resolve, reject) => ws.once("open", resolve).once("error", reject));
+    const waitFor = async <T extends TerminalServerMessage>(
+      test: (message: TerminalServerMessage) => message is T,
+    ): Promise<T> => {
+      await vi.waitFor(() => expect(messages.some(test)).toBe(true), { timeout: 10_000 });
+      return messages.find(test) as T;
+    };
+    return { ws, messages, waitFor };
+  }
+
+  const output = (messages: TerminalServerMessage[], id: string) =>
+    messages.map((m) => (m.type === "output" && m.sessionId === id ? m.data : "")).join("");
+
+  it("opens a terminal that runs the command, and keeps it when the server restarts", async () => {
+    // The host waits for a server this long before it ends, closing its terminals.
+    vi.stubEnv("WORKHUB_TERMINAL_IDLE_MS", "1500");
+    cleanups.push(() => void vi.unstubAllEnvs());
+    const dir = tempDir();
+    const first = await startServer(dir);
+    const page = await connect(first.port);
+    await page.waitFor(
+      (m): m is Extract<TerminalServerMessage, { type: "sessions" }> => m.type === "sessions",
+    );
+
+    page.ws.send(JSON.stringify({ type: "open", cols: 80, rows: 24 }));
+    const { sessionId } = await page.waitFor(
+      (m): m is Extract<TerminalServerMessage, { type: "opened" }> => m.type === "opened",
+    );
+    await vi.waitFor(() => expect(output(page.messages, sessionId)).toContain("ready-42"), {
+      timeout: 10_000,
+    });
+    page.ws.send(JSON.stringify({ type: "input", sessionId, data: "echo typed-$((6*7))\r" }));
+    await vi.waitFor(() => expect(output(page.messages, sessionId)).toContain("typed-42"), {
+      timeout: 10_000,
+    });
+
+    // A restart: the server goes, the host stays, and a new server picks the terminal up again.
+    await first.stop();
+    const second = await startServer(dir, first.config);
+    const again = await connect(second.port);
+    const snapshot = await again.waitFor(
+      (m): m is Extract<TerminalServerMessage, { type: "snapshot" }> => m.type === "snapshot",
+    );
+    expect(snapshot.sessionId).toBe(sessionId);
+    expect(snapshot.output).toContain("typed-42");
+    expect(second.terminal.status(true).running).toBe(1);
+
+    again.ws.send(JSON.stringify({ type: "close", sessionId }));
+    await vi.waitFor(() => expect(second.terminal.status(true).running).toBe(0), {
+      timeout: 5_000,
+    });
+    again.ws.close();
+    await second.stop();
+  }, 30_000);
+
+  it("refuses a page from another site", async () => {
+    const dir = tempDir();
+    const server = await startServer(dir);
+    cleanups.push(server.stop);
+    const ws = new WebSocket(`ws://127.0.0.1:${server.port}/api/terminal`, {
+      headers: { Origin: "http://evil.example" },
+    });
+    const status = await new Promise<number>((resolve) =>
+      ws.on("unexpected-response", (_req, res) => resolve(res.statusCode ?? 0)),
+    );
+    expect(status).toBe(403);
+  });
+});

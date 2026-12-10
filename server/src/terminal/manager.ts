@@ -1,0 +1,391 @@
+import { spawn } from "node:child_process";
+import { randomBytes, randomUUID } from "node:crypto";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import net from "node:net";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import {
+  TERMINAL_MAX_SESSIONS,
+  TerminalClientMessageSchema,
+  type TerminalClientMessage,
+  type TerminalServerMessage,
+  type TerminalSessionInfo,
+  type TerminalStatus,
+} from "@workhub/shared";
+import type { WebSocket } from "ws";
+import type { TerminalConfig } from "../config";
+import { log, logWarn } from "../lib/log";
+import {
+  keepOutput,
+  readMessages,
+  send,
+  type FromHost,
+  type HostSession,
+  type StartOptions,
+} from "./protocol";
+import { loadPty } from "./pty";
+
+// The server's side of the terminals: it starts the terminal host (host.ts) when the first
+// terminal opens, keeps a copy of what each terminal shows, and passes messages between the host
+// and the open pages (over WebSockets, see socket.ts).
+
+export interface TerminalManagerOptions {
+  config: TerminalConfig;
+  /** The API's address, given to the terminals as WORKHUB_API_URL. */
+  apiUrl: string;
+  /** "dev" or "live", given to the terminals as WORKHUB_DATABASE. */
+  database: string;
+}
+
+const HOST_SCRIPT = fileURLToPath(new URL("./host.ts", import.meta.url));
+
+export class TerminalManager {
+  private host: net.Socket | null = null;
+  private connecting: Promise<net.Socket | null> | null = null;
+  private readonly sessions = new Map<string, HostSession>();
+  private readonly clients = new Set<WebSocket>();
+  /** Who asked for each terminal that is opening, to tell them when it's there. */
+  private readonly opening = new Map<string, WebSocket>();
+  private changedTimer: NodeJS.Timeout | undefined;
+
+  constructor(private readonly options: TerminalManagerOptions) {}
+
+  /** Whether the command is claude, so terminals can start and resume claude chats. */
+  get runsClaude(): boolean {
+    const program = this.options.config.command.trim().split(/\s+/)[0] ?? "";
+    return /(^|[\\/])claude(\.exe|\.cmd)?$/i.test(program);
+  }
+
+  status(enabled: boolean): TerminalStatus {
+    const { error } = loadPty();
+    return {
+      enabled,
+      available: error === null,
+      unavailableReason: error,
+      running: [...this.sessions.values()].filter((session) => session.running).length,
+      folder: this.options.config.folder,
+      command: this.options.config.command,
+      chats: this.runsClaude,
+    };
+  }
+
+  /** At server start: picks up the terminals that stayed open while the server restarted. */
+  async reconnect(): Promise<void> {
+    await this.connect(false);
+  }
+
+  /** A page opened the WebSocket: send it the terminals, then handle what it sends. */
+  async attach(client: WebSocket): Promise<void> {
+    this.clients.add(client);
+    client.on("close", () => this.clients.delete(client));
+    client.on("message", (raw) => {
+      let message: TerminalClientMessage;
+      try {
+        message = TerminalClientMessageSchema.parse(JSON.parse(String(raw)));
+      } catch {
+        return this.tell(client, {
+          type: "error",
+          message: "The terminal got a message it can't read.",
+        });
+      }
+      void this.handle(client, message);
+    });
+    await this.connect(false);
+    this.tell(client, { type: "sessions", sessions: this.list() });
+    for (const session of this.sessions.values()) {
+      this.tell(client, { type: "snapshot", sessionId: session.id, output: session.output });
+    }
+  }
+
+  /** Something other than the app changed data through the API: open pages reload theirs. */
+  dataChanged(): void {
+    if (this.clients.size === 0 || this.changedTimer) return;
+    this.changedTimer = setTimeout(() => {
+      this.changedTimer = undefined;
+      this.broadcast({ type: "changed" });
+    }, 300);
+  }
+
+  /** The module was switched off: every terminal closes, and the pages connected are let go. */
+  closeAll(): void {
+    if (this.host) {
+      for (const id of this.sessions.keys()) send(this.host, { type: "close", sessionId: id });
+    }
+    for (const client of this.clients)
+      client.close(1008, "The terminal is switched off in Settings.");
+  }
+
+  /**
+   * The server is stopping. The pages are told to reconnect later, and the host keeps the
+   * terminals open for the next server (a restart) or ends with the app (Ctrl+C reaches it too).
+   */
+  close(): void {
+    clearTimeout(this.changedTimer);
+    for (const client of this.clients) client.close(1012, "The server is restarting");
+    this.host?.end();
+  }
+
+  private async handle(client: WebSocket, message: TerminalClientMessage): Promise<void> {
+    if (message.type === "open") return this.open(client, message);
+    const session = this.sessions.get(message.sessionId);
+    if (!session || !this.host) return;
+    if (message.type === "close")
+      log(`Terminal: closed${session.chatId ? ` chat ${session.chatId}` : ""}`);
+    send(this.host, message);
+  }
+
+  private async open(
+    client: WebSocket,
+    { cols, rows, resume }: { cols: number; rows: number; resume?: string },
+  ): Promise<void> {
+    const fail = (message: string) => this.tell(client, { type: "error", message });
+    const { error } = loadPty();
+    if (error) return fail(error);
+    // A chat that's open already isn't opened twice: the page switches to it. If its terminal
+    // ended, that one is closed and the chat resumes in a new one.
+    const same = resume ? [...this.sessions.values()].filter((s) => s.chatId === resume) : [];
+    const running = same.find((session) => session.running);
+    if (running) return this.tell(client, { type: "opened", sessionId: running.id });
+    for (const ended of same)
+      if (this.host) send(this.host, { type: "close", sessionId: ended.id });
+    if (this.sessions.size >= TERMINAL_MAX_SESSIONS) {
+      return fail(
+        `${TERMINAL_MAX_SESSIONS} terminals are open, the most at once. Close one first.`,
+      );
+    }
+
+    const host = await this.connect(true);
+    if (!host) return fail("The terminal couldn't start. The server log says why.");
+    const options = this.startOptions(cols, rows, resume);
+    this.opening.set(options.sessionId, client);
+    send(host, { type: "start", options });
+  }
+
+  private startOptions(cols: number, rows: number, resume?: string): StartOptions {
+    const { folder, command } = this.options.config;
+    // claude gets the chat's id: a new one, or the one to resume. That's how the list of chats
+    // knows which ones are open.
+    const chatId = this.runsClaude ? (resume ?? randomUUID()) : null;
+    const typed = !chatId
+      ? command
+      : resume
+        ? `${command} --resume ${resume}`
+        : `${command} --session-id ${chatId}`;
+    const windows = process.platform === "win32";
+    return {
+      sessionId: randomUUID(),
+      chatId,
+      shell: windows ? "powershell.exe" : process.env.SHELL || "/bin/bash",
+      // A login shell, like a new window of a terminal app, so your PATH and settings apply.
+      args: windows ? ["-NoLogo"] : ["-l"],
+      cwd: folder,
+      env: this.terminalEnv(),
+      command: typed,
+      cols,
+      rows,
+    };
+  }
+
+  /** The server's environment, minus what only made sense for the server itself. */
+  private terminalEnv(): Record<string, string> {
+    const env: Record<string, string> = {};
+    for (const [key, value] of Object.entries(process.env)) {
+      if (value === undefined || SERVER_ONLY_ENV.test(key)) continue;
+      env[key] = value;
+    }
+    return {
+      ...env,
+      TERM: "xterm-256color",
+      COLORTERM: "truecolor",
+      // How claude in the terminal reaches this app (see CLAUDE.md).
+      WORKHUB_API_URL: this.options.apiUrl,
+      WORKHUB_DATABASE: this.options.database,
+    };
+  }
+
+  private list(): TerminalSessionInfo[] {
+    return [...this.sessions.values()].map(({ output: _output, ...info }) => info);
+  }
+
+  private tell(client: WebSocket, message: TerminalServerMessage): void {
+    if (client.readyState === client.OPEN) client.send(JSON.stringify(message));
+  }
+
+  private broadcast(message: TerminalServerMessage): void {
+    for (const client of this.clients) this.tell(client, message);
+  }
+
+  private fromHost(message: FromHost): void {
+    switch (message.type) {
+      case "state":
+        return;
+      case "started": {
+        const { session } = message;
+        this.sessions.set(session.id, { ...session, output: "" });
+        log(
+          `Terminal: opened in ${this.options.config.folder}${session.chatId ? `, claude chat ${session.chatId}` : ""}`,
+        );
+        this.broadcast({ type: "sessions", sessions: this.list() });
+        this.broadcast({ type: "snapshot", sessionId: session.id, output: "" });
+        const client = this.opening.get(session.id);
+        this.opening.delete(session.id);
+        if (client) this.tell(client, { type: "opened", sessionId: session.id });
+        return;
+      }
+      case "output": {
+        const session = this.sessions.get(message.sessionId);
+        if (session) session.output = keepOutput(session.output, message.data);
+        return this.broadcast(message);
+      }
+      case "exited": {
+        const session = this.sessions.get(message.sessionId);
+        if (!session) return;
+        session.running = false;
+        session.exitCode = message.exitCode;
+        return this.broadcast({ type: "sessions", sessions: this.list() });
+      }
+      case "closed":
+        this.sessions.delete(message.sessionId);
+        return this.broadcast({ type: "sessions", sessions: this.list() });
+      case "error": {
+        logWarn(`Terminal: ${message.message}`);
+        const client = message.sessionId ? this.opening.get(message.sessionId) : undefined;
+        if (message.sessionId) this.opening.delete(message.sessionId);
+        const error = { type: "error", message: message.message } as const;
+        return client ? this.tell(client, error) : this.broadcast(error);
+      }
+    }
+  }
+
+  /** The connection to the host, once there is one. With `start`, starts the host if needed. */
+  private connect(start: boolean): Promise<net.Socket | null> {
+    if (this.host) return Promise.resolve(this.host);
+    this.connecting ??= this.connectOrStart(start).finally(() => {
+      this.connecting = null;
+    });
+    return this.connecting;
+  }
+
+  private async connectOrStart(start: boolean): Promise<net.Socket | null> {
+    const first = await this.tryConnect();
+    if (first !== "no host") return first;
+    if (!start) return null;
+    try {
+      await this.startHost();
+    } catch (error) {
+      logWarn(`Terminal: ${error instanceof Error ? error.message : String(error)}`);
+      return null;
+    }
+    const second = await this.tryConnect();
+    return second === "no host" ? null : second;
+  }
+
+  /** Connects to a running host and loads what it has. */
+  private tryConnect(): Promise<net.Socket | null | "no host"> {
+    const { socketPath, tokenPath } = this.options.config;
+    if (!existsSync(tokenPath)) return Promise.resolve("no host");
+    const token = readFileSync(tokenPath, "utf8").trim();
+
+    return new Promise((resolve) => {
+      const socket = net.connect(socketPath);
+      let ready = false;
+      const timer = setTimeout(() => socket.destroy(), 5000);
+      socket.on("connect", () => send(socket, { type: "hello", token }));
+      socket.on("error", (error: NodeJS.ErrnoException) => {
+        if (!ready && ["ENOENT", "ECONNREFUSED"].includes(error.code ?? "")) {
+          clearTimeout(timer);
+          resolve("no host");
+        }
+      });
+      socket.on("close", () => {
+        clearTimeout(timer);
+        if (!ready) {
+          logWarn(
+            "Terminal: a terminal host is running but didn't let this server in. Stop the app (Ctrl+C) and start it again.",
+          );
+          return resolve(null);
+        }
+        this.hostGone(socket);
+      });
+      readMessages<FromHost>(socket, (message) => {
+        if (!ready) {
+          if (message.type !== "state") return;
+          ready = true;
+          clearTimeout(timer);
+          this.host = socket;
+          this.sessions.clear();
+          for (const session of message.sessions) this.sessions.set(session.id, session);
+          if (message.sessions.length > 0) {
+            log(`Terminal: ${message.sessions.length} terminal(s) still open from before`);
+          }
+          return resolve(socket);
+        }
+        this.fromHost(message);
+      });
+    });
+  }
+
+  private hostGone(socket: net.Socket): void {
+    if (this.host !== socket) return;
+    this.host = null;
+    if (this.sessions.size === 0) return;
+    this.sessions.clear();
+    this.broadcast({ type: "sessions", sessions: [] });
+    this.broadcast({ type: "error", message: "The terminals stopped." });
+  }
+
+  /** Starts the host process and waits until it listens. */
+  private startHost(): Promise<void> {
+    const { socketPath, tokenPath } = this.options.config;
+    const token = randomBytes(32).toString("hex");
+    writeFileSync(tokenPath, token, { mode: 0o600 });
+    const tsx = pathToFileURL(createRequire(import.meta.url).resolve("tsx")).href;
+    const child = spawn(process.execPath, ["--import", tsx, HOST_SCRIPT], {
+      cwd: path.dirname(HOST_SCRIPT),
+      env: {
+        ...process.env,
+        WORKHUB_TERMINAL_SOCKET: socketPath,
+        WORKHUB_TERMINAL_TOKEN_FILE: tokenPath,
+        WORKHUB_TERMINAL_TOKEN: token,
+      },
+      // Not detached: the host stays in the app's process group, so Ctrl+C ends it with the app.
+      stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true,
+    });
+
+    return new Promise((resolve, reject) => {
+      let errors = "";
+      const timer = setTimeout(
+        () => finish(new Error("The terminal host didn't start in time.")),
+        15_000,
+      );
+      const finish = (error?: Error) => {
+        clearTimeout(timer);
+        child.stdout.destroy();
+        child.stderr.destroy();
+        child.unref();
+        if (error) reject(error);
+        else resolve();
+      };
+      child.stderr.setEncoding("utf8").on("data", (chunk: string) => (errors += chunk));
+      child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+        if (chunk.includes("ready")) finish();
+      });
+      child.on("error", (error) => finish(error));
+      child.on("exit", (code) => {
+        // 0: another host was in charge already, and the next connection reaches it.
+        if (code === 0) finish();
+        else finish(new Error(`The terminal host stopped (${code}): ${errors.trim().slice(-500)}`));
+      });
+    });
+  }
+}
+
+/**
+ * Environment variables of the server that would confuse the programs in a terminal: npm's (the
+ * server runs under npm), the outer terminal app's (claude would think it runs in iTerm, say),
+ * claude's own when the app was started from claude, and the host's secret.
+ */
+const SERVER_ONLY_ENV =
+  /^(npm_.*|INIT_CWD|TERM|COLORTERM|TERM_PROGRAM.*|TERM_SESSION_ID|LC_TERMINAL.*|ITERM_.*|VSCODE_.*|WT_SESSION|WT_PROFILE_ID|KITTY_.*|TMUX.*|STY|CLAUDECODE|CLAUDE_CODE_ENTRYPOINT|CLAUDE_CODE_SSE_PORT|WORKHUB_TERMINAL_.*)$/;

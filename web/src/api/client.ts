@@ -1,4 +1,4 @@
-import type { ApiError } from "@workhub/shared";
+import { APP_CLIENT_HEADER, type ApiError } from "@workhub/shared";
 
 /** Thrown for any non-2xx answer. Carries the API's error code, e.g. "not_found". */
 export class ApiRequestError extends Error {
@@ -22,6 +22,9 @@ export class ApiRequestError extends Error {
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   headers.set("Accept", "application/json");
+  // Marks the app's own changes, so only changes from elsewhere (claude in the terminal, a
+  // script) make the server tell open pages to reload (see the terminal's "changed" message).
+  headers.set(APP_CLIENT_HEADER, "web");
   if (init.body !== undefined) headers.set("Content-Type", "application/json");
 
   const res = await fetch(`/api${path}`, { ...init, headers });

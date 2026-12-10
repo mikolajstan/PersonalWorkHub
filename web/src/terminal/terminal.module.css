@@ -1,0 +1,104 @@
+.window {
+  position: fixed;
+  /* Above the page and its top bar, below the task panel and dialogs, which can cover it. */
+  z-index: 190;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-width: 360px;
+  min-height: 240px;
+  resize: both;
+}
+
+.phone {
+  z-index: 201; /* over the New task button, which a phone shows in the corner */
+  inset: 0;
+  min-width: 0;
+  resize: none;
+  border-radius: 0;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  padding: 6px 8px 6px 12px;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.header:active {
+  cursor: grabbing;
+}
+
+.phone .header {
+  cursor: default;
+}
+
+.body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.sidebar {
+  width: 230px;
+  flex-shrink: 0;
+  border-right: 1px solid var(--mantine-color-default-border);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.phone .sidebar {
+  position: absolute;
+  top: 45px;
+  bottom: 0;
+  left: 0;
+  z-index: 2;
+  width: min(300px, 85vw);
+  background: var(--mantine-color-body);
+}
+
+.item {
+  display: block;
+  width: 100%;
+  padding: 6px 10px;
+  border-radius: var(--mantine-radius-sm);
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+  background: none;
+  border: 0;
+  font: inherit;
+}
+
+.item:hover {
+  background: var(--mantine-color-default-hover);
+}
+
+.item[data-active] {
+  background: var(--mantine-color-blue-light);
+}
+
+.screen {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  background: #1a1b1e;
+}
+
+.views {
+  position: absolute;
+  inset: 0;
+}
+
+.notice {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  z-index: 1;
+}

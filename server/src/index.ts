@@ -1,12 +1,13 @@
 // Starts the server: read the settings, open the database, listen for requests.
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { createApp } from "./app";
+import { createApp, createTerminalManager } from "./app";
 import { loadConfig, loadEnvFile } from "./config";
 import { openDatabase } from "./db";
 import { copyLiveIntoDev } from "./db/copy";
 import { log, logError, setLogRetentionDays, startLogFiles, stopLogFiles } from "./lib/log";
 import { getSettings } from "./services/settings";
+import { attachTerminalSocket } from "./terminal/socket";
 
 loadEnvFile();
 const config = loadConfig();
@@ -22,7 +23,8 @@ if (copiedLive) await copyLiveIntoDev(config);
 const { db, sqlite } = openDatabase(config.databasePath);
 const { logRetentionDays } = getSettings(db);
 setLogRetentionDays(logRetentionDays);
-const app = createApp({ db, config });
+const terminal = createTerminalManager(config);
+const app = createApp({ db, config, terminal });
 
 const server = app.listen(config.port, config.host, (error) => {
   if (error) {
@@ -58,8 +60,17 @@ const server = app.listen(config.port, config.host, (error) => {
   log(`Log level:    ${config.logLevel} (switch debug on or off in Settings)`);
 });
 
+// The terminal's WebSocket, and the terminals that stayed open while the server restarted.
+attachTerminalSocket(server, {
+  manager: terminal,
+  isEnabled: () => getSettings(db).terminalEnabled,
+  ports: [config.port, ...(config.webDevPort ? [config.webDevPort] : [])],
+});
+void terminal.reconnect();
+
 // Close the database cleanly when the server is stopped (Ctrl+C, or tsx restarting it).
 function shutdown(): void {
+  terminal.close();
   server.close();
   sqlite.close();
   void stopLogFiles().then(() => process.exit(0));

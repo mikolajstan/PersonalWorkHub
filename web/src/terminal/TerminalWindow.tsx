@@ -1,0 +1,443 @@
+import "@xterm/xterm/css/xterm.css";
+import {
+  ActionIcon,
+  Alert,
+  Badge,
+  Box,
+  Button,
+  Group,
+  Loader,
+  Paper,
+  Popover,
+  Portal,
+  ScrollArea,
+  Skeleton,
+  Stack,
+  Text,
+  Tooltip,
+} from "@mantine/core";
+import { useMediaQuery } from "@mantine/hooks";
+import { IconLayoutSidebar, IconMinus, IconPlus, IconTerminal2, IconX } from "@tabler/icons-react";
+import type { TerminalChat, TerminalSessionInfo, TerminalStatus } from "@workhub/shared";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { useHealth } from "../api/health";
+import { useTerminalChats } from "../api/terminal";
+import { fromNow } from "../lib/format";
+import classes from "./terminal.module.css";
+import { useTerminals } from "./useTerminals";
+
+interface Props {
+  opened: boolean;
+  onHide: () => void;
+  status: TerminalStatus;
+  /** How many terminals run, for the dot on the top bar's button. */
+  onRunningChange: (running: number) => void;
+}
+
+interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** Where the window was last, kept in this browser. */
+const RECT_KEY = "workhub.terminalWindow";
+
+/**
+ * The terminal window: a floating window over the app, so you can watch tasks change while claude
+ * works. On the left, the open terminals and the earlier claude chats in the folder; pick one to
+ * switch to it or resume it. Hiding the window keeps everything running.
+ */
+export default function TerminalWindow({ opened, onHide, status, onRunningChange }: Props) {
+  const phone = useMediaQuery("(max-width: 47.99em)") ?? false;
+  const [rect, setRect] = useState<Rect>(initialRect);
+  const [sidebar, setSidebar] = useState(() => window.innerWidth >= 768);
+  const windowRef = useRef<HTMLDivElement>(null);
+  const screenRef = useRef<HTMLDivElement>(null);
+  const terminals = useTerminals(screenRef, { visible: opened });
+  const chats = useTerminalChats(opened && status.chats);
+  const dev = useHealth().data?.database === "dev";
+  const running = terminals.sessions.filter((session) => session.running).length;
+
+  useEffect(() => onRunningChange(running), [running, onRunningChange]);
+
+  // Resizing with the corner handle: keep the new size, so the next render doesn't undo it.
+  useEffect(() => {
+    const element = windowRef.current;
+    if (!element || phone) return;
+    const observer = new ResizeObserver(() => {
+      const w = Math.round(element.offsetWidth);
+      const h = Math.round(element.offsetHeight);
+      if (!w || !h) return; // hidden
+      setRect((current) => {
+        if (Math.abs(current.w - w) < 2 && Math.abs(current.h - h) < 2) return current;
+        const next = { ...current, w, h };
+        saveRect(next);
+        return next;
+      });
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [phone]);
+
+  const drag = useRef<{ dx: number; dy: number } | null>(null);
+  function startDrag(event: PointerEvent<HTMLDivElement>) {
+    if (phone || (event.target as HTMLElement).closest("button")) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    drag.current = { dx: event.clientX - rect.x, dy: event.clientY - rect.y };
+  }
+  function moveDrag(event: PointerEvent<HTMLDivElement>) {
+    if (!drag.current) return;
+    const { dx, dy } = drag.current;
+    setRect((current) => clamp({ ...current, x: event.clientX - dx, y: event.clientY - dy }));
+  }
+  function endDrag() {
+    if (!drag.current) return;
+    drag.current = null;
+    saveRect(rect);
+  }
+
+  const titles = new Map((chats.data?.items ?? []).map((chat) => [chat.id, chat.title]));
+  const titleOf = (session: TerminalSessionInfo, index: number) =>
+    session.chatId ? (titles.get(session.chatId) ?? "New chat") : `Terminal ${index + 1}`;
+  const openChatIds = new Set(terminals.sessions.map((session) => session.chatId));
+  const earlier = (chats.data?.items ?? []).filter((chat) => !openChatIds.has(chat.id));
+  const activeSession = terminals.sessions.find((session) => session.id === terminals.activeId);
+  const pick = (action: () => void) => {
+    action();
+    if (phone) setSidebar(false);
+  };
+
+  return (
+    <Portal>
+      <Paper
+        ref={windowRef}
+        className={phone ? `${classes.window} ${classes.phone}` : classes.window}
+        style={{
+          display: opened ? "flex" : "none",
+          ...(phone ? {} : { left: rect.x, top: rect.y, width: rect.w, height: rect.h }),
+        }}
+        shadow="xl"
+        withBorder
+        // Keys typed in the terminal (Esc above all) are claude's, not the app's shortcuts.
+        onKeyDown={(event) => event.stopPropagation()}
+        role="dialog"
+        aria-label="Terminal"
+      >
+        <div
+          className={classes.header}
+          onPointerDown={startDrag}
+          onPointerMove={moveDrag}
+          onPointerUp={endDrag}
+          onPointerCancel={endDrag}
+        >
+          <Tooltip label={sidebar ? "Hide the list" : "Show the list"}>
+            <ActionIcon
+              variant="subtle"
+              color="gray"
+              onClick={() => setSidebar((shown) => !shown)}
+              aria-label={sidebar ? "Hide the list of chats" : "Show the list of chats"}
+            >
+              <IconLayoutSidebar size={18} />
+            </ActionIcon>
+          </Tooltip>
+          <IconTerminal2 size={18} />
+          <Text fw={600} size="sm">
+            Terminal
+          </Text>
+          <Tooltip label={status.folder}>
+            <Text size="xs" c="dimmed" truncate style={{ minWidth: 0 }}>
+              {folderName(status.folder)}
+            </Text>
+          </Tooltip>
+          {dev && (
+            <Tooltip
+              multiline
+              w={260}
+              label="The app runs on the dev database, so claude's changes through the API go there too."
+            >
+              <Badge color="yellow" variant="filled" size="sm">
+                Dev data
+              </Badge>
+            </Tooltip>
+          )}
+          <Box style={{ flex: 1 }} />
+          <Tooltip label="Hide. The terminals keep running.">
+            <ActionIcon
+              variant="subtle"
+              color="gray"
+              onClick={onHide}
+              aria-label="Hide the terminal"
+            >
+              {phone ? <IconX size={18} /> : <IconMinus size={18} />}
+            </ActionIcon>
+          </Tooltip>
+        </div>
+
+        <div className={classes.body}>
+          {sidebar && (
+            <div className={classes.sidebar}>
+              <Box p="xs">
+                <Button
+                  fullWidth
+                  size="xs"
+                  variant="light"
+                  leftSection={<IconPlus size={16} />}
+                  onClick={() => pick(() => terminals.open())}
+                >
+                  {status.chats ? "New chat" : "New terminal"}
+                </Button>
+              </Box>
+              <ScrollArea style={{ flex: 1 }} px={6} pb="xs">
+                {terminals.sessions.length > 0 && (
+                  <SectionLabel>{status.chats ? "Open chats" : "Open terminals"}</SectionLabel>
+                )}
+                {terminals.sessions
+                  .map((session, index) => ({ session, title: titleOf(session, index) }))
+                  .reverse()
+                  .map(({ session, title }) => (
+                    <OpenItem
+                      key={session.id}
+                      session={session}
+                      title={title}
+                      active={session.id === terminals.activeId}
+                      onSelect={() => pick(() => terminals.show(session.id))}
+                      onClose={() => terminals.close(session.id)}
+                    />
+                  ))}
+                {status.chats && (
+                  <>
+                    <SectionLabel>Earlier chats</SectionLabel>
+                    {chats.isPending ? (
+                      <Stack gap={6} px={4}>
+                        <Skeleton h={34} />
+                        <Skeleton h={34} />
+                      </Stack>
+                    ) : earlier.length === 0 ? (
+                      <Text size="xs" c="dimmed" px={10}>
+                        No earlier claude chats in this folder.
+                      </Text>
+                    ) : (
+                      earlier.map((chat) => (
+                        <ChatItem
+                          key={chat.id}
+                          chat={chat}
+                          onSelect={() => pick(() => terminals.open(chat.id))}
+                        />
+                      ))
+                    )}
+                  </>
+                )}
+              </ScrollArea>
+            </div>
+          )}
+
+          <div className={classes.screen}>
+            <div ref={screenRef} className={classes.views} />
+            {terminals.connection !== "open" && (
+              <Group className={classes.notice} justify="center">
+                <Loader size="xs" color="gray" />
+                <Text size="sm" c="gray.4">
+                  {terminals.connection === "connecting" ? "Connecting…" : "Reconnecting…"}
+                </Text>
+              </Group>
+            )}
+            {terminals.error && (
+              <Alert
+                className={classes.notice}
+                color="red"
+                variant="filled"
+                withCloseButton
+                onClose={() => terminals.setError(null)}
+              >
+                {terminals.error}
+              </Alert>
+            )}
+            {!terminals.error && activeSession && !activeSession.running && (
+              <Paper className={classes.notice} p="xs" withBorder>
+                <Group justify="space-between" gap="xs">
+                  <Text size="sm">
+                    This terminal ended
+                    {activeSession.exitCode ? ` (exit code ${activeSession.exitCode})` : ""}.
+                  </Text>
+                  <Group gap="xs">
+                    <Button
+                      size="xs"
+                      variant="light"
+                      onClick={() => terminals.open(activeSession.chatId ?? undefined)}
+                    >
+                      {activeSession.chatId ? "Resume this chat" : "Open a new one"}
+                    </Button>
+                    <Button
+                      size="xs"
+                      variant="default"
+                      onClick={() => terminals.close(activeSession.id)}
+                    >
+                      Close
+                    </Button>
+                  </Group>
+                </Group>
+              </Paper>
+            )}
+            {terminals.connection === "open" && terminals.sessions.length === 0 && (
+              <Stack className={classes.notice} align="center" gap="xs" mb="xl">
+                <Text size="sm" c="gray.4">
+                  No terminal is open.
+                </Text>
+                <Button size="xs" onClick={() => terminals.open()}>
+                  {status.chats ? "New chat" : "New terminal"}
+                </Button>
+              </Stack>
+            )}
+          </div>
+        </div>
+      </Paper>
+    </Portal>
+  );
+}
+
+function SectionLabel({ children }: { children: string }) {
+  return (
+    <Text size="xs" fw={600} c="dimmed" tt="uppercase" px={10} mt="sm" mb={4}>
+      {children}
+    </Text>
+  );
+}
+
+function OpenItem({
+  session,
+  title,
+  active,
+  onSelect,
+  onClose,
+}: {
+  session: TerminalSessionInfo;
+  title: string;
+  active: boolean;
+  onSelect: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <Group gap={0} wrap="nowrap" align="flex-start">
+      <button
+        type="button"
+        className={classes.item}
+        data-active={active || undefined}
+        onClick={onSelect}
+      >
+        <Text size="sm" lineClamp={2}>
+          {title}
+        </Text>
+        <Group gap={6}>
+          <Box
+            w={7}
+            h={7}
+            style={{
+              borderRadius: "50%",
+              background: `var(--mantine-color-${session.running ? "green" : "gray"}-6)`,
+            }}
+          />
+          <Text size="xs" c="dimmed">
+            {session.running ? "Running" : "Ended"}
+          </Text>
+        </Group>
+      </button>
+      <CloseButton running={session.running} onClose={onClose} />
+    </Group>
+  );
+}
+
+/** Closing a running terminal ends what runs in it, so it asks first. */
+function CloseButton({ running, onClose }: { running: boolean; onClose: () => void }) {
+  const [asking, setAsking] = useState(false);
+  const button = (
+    <ActionIcon
+      variant="subtle"
+      color="gray"
+      size="sm"
+      mt={6}
+      onClick={() => (running ? setAsking((open) => !open) : onClose())}
+      aria-label="Close this terminal"
+    >
+      <IconX size={14} />
+    </ActionIcon>
+  );
+  if (!running) return button;
+  return (
+    <Popover opened={asking} onChange={setAsking} position="right" withArrow shadow="md">
+      <Popover.Target>{button}</Popover.Target>
+      <Popover.Dropdown>
+        <Text size="sm" mb="xs" maw={220}>
+          Close this terminal? What runs in it stops. A claude chat can be resumed later.
+        </Text>
+        <Group gap="xs" justify="flex-end">
+          <Button size="xs" variant="default" onClick={() => setAsking(false)}>
+            Keep it
+          </Button>
+          <Button
+            size="xs"
+            color="red"
+            onClick={() => {
+              setAsking(false);
+              onClose();
+            }}
+          >
+            Close
+          </Button>
+        </Group>
+      </Popover.Dropdown>
+    </Popover>
+  );
+}
+
+function ChatItem({ chat, onSelect }: { chat: TerminalChat; onSelect: () => void }) {
+  return (
+    <button type="button" className={classes.item} onClick={onSelect} title="Resume this chat">
+      <Text size="sm" lineClamp={2}>
+        {chat.title}
+      </Text>
+      <Text size="xs" c="dimmed">
+        {fromNow(chat.updatedAt)}
+      </Text>
+    </button>
+  );
+}
+
+const folderName = (folder: string) => folder.split(/[\\/]/).filter(Boolean).at(-1) ?? folder;
+
+function initialRect(): Rect {
+  const w = Math.min(980, window.innerWidth - 32);
+  const h = Math.min(580, window.innerHeight - 96);
+  const fallback = { w, h, x: window.innerWidth - w - 16, y: 64 };
+  try {
+    const saved = JSON.parse(localStorage.getItem(RECT_KEY) ?? "null") as Rect | null;
+    if (saved && [saved.x, saved.y, saved.w, saved.h].every(Number.isFinite)) {
+      return clamp({
+        ...saved,
+        w: Math.min(saved.w, window.innerWidth),
+        h: Math.min(saved.h, window.innerHeight),
+      });
+    }
+  } catch {
+    // No saved place, or the browser keeps no storage here.
+  }
+  return fallback;
+}
+
+/** Keeps the window's top bar on screen, so it can always be dragged back. */
+function clamp(rect: Rect): Rect {
+  return {
+    ...rect,
+    x: Math.min(Math.max(rect.x, 120 - rect.w), window.innerWidth - 120),
+    y: Math.min(Math.max(rect.y, 0), window.innerHeight - 48),
+  };
+}
+
+function saveRect(rect: Rect): void {
+  try {
+    localStorage.setItem(RECT_KEY, JSON.stringify(rect));
+  } catch {
+    // Not kept, which only means the window opens in its usual place next time.
+  }
+}

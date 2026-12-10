@@ -13,6 +13,7 @@ import { AlertWatcher } from "../alerts/AlertWatcher";
 import { TaskDrawer } from "../components/tasks/TaskDrawer";
 import { ApiStatus } from "./ApiStatus";
 import { ColorSchemeToggle } from "./ColorSchemeToggle";
+import { TerminalButton } from "../terminal/TerminalButton";
 import { NotificationBell } from "./NotificationBell";
 
 interface NavItem {
@@ -58,6 +59,7 @@ export function AppLayout() {
           <Group gap="sm">
             <ApiStatus />
             <ColorSchemeToggle />
+            <TerminalButton />
             <NotificationBell />
           </Group>
         </Group>

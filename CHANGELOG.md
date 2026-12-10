@@ -1,4 +1,4 @@
-# Changes
+# Changelog
 
 What changed in each version of Personal Work Hub, newest first. The version number is in `package.json` (and in each package's own `package.json`), and the API reports it at `/api/health`.
 
@@ -9,6 +9,28 @@ How a release is made:
 1. Work happens on a branch cut from `develop`, such as `fix/...` or `feature/...`, and goes back into `develop` through a pull request.
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
+
+## 0.9.0 (2026-12-10)
+
+A terminal in the app that runs claude, as the first module you can switch off.
+
+### Added
+
+- **The terminal.** A button in the top bar, between the colour scheme switch and the bell, opens a floating terminal window: a real shell on this computer, in the app's folder, that starts `claude` right away. It uses your Claude login, not API tokens. The window can be moved, resized and hidden; the button's green dot shows terminals are running.
+- **One terminal per claude chat.** The list beside the terminal shows the open chats and your earlier claude chats in the folder, newest first, titled by their name, claude's summary or your first message. Pick one to resume it (`claude --resume`), or start a **New chat**. Closing a running terminal asks first.
+- **Terminals outlive server restarts.** They run in a small process of their own (the terminal host), so `npm run dev` restarting the server, for example because claude changed its code, doesn't end them; the window reconnects and shows what it missed. `Ctrl+C` on the app closes them.
+- **claude knows the app.** Terminals get `WORKHUB_API_URL` and `WORKHUB_DATABASE`, and the new [CLAUDE.md](CLAUDE.md) lists the API calls to add tasks, change their status, write notes and tick checklist steps.
+- **Pages reload when something else changes data.** When claude (or any script) changes something through the API, the open pages show it within a second. The app marks its own requests with an `X-Work-Hub-Client` header to tell them apart.
+- **Settings → Modules**, with a switch for the terminal (on at first). Switched off, the button goes and open terminals close.
+- `TERMINAL_FOLDER` and `TERMINAL_COMMAND` in `.env` change where the terminal starts and what it runs. `GET /api/terminal` and `GET /api/terminal/chats` report its state and the chats.
+
+### Changed
+
+- `CHANGES.md` is now `CHANGELOG.md`.
+
+### Security
+
+- The terminal only opens for this app's own page on this computer: from a loopback address (whatever `HOST` says), addressed to `localhost`, with the app's own `Origin`, so other web sites open in your browser can't reach it. The terminal host listens on a socket only you can open and answers only a server that knows its secret.
 
 ## 0.8.1 (2026-12-10)
 

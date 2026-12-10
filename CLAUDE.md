@@ -1,0 +1,34 @@
+# Notes for Claude
+
+## This repository
+
+Personal Work Hub: a local app for tasks, clients and projects. [README.md](README.md) says how to run it, [docs/spec.md](docs/spec.md) what it does.
+
+- npm workspaces: `shared/` (Zod schemas and types both sides use), `server/` (Express API and SQLite via Drizzle), `web/` (React and Mantine).
+- Before a pull request: `npm run format:check`, `npm run typecheck`, `npm test`, `npm run build`.
+- Branches: `feature/...` or `fix/...` cut from `develop`, with a pull request back into `develop`. Each pull request raises the version in all four `package.json` files and `package-lock.json`, and adds a section to [CHANGELOG.md](CHANGELOG.md).
+- `npm run dev` works on a dev copy of the data. Nothing may ever copy data from dev to the live database.
+
+## The Work Hub API, from the app's terminal
+
+When you run in the terminal inside the app (the button in its top bar), two variables are set:
+
+- `WORKHUB_API_URL`: the running app's API, such as `http://127.0.0.1:4310/api`.
+- `WORKHUB_DATABASE`: `live` for the real data (`npm start`), or `dev` for the copy (`npm run dev`).
+
+Use the API to keep the user's tasks in step with your work. The app shows changes made through it within a second, so the user can follow along. The whole API is described at `$WORKHUB_API_URL/openapi.json`. Send JSON with `-H 'Content-Type: application/json'`.
+
+| To                                      | Call                                                                                                    |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| List open tasks marked for an agent     | `GET /tasks?view=open&agentAllowed=true`                                                                |
+| Read a task (checklist, notes, history) | `GET /tasks/{id}`                                                                                       |
+| Add a task, e.g. for a GitHub issue     | `POST /tasks` `{"title": "...", "externalUrl": "<issue URL>", "agentAllowed": true}`                    |
+| Add a subtask                           | `POST /tasks` `{"title": "...", "parentId": 12}`                                                        |
+| Change its status                       | `PATCH /tasks/{id}` `{"status": "in_progress"}`; the statuses' keys are in `GET /task-statuses`         |
+| Write down a plan or findings           | `POST /tasks/{id}/notes` `{"label": "Plan", "body": "Markdown"}`                                        |
+| Add to that note later                  | `POST /task-notes/{noteId}/entries` `{"body": "Markdown"}`                                              |
+| Add a checklist step, then tick it      | `POST /tasks/{id}/checklist` `{"text": "..."}`, then `PATCH /checklist-items/{itemId}` `{"done": true}` |
+
+- Read GitHub issues with `gh issue view <number>` and `gh issue list`.
+- Don't delete tasks, notes or anything else through the API unless the user asks.
+- When to work on your own, and what needs the user's go-ahead first, is still to be agreed (issue #20). Until then, do what the user asks in the chat.
