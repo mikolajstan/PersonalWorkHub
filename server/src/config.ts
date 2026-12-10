@@ -1,12 +1,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { LOG_LEVELS, type LogLevel } from "@workhub/shared";
 
 /** The repository root (this file is in server/src). */
 export const ROOT_DIR = path.resolve(import.meta.dirname, "../..");
-
-/** How much the server log shows. "debug" adds health checks and 304 answers (http/request-log.ts). */
-export const LOG_LEVELS = ["info", "debug"] as const;
-export type LogLevel = (typeof LOG_LEVELS)[number];
 
 export interface Config {
   host: string;
@@ -23,7 +20,12 @@ export interface Config {
    */
   webDevPort: number | null;
   version: string;
+  /** The log's level when the server starts. Settings can change it while it runs (lib/log.ts). */
   logLevel: LogLevel;
+  /** Folder for the daily log files, or null to keep the log in the terminal only. */
+  logDir: string | null;
+  /** How many days of log files are kept, today included. */
+  logRetentionDays: number;
 }
 
 /** Reads a .env file at the repository root into process.env, if there is one. */
@@ -51,6 +53,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     webDevPort: env.npm_lifecycle_event === "dev" ? WEB_DEV_PORT : null,
     version: readVersion(),
     logLevel: parseLogLevel(env.LOG_LEVEL),
+    logDir: env.LOG_DIR === "" ? null : path.resolve(ROOT_DIR, env.LOG_DIR ?? "data/logs"),
+    logRetentionDays: parseDays(env.LOG_RETENTION_DAYS, 14),
   };
 }
 
@@ -61,6 +65,15 @@ function parsePort(value: string | undefined, fallback: number): number {
     throw new Error(`PORT must be a number between 1 and 65535, got "${value}"`);
   }
   return port;
+}
+
+function parseDays(value: string | undefined, fallback: number): number {
+  if (value === undefined || value === "") return fallback;
+  const days = Number(value);
+  if (!Number.isInteger(days) || days < 1) {
+    throw new Error(`LOG_RETENTION_DAYS must be a whole number of days, 1 or more, got "${value}"`);
+  }
+  return days;
 }
 
 function parseLogLevel(value: string | undefined): LogLevel {

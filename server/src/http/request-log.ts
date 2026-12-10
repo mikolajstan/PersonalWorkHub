@@ -1,24 +1,30 @@
 import type { RequestHandler } from "express";
-import type { LogLevel } from "../config";
-import { log } from "../lib/log";
+import { isDebugLogging, log, logDebug, logError } from "../lib/log";
 
 /**
- * Prints one line per API request, e.g. "[2026-12-06 14:05:09] GET /api/tasks 200 (1.2 ms)".
+ * Logs one line per API request, e.g. "[2026-12-06 14:05:09] INFO  GET /api/tasks 200 (1.2 ms)".
  *
- * At the "info" level (the default), it leaves out lines that only say the app is still open:
- * the web app's health checks, and 304 Not Modified answers (the browser asked again and the
- * data hadn't changed, so it reused its copy). Set LOG_LEVEL=debug in .env to see those too.
+ * Lines that only say the app is still open are debug entries, so they show only while the log's
+ * level is "debug": the web app's health checks, and 304 Not Modified answers (the browser asked
+ * again and the data hadn't changed, so it reused its copy). Debug also adds the size of each
+ * answer, and what each change sent. A failed request (status 500 or more) is an error entry.
  */
-export function requestLog(level: LogLevel): RequestHandler {
+export function requestLog(): RequestHandler {
   return (req, res, next) => {
     // The docs page loads a handful of script and style files; they'd only add noise.
     if (req.originalUrl.startsWith("/api/docs")) return next();
 
     const started = performance.now();
     res.on("finish", () => {
-      if (level !== "debug" && isRoutine(req.originalUrl, res.statusCode)) return;
       const ms = (performance.now() - started).toFixed(1);
-      log(`${req.method} ${req.originalUrl} ${res.statusCode} (${ms} ms)`);
+      const size = isDebugLogging() ? answerSize(res.getHeader("content-length")) : "";
+      const line = `${req.method} ${req.originalUrl} ${res.statusCode} (${ms} ms${size})`;
+
+      if (res.statusCode >= 500) logError(line);
+      else if (isRoutine(req.originalUrl, res.statusCode)) logDebug(line);
+      else log(line);
+
+      if (req.method !== "GET" && hasContent(req.body)) logDebug(`  sent ${shorten(req.body)}`);
     });
     next();
   };
@@ -29,4 +35,21 @@ function isRoutine(url: string, status: number): boolean {
   if (status === 304) return true;
   const isHealthCheck = url === "/api/health" || url.startsWith("/api/health?");
   return isHealthCheck && status < 400;
+}
+
+/** ", 3.4 kB" from a Content-Length header, or nothing when there isn't one. */
+function answerSize(header: number | string | string[] | undefined): string {
+  const bytes = Number(header);
+  if (header === undefined || !Number.isFinite(bytes)) return "";
+  return bytes < 1000 ? `, ${bytes} B` : `, ${(bytes / 1000).toFixed(1)} kB`;
+}
+
+function hasContent(body: unknown): boolean {
+  return typeof body === "object" && body !== null && Object.keys(body).length > 0;
+}
+
+/** The body as JSON, cut after 300 characters so one big change doesn't flood the log. */
+function shorten(body: unknown): string {
+  const json = JSON.stringify(body);
+  return json.length > 300 ? `${json.slice(0, 300)}… (${json.length} characters)` : json;
 }

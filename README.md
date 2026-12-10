@@ -47,9 +47,15 @@ Alerts only come while the app is open in a browser tab, so keep it open while y
 
 ## Settings
 
-Defaults work out of the box. To change them, copy `.env.example` to `.env` and uncomment the lines you need: the port, where the database file lives, extra host names allowed to reach the server, or how much the server log shows.
+Defaults work out of the box. To change them, copy `.env.example` to `.env` and uncomment the lines you need: the port, where the database file lives, extra host names allowed to reach the server, or the server log.
 
-The server prints a line for each request, starting with the date and time. Requests the app makes on its own all day (health checks, and `304 Not Modified` answers when nothing changed) are left out. Set `LOG_LEVEL=debug` to see them too.
+## The server log
+
+The server writes a line for each request, starting with the date and time and a level, for example `[2026-12-10 21:30:12] INFO  GET /api/tasks 200 (1.2 ms)`. It goes to the terminal (in colour) and to one file per day in `data/logs` (`workhub-2026-12-10.log`). Files older than 14 days are deleted when a new day's file starts.
+
+Debug entries are left out unless you switch them on: the requests the app makes on its own all day (health checks, and `304 Not Modified` answers when nothing changed), what each change sent, and the size of each answer. Switch them on and off in **Settings → Server log** while the app runs; that lasts until the server restarts. To start with them on, set `LOG_LEVEL=debug` in `.env`.
+
+In `.env`, `LOG_DIR` moves the log files (empty turns them off), and `LOG_RETENTION_DAYS` changes how many days are kept.
 
 ## Your data
 

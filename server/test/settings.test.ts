@@ -14,6 +14,7 @@ describe("settings", () => {
   it("start with a task counting as stuck after 14 days", async () => {
     const res = await api().get("/api/settings").expect(200);
     expect(res.body.stuckAfterDays).toBe(14);
+    expect(res.body.logLevel).toBe("info");
   });
 
   it("change only what is sent", async () => {

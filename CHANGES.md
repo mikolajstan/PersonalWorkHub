@@ -10,6 +10,17 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 0.6.0 (2026-12-10)
+
+The server log gets levels, a debug switch in Settings and daily log files (issue #4).
+
+### Added
+
+- **Levels on every log line**: `[2026-12-10 21:30:12] INFO  GET /api/tasks 200 (1.2 ms)`. Debug entries say `DEBUG`, and failed requests (status 500 or more) and other errors say `ERROR`. In a terminal the levels are in colour.
+- **A debug switch in Settings** (Server log card). It shows debug entries right away, without restarting the server, and turns off again at the next restart unless `.env` has `LOG_LEVEL=debug`. The API has it as `logLevel` on `/api/settings`.
+- **More in debug**: what each change sent (cut after 300 characters) and the size of each answer, besides the health checks and 304 answers.
+- **Log files**: one per day in `data/logs` (`workhub-2026-12-10.log`), the same lines without colour. Files older than 14 days are deleted. `LOG_DIR` and `LOG_RETENTION_DAYS` in `.env` change the folder and the number of days; `LOG_DIR=` with nothing turns files off.
+
 ## 0.5.2 (2026-12-10)
 
 A fix for open subtasks of a closed task (issue #16).
