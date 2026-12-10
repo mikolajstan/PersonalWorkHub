@@ -6,6 +6,7 @@ import { apiNotFound, errorHandler } from "./http/errors";
 import { hostCheck } from "./http/host-check";
 import { recordRefusedChanges } from "./http/record-errors";
 import { requestLog } from "./http/request-log";
+import { setLogLevel } from "./lib/log";
 import type { ApiContext } from "./http/route";
 import { redirectToDevServer, serveWebApp } from "./http/web-app";
 import { buildOpenApiDocument, createRegistry } from "./openapi";
@@ -39,7 +40,9 @@ export function createApp({ db, config, logRequests = true }: AppOptions): expre
 
   // ---- The JSON API, under /api ----
   const api: ApiContext = { router: express.Router(), registry: createRegistry() };
-  if (logRequests) api.router.use(requestLog(config.logLevel));
+  // The log starts at the level from .env; Settings can change it while the server runs.
+  setLogLevel(config.logLevel);
+  if (logRequests) api.router.use(requestLog());
   api.router.use(express.json({ limit: "1mb" }));
 
   healthRoutes(api, { db, version: config.version });

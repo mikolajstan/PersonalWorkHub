@@ -115,7 +115,7 @@ Rules the API enforces:
 - **New task**: the side panel with a title (required), a status (To do unless changed), client and project, priority, due date, alert, tags, CRM link and checklist. Nothing is saved until _Add task_; then the panel shows the new task, where notes and subtasks can be added. Adding a subtask from a task's panel still uses the one-line field (issue #15). On a client's or project's page the new task belongs to it, and on the Tasks page it takes the client and project picked in the filters.
 - **Clients**: clients grouped by group, each group's built-in client first. Buttons for a new client and a new group (name and colour), and a link to Settings to rename, reorder or delete groups. The New client form can also create a group on the way ("+ New group" in its group list). A client page shows its passport, its projects and its tasks; a built-in client's name and group can't be edited there. A project page shows the project's passport, its client's passport, and its tasks.
 - **Dashboard**: see section 9.
-- **Settings**: groups and tags, the number of days before a task counts as stuck (14 unless changed), and notifications (turn them on, send a test one). A group's or tag's colour is picked from the ready-made swatches, or with a colour picker or a hex code under them.
+- **Settings**: groups and tags, the number of days before a task counts as stuck (14 unless changed), notifications (turn them on, send a test one), and a switch for the server log's debug entries (until the server restarts). A group's or tag's colour is picked from the ready-made swatches, or with a colour picker or a hex code under them.
 
 ## 7. API
 
@@ -127,7 +127,7 @@ Everything the web app does goes through the API, so any other tool can do the s
 - Tasks carry `externalId` and `externalUrl`, so an integration can find the task it created earlier.
 
 - Resources: `groups`, `clients`, `projects`, `tags`, `tasks`, `checklist-items`, `task-notes` and `task-note-entries`. A client's or project's custom passport fields travel inside it as one list, replaced as a whole when saved. A task comes with its tags, and `GET /api/tasks/{id}` adds its notes (with their entries), checklist, subtasks (each with its notes) and history. A task's notes can also be read on their own with `GET /api/tasks/{id}/notes` (`?includeDeleted=true` adds deleted ones), and one note with `GET /api/task-notes/{id}`. A note is added with `POST /api/tasks/{id}/notes` (label and first entry), and an entry with `POST /api/task-notes/{id}/entries`.
-- `GET /api/settings` and `PATCH /api/settings` read and change the settings (one record).
+- `GET /api/settings` and `PATCH /api/settings` read and change the settings (one record). `logLevel` (info or debug) isn't stored: it belongs to the running server, and starts from `LOG_LEVEL` in `.env`.
 - `GET /api/notifications` lists what the bell shows, with the unread count. `POST /api/notifications/{id}/pop-up` claims an alert's pop-up, `PATCH /api/notifications/{id}` marks one read or unread, and `POST /api/notifications/read-all` marks them up to an id.
 - `GET /api/dashboard?weeks=12&timeZone=Europe/Warsaw` answers every number on the dashboard in one go, counted in the given time zone.
 - Lists answer `{ "items": [...], "total": 42 }`.
