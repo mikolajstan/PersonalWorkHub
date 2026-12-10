@@ -1,10 +1,8 @@
 import {
   ActionIcon,
-  Badge,
   Button,
   Card,
   Code,
-  ColorSwatch,
   Group,
   NumberInput,
   SimpleGrid,
@@ -12,25 +10,19 @@ import {
   Stack,
   Switch,
   Text,
-  TextInput,
   Title,
-  Tooltip,
 } from "@mantine/core";
 import {
   IconAlertTriangle,
-  IconArrowBackUp,
   IconBell,
   IconBellOff,
   IconChevronDown,
   IconChevronUp,
-  IconPlus,
-  IconTrash,
 } from "@tabler/icons-react";
 // The shared `Group` type is renamed here, because Mantine also has a <Group> component.
 import {
   STUCK_AFTER_DAYS_MAX,
   STUCK_AFTER_DAYS_MIN,
-  type Color,
   type Group as ClientGroup,
   type Tag,
 } from "@workhub/shared";
@@ -46,11 +38,11 @@ import {
 import { useSettings, useUpdateSettings } from "../api/settings";
 import { useCreateTag, useSetTagDeleted, useTags, useUpdateTag } from "../api/tags";
 import { useNotificationPermission } from "../alerts/useNotificationPermission";
-import { ColorMenu } from "../components/ColorMenu";
 import { useGroupsLookingLike, useLookAlikeGroups } from "../components/dashboard/chartColors";
-import { EditableText } from "../components/EditableText";
 import { notifyDeleted } from "../components/notifyDeleted";
-import { colorCss, groupColorWarning, lookAlikeSentence } from "../lib/colors";
+import { ListCard, ListRow } from "../components/settings/ListCard";
+import { TaskStatusesCard } from "../components/settings/TaskStatusesCard";
+import { groupColorWarning, lookAlikeSentence } from "../lib/colors";
 
 export function SettingsPage() {
   return (
@@ -60,6 +52,7 @@ export function SettingsPage() {
         <GroupsCard />
         <TagsCard />
       </SimpleGrid>
+      <TaskStatusesCard />
       <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg">
         <StuckTasksCard />
         <NotificationsCard />
@@ -90,8 +83,9 @@ function StuckTasksCard() {
     <Card withBorder padding="md">
       <Title order={4}>Stuck tasks</Title>
       <Text size="sm" c="dimmed" mt={4} mb="sm">
-        A task counts as stuck when it stays In progress or Waiting this many days without a status
-        change. Stuck tasks get a red badge, and have their own view on the Tasks page.
+        A task counts as stuck when it stays this many days without a status change in a status
+        marked with the hourglass under Task statuses (at first In progress and Waiting). Stuck
+        tasks get a red badge, and have their own view on the Tasks page.
       </Text>
       {settings.data ? (
         <NumberInput
@@ -355,140 +349,5 @@ function TagsCard() {
         </ListRow>
       ))}
     </ListCard>
-  );
-}
-
-interface ListCardProps {
-  title: string;
-  description: string;
-  loading: boolean;
-  emptyText: string;
-  showDeleted: boolean;
-  onShowDeletedChange: (showDeleted: boolean) => void;
-  addPlaceholder: string;
-  /** Creates an item with this name. The box empties once the API has saved it. */
-  onAdd: (name: string) => Promise<unknown>;
-  /** Shown under the rows, e.g. a warning about them. */
-  notice?: ReactNode;
-  /** The rows. */
-  children: ReactNode[] | undefined;
-}
-
-/** A card listing editable items (groups or tags), with a box to add one. */
-function ListCard(props: ListCardProps) {
-  const [name, setName] = useState("");
-
-  function add() {
-    const trimmed = name.trim();
-    if (!trimmed) return;
-    props.onAdd(trimmed).then(
-      () => setName(""),
-      () => {}, // Keep what was typed. The reason is already shown as a notification.
-    );
-  }
-
-  return (
-    <Card withBorder padding="md">
-      <Group justify="space-between">
-        <Title order={4}>{props.title}</Title>
-        <Switch
-          size="xs"
-          label="Show deleted"
-          checked={props.showDeleted}
-          onChange={(event) => props.onShowDeletedChange(event.currentTarget.checked)}
-        />
-      </Group>
-      <Text size="sm" c="dimmed" mt={4} mb="sm">
-        {props.description}
-      </Text>
-      <Stack gap={6}>
-        {props.loading ? (
-          <Skeleton h={90} />
-        ) : props.children?.length ? (
-          props.children
-        ) : (
-          <Text size="sm" c="dimmed">
-            {props.emptyText}
-          </Text>
-        )}
-        {props.notice}
-        <TextInput
-          mt={4}
-          size="xs"
-          placeholder={props.addPlaceholder}
-          leftSection={<IconPlus size={14} />}
-          value={name}
-          onChange={(event) => setName(event.currentTarget.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") add();
-          }}
-          aria-label={props.addPlaceholder}
-        />
-      </Stack>
-    </Card>
-  );
-}
-
-interface ListRowProps {
-  name: string;
-  color: Color;
-  deleted: boolean;
-  /** Saves a new name. If the API refuses it (e.g. the name is taken), the old name comes back. */
-  onRename: (name: string) => Promise<unknown>;
-  onColorChange: (color: Color) => void;
-  /** Says why a colour is a poor choice, shown while you pick one. */
-  warnColor?: (color: Color) => string | null;
-  onDelete: () => void;
-  onRestore: () => void;
-  /** Extra details or buttons, shown before the delete button. */
-  children?: ReactNode;
-}
-
-/** One group or tag: its colour and name (both editable), extras, and Delete or Restore. */
-function ListRow({ name, color, deleted, children, ...actions }: ListRowProps) {
-  if (deleted) {
-    return (
-      <Group gap="xs" wrap="nowrap" style={{ opacity: 0.6 }}>
-        <ColorSwatch color={colorCss(color)} size={18} />
-        <Text size="sm" fw={600} truncate style={{ flex: 1 }}>
-          {name}
-        </Text>
-        <Badge size="xs" color="gray">
-          Deleted
-        </Badge>
-        {children}
-        <Button
-          size="compact-xs"
-          variant="default"
-          leftSection={<IconArrowBackUp size={14} />}
-          onClick={actions.onRestore}
-        >
-          Restore
-        </Button>
-      </Group>
-    );
-  }
-
-  return (
-    <Group gap="xs" wrap="nowrap">
-      <ColorMenu value={color} onChange={actions.onColorChange} warn={actions.warnColor} />
-      <EditableText
-        value={name}
-        onSave={actions.onRename}
-        style={{ flex: 1, minWidth: 0 }}
-        aria-label={`Rename ${name}`}
-      />
-      {children}
-      <Tooltip label="Delete">
-        <ActionIcon
-          variant="subtle"
-          color="red"
-          onClick={actions.onDelete}
-          aria-label={`Delete ${name}`}
-        >
-          <IconTrash size={16} />
-        </ActionIcon>
-      </Tooltip>
-    </Group>
   );
 }

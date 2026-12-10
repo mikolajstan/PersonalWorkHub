@@ -20,12 +20,14 @@ import {
   IconCircleXFilled,
   IconFlag3Filled,
   IconListCheck,
+  IconRobot,
   IconSubtask,
 } from "@tabler/icons-react";
-import { CLOSED_TASK_STATUSES, TASK_PRIORITY_LABELS, type Color, type Task } from "@workhub/shared";
+import { isClosedCategory, TASK_PRIORITY_LABELS, type Color, type Task } from "@workhub/shared";
 import dayjs from "dayjs";
 import { useState } from "react";
 import { useTasks } from "../../api/tasks";
+import { useStatuses } from "../../api/taskStatuses";
 import { colorCss } from "../../lib/colors";
 import {
   alertLabel,
@@ -68,7 +70,8 @@ export function TaskRow({
   const { setStatus, dialog } = useTaskStatus(task);
   const { openTask, openTaskId } = useOpenTask();
   const [expanded, setExpanded] = useState(false);
-  const closed = CLOSED_TASK_STATUSES.includes(task.status);
+  const statuses = useStatuses();
+  const closed = isClosedCategory(task.statusCategory);
   // Whole days since the last status change, shown on the Stuck badge.
   const stuckDays = dayjs().diff(task.statusChangedAt, "day");
   const due = task.dueDate && !closed ? dueLabel(task.dueDate) : null;
@@ -142,6 +145,14 @@ export function TaskRow({
         </Text>
       </Group>
     ),
+    task.agentAllowed && (
+      <Tooltip key="agent" label="An agent can do this">
+        <Group gap={2} c="dimmed" wrap="nowrap">
+          <IconRobot size={12} />
+          <Text size="xs">Agent</Text>
+        </Group>
+      </Tooltip>
+    ),
     ...task.tags.map((tag) => (
       <Badge key={`tag-${tag.id}`} size="xs" variant="dot" color={tag.color}>
         {tag.name}
@@ -183,15 +194,15 @@ export function TaskRow({
           <Tooltip label={closed ? "Reopen" : "Mark as done"} openDelay={400}>
             <ActionIcon
               variant="subtle"
-              color={task.status === "done" ? "green" : "gray"}
+              color={task.statusCategory === "done" ? "green" : "gray"}
               radius="xl"
               size={nested ? "sm" : "md"}
-              onClick={() => setStatus(closed ? "todo" : "done")}
+              onClick={() => setStatus(statuses.defaultKey(closed ? "todo" : "done"))}
               aria-label={closed ? "Reopen task" : "Mark task as done"}
             >
-              {task.status === "done" ? (
+              {task.statusCategory === "done" ? (
                 <IconCircleCheckFilled size={nested ? 16 : 20} />
-              ) : task.status === "cancelled" ? (
+              ) : task.statusCategory === "cancelled" ? (
                 <IconCircleXFilled size={nested ? 16 : 20} />
               ) : (
                 <IconCircle size={nested ? 16 : 20} />

@@ -517,3 +517,22 @@ describe("API description", () => {
     );
   });
 });
+
+describe("agent flag", () => {
+  it("is off by default, set per task, and filters lists", async () => {
+    const parent = await createTask({ title: "Write the docs", agentAllowed: true });
+    const child = await createTask({ title: "Proofread", parentId: parent.id });
+    expect(parent.agentAllowed).toBe(true);
+    // Marking a task doesn't cover its subtasks.
+    expect(child.agentAllowed).toBe(false);
+    await createTask({ title: "Call the client" });
+
+    let res = await api().get("/api/tasks?agentAllowed=true&includeSubtasks=true").expect(200);
+    expect(res.body.items.map((t: { title: string }) => t.title)).toEqual(["Write the docs"]);
+
+    await api().patch(`/api/tasks/${child.id}`).send({ agentAllowed: true }).expect(200);
+    res = await api().get("/api/tasks?agentAllowed=true&includeSubtasks=true").expect(200);
+    expect(res.body.total).toBe(2);
+    expect((await api().get("/api/tasks?agentAllowed=false")).body.total).toBe(1);
+  });
+});

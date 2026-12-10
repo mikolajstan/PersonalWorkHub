@@ -1,10 +1,5 @@
 import { and, asc, desc, eq, gte, inArray, isNotNull, lt, lte, sql, type SQL } from "drizzle-orm";
-import {
-  OPEN_TASK_STATUSES,
-  STUCK_TASK_STATUSES,
-  type Dashboard,
-  type DashboardGroup,
-} from "@workhub/shared";
+import { OPEN_STATUS_CATEGORIES, type Dashboard, type DashboardGroup } from "@workhub/shared";
 import type { DbOrTx } from "../db";
 import { clients, tasks } from "../db/schema";
 import {
@@ -18,6 +13,7 @@ import {
 import { listGroups } from "./groups";
 import { getSettings } from "./settings";
 import { listTasks } from "./tasks";
+import { statusIn, statusCountsForStuck } from "./task-statuses";
 
 /** The ranges for "how long tasks take from start to Done". */
 const DURATION_BUCKETS = [
@@ -62,13 +58,13 @@ export function getDashboard(
     { id: null, name: "No group", color: "gray" },
   ];
 
-  // Tasks and subtasks moved to Done in the period (not cancelled ones). endedAt is in UTC,
+  // Tasks and subtasks moved to a done status in the period (not cancelled ones). endedAt is in UTC,
   // so the query starts a day early, and then each task is placed by its date where you are.
   const finished = db
     .select({ startedAt: tasks.startedAt, endedAt: tasks.endedAt, groupId: clients.groupId })
     .from(tasks)
     .leftJoin(clients, eq(tasks.clientId, clients.id))
-    .where(and(eq(tasks.status, "done"), gte(tasks.endedAt, addDays(firstWeek, -1))))
+    .where(and(statusIn(["done"]), gte(tasks.endedAt, addDays(firstWeek, -1))))
     .all()
     .map((row) => ({
       startedAt: row.startedAt,
@@ -111,14 +107,14 @@ export function getDashboard(
       .from(tasks)
       .where(and(...conditions))
       .get()!.count;
-  const isOpen = inArray(tasks.status, [...OPEN_TASK_STATUSES]);
+  const isOpen = statusIn(OPEN_STATUS_CATEGORIES);
   const summary = {
     open: countTasks(isOpen),
     openSubtasks: countTasks(isOpen, isNotNull(tasks.parentId)),
     dueToday: countTasks(isOpen, isNotNull(tasks.dueDate), lte(tasks.dueDate, today)),
     overdue: countTasks(isOpen, isNotNull(tasks.dueDate), lt(tasks.dueDate, today)),
     stuck: countTasks(
-      inArray(tasks.status, [...STUCK_TASK_STATUSES]),
+      statusCountsForStuck(),
       lte(tasks.statusChangedAt, daysBefore(stuckAfterDays, now)),
     ),
     doneThisWeek: finished.filter((row) => row.endedOn >= thisWeek).length,

@@ -7,12 +7,11 @@ import {
   isNotNull,
   isNull,
   lte,
-  notInArray,
   sql,
   type SQL,
 } from "drizzle-orm";
 import {
-  CLOSED_TASK_STATUSES,
+  OPEN_STATUS_CATEGORIES,
   type Notification,
   type NotificationList,
   type NotificationListQuery,
@@ -21,6 +20,7 @@ import type { Db, DbOrTx } from "../db";
 import { clients, notifications, projects, tasks } from "../db/schema";
 import { nowIso } from "../lib/time";
 import { conflict, notFound } from "./errors";
+import { statusIn } from "./task-statuses";
 
 // The notifications the bell lists. They're added three ways:
 // - alerts, when a task's alert time comes (recordDueAlerts, run each time the list is read);
@@ -71,7 +71,7 @@ export function recordDueAlerts(db: DbOrTx, now = nowIso()): number {
       and(
         isNotNull(tasks.remindAt),
         lte(tasks.remindAt, now),
-        notInArray(tasks.status, [...CLOSED_TASK_STATUSES]),
+        statusIn(OPEN_STATUS_CATEGORIES),
         sql`not exists (
           select 1 from notifications n
           where n.kind = 'alert' and n.task_id = tasks.id and n.remind_at = tasks.remind_at

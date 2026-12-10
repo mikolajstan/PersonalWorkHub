@@ -21,7 +21,8 @@ import {
 import { useGroups } from "../../api/groups";
 import { useTasks } from "../../api/tasks";
 import { colorCss } from "../../lib/colors";
-import { PRIORITY_COLORS, STATUS_COLORS, todayDate } from "../../lib/format";
+import { useStatuses } from "../../api/taskStatuses";
+import { PRIORITY_COLORS, todayDate } from "../../lib/format";
 import classes from "./TaskList.module.css";
 import { TaskRow } from "./TaskRow";
 
@@ -44,6 +45,7 @@ export function TaskList({
 }: TaskListProps) {
   const tasks = useTasks(query);
   const groups = useGroups();
+  const statuses = useStatuses();
   // Folded sections are remembered in this browser, e.g. "priority:none" or "client:12".
   const [folded, setFolded] = useLocalStorage<string[]>({
     key: "workhub.tasks.foldedSections",
@@ -78,6 +80,7 @@ export function TaskList({
   const sections = groupTasks(tasks.data.items, groupBy, {
     today: todayDate(),
     groupOrder: (groups.data ?? []).map((group) => group.id),
+    statuses: statuses.all,
   });
   const toggle = (key: string) =>
     setFolded((current) =>
@@ -95,7 +98,7 @@ export function TaskList({
                 section={section}
                 open={open}
                 onToggle={() => toggle(section.key)}
-                dot={sectionColor(section, groupColors)}
+                dot={sectionColor(section, groupColors, statuses.color)}
               />
             )}
             {open && (
@@ -124,9 +127,13 @@ export function TaskList({
 }
 
 /** The colour a section's header shows as a dot: its priority, status or client's group. */
-function sectionColor(section: TaskSection<Task>, groupColors: Map<number, Color>) {
+function sectionColor(
+  section: TaskSection<Task>,
+  groupColors: Map<number, Color>,
+  statusColor: (key: string) => Color,
+) {
   if (section.priority) return `var(--mantine-color-${PRIORITY_COLORS[section.priority]}-filled)`;
-  if (section.status) return `var(--mantine-color-${STATUS_COLORS[section.status]}-filled)`;
+  if (section.status) return colorCss(statusColor(section.status));
   const groupColor = section.groupId ? groupColors.get(section.groupId) : undefined;
   return groupColor ? colorCss(groupColor) : null;
 }

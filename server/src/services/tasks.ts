@@ -15,9 +15,9 @@ import {
   type SQLWrapper,
 } from "drizzle-orm";
 import {
-  CLOSED_TASK_STATUSES,
-  OPEN_TASK_STATUSES,
-  STUCK_TASK_STATUSES,
+  CLOSED_STATUS_CATEGORIES,
+  isClosedCategory,
+  OPEN_STATUS_CATEGORIES,
   TASK_DATE_FIELDS,
   TASK_DATE_LABELS,
   type Color,
@@ -29,7 +29,7 @@ import {
   type TaskListFilters,
   type TaskPriority,
   type TaskSort,
-  type TaskStatus,
+  type StatusCategory,
   type TaskTag,
   type TaskUpdate,
 } from "@workhub/shared";
@@ -44,6 +44,7 @@ import {
   taskNoteEntries,
   taskNotes,
   tasks,
+  taskStatuses,
   taskTags,
 } from "../db/schema";
 import { blankToNull, escapeLike } from "../lib/text";
@@ -54,6 +55,15 @@ import { badRequest, notFound } from "./errors";
 import { loadNotesOfTasks } from "./notes";
 import { requireActiveProject } from "./projects";
 import { resolveTagIds } from "./tags";
+import {
+  defaultStatus,
+  findStatus,
+  requireActiveStatus,
+  statusCountsForStuck,
+  statusIn,
+  statusInSql,
+  type StatusRow,
+} from "./task-statuses";
 
 type TaskRow = typeof tasks.$inferSelect;
 
@@ -64,17 +74,23 @@ type TaskRow = typeof tasks.$inferSelect;
 /** A subtask's parent: the same table again, under another name. */
 const parentTasks = alias(tasks, "parent");
 
-/** Tasks with their client's and project's names, which every list shows, and a parent's title. */
+/**
+ * Tasks with their client's and project's names, which every list shows, a parent's title, and
+ * what their status means (its category, and whether it counts for stuck).
+ */
 function selectTasks(db: DbOrTx) {
   return db
     .select({
       task: tasks,
+      statusCategory: taskStatuses.category,
+      statusCountsForStuck: taskStatuses.countsForStuck,
       clientName: clients.name,
       groupId: clients.groupId,
       projectName: projects.name,
       parentTitle: parentTasks.title,
     })
     .from(tasks)
+    .innerJoin(taskStatuses, eq(tasks.status, taskStatuses.key))
     .leftJoin(clients, eq(tasks.clientId, clients.id))
     .leftJoin(projects, eq(tasks.projectId, projects.id))
     .leftJoin(parentTasks, eq(tasks.parentId, parentTasks.id));
@@ -123,11 +139,11 @@ function toTasks(db: DbOrTx, rows: TaskRows, now = new Date()): Task[] {
     .select({
       parentId: tasks.parentId,
       total: sql<number>`count(*)`,
-      done: sql<number>`sum(case when ${inArray(tasks.status, [...CLOSED_TASK_STATUSES])} then 1 else 0 end)`,
+      done: sql<number>`sum(case when ${statusIn(CLOSED_STATUS_CATEGORIES)} then 1 else 0 end)`,
       // The rank of the most urgent open subtask (0 = high), or null when none is open.
       openRank: sql<
         number | null
-      >`min(case when ${inArray(tasks.status, [...OPEN_TASK_STATUSES])} then ${priorityRank} end)`,
+      >`min(case when ${statusIn(OPEN_STATUS_CATEGORIES)} then ${priorityRank} end)`,
     })
     .from(tasks)
     .where(inArray(tasks.parentId, ids))
@@ -142,25 +158,25 @@ function toTasks(db: DbOrTx, rows: TaskRows, now = new Date()): Task[] {
   const stuckBefore = daysBefore(getSettings(db).stuckAfterDays, now);
   const none: Progress = { done: 0, total: 0 };
 
-  return rows.map(({ task, clientName, groupId, projectName, parentTitle }) => ({
-    ...task,
+  return rows.map((row) => ({
+    ...row.task,
+    statusCategory: row.statusCategory,
     effectivePriority:
       PRIORITY_BY_RANK[
-        Math.min(PRIORITY_BY_RANK.indexOf(task.priority), subtaskRankByTask.get(task.id) ?? 3)
+        Math.min(
+          PRIORITY_BY_RANK.indexOf(row.task.priority),
+          subtaskRankByTask.get(row.task.id) ?? 3,
+        )
       ]!,
-    clientName,
-    groupId,
-    projectName,
-    parentTitle,
-    tags: tagsByTask.get(task.id) ?? [],
-    checklistProgress: checklistByTask.get(task.id) ?? none,
-    subtaskProgress: subtasksByTask.get(task.id) ?? none,
-    isStuck: isStuck(task, stuckBefore),
+    clientName: row.clientName,
+    groupId: row.groupId,
+    projectName: row.projectName,
+    parentTitle: row.parentTitle,
+    tags: tagsByTask.get(row.task.id) ?? [],
+    checklistProgress: checklistByTask.get(row.task.id) ?? none,
+    subtaskProgress: subtasksByTask.get(row.task.id) ?? none,
+    isStuck: row.statusCountsForStuck && row.task.statusChangedAt <= stuckBefore,
   }));
-}
-
-function isStuck(task: TaskRow, stuckBefore: string): boolean {
-  return STUCK_TASK_STATUSES.includes(task.status) && task.statusChangedAt <= stuckBefore;
 }
 
 /** Priorities from most to least urgent: a priority's rank is its place here. */
@@ -169,12 +185,10 @@ const PRIORITY_BY_RANK: readonly TaskPriority[] = ["high", "medium", "low", "non
 const rankOf = (column: string) =>
   `case ${column} when 'high' then 0 when 'medium' then 1 when 'low' then 2 else 3 end`;
 const priorityRank = sql.raw(rankOf(`"priority"`));
-const openStatuses = OPEN_TASK_STATUSES.map((status) => `'${status}'`).join(", ");
-const closedStatuses = CLOSED_TASK_STATUSES.map((status) => `'${status}'`).join(", ");
 
 /** Whether a task's parent is done or cancelled. Raw SQL for the same reason as effectiveRank. */
 const parentIsClosed = sql.raw(
-  `exists (select 1 from "tasks" p where p.id = "tasks"."parent_id" and p.status in (${closedStatuses}))`,
+  `exists (select 1 from "tasks" p where p.id = "tasks"."parent_id" and ${statusInSql(CLOSED_STATUS_CATEGORIES, "p.status")})`,
 );
 
 /**
@@ -183,7 +197,7 @@ const parentIsClosed = sql.raw(
  * Drizzle doesn't name the outer table's columns inside a subquery.
  */
 const effectiveRank = sql.raw(
-  `min(${rankOf(`"tasks"."priority"`)}, coalesce((select min(${rankOf("s.priority")}) from "tasks" s where s.parent_id = "tasks"."id" and s.status in (${openStatuses})), 3))`,
+  `min(${rankOf(`"tasks"."priority"`)}, coalesce((select min(${rankOf("s.priority")}) from "tasks" s where s.parent_id = "tasks"."id" and ${statusInSql(OPEN_STATUS_CATEGORIES, "s.status")}), 3))`,
 );
 const noDueDateLast = sql`${tasks.dueDate} is null`;
 
@@ -206,36 +220,38 @@ export function listTasks(db: DbOrTx, filters: TaskListFilters): { items: Task[]
 
   switch (view) {
     case "open":
-      conditions.push(inArray(tasks.status, [...OPEN_TASK_STATUSES]));
+      conditions.push(statusIn(OPEN_STATUS_CATEGORIES));
       break;
     case "today":
       conditions.push(
-        inArray(tasks.status, [...OPEN_TASK_STATUSES]),
+        statusIn(OPEN_STATUS_CATEGORIES),
         isNotNull(tasks.dueDate),
         lte(tasks.dueDate, today),
       );
       break;
     case "upcoming":
       conditions.push(
-        inArray(tasks.status, [...OPEN_TASK_STATUSES]),
+        statusIn(OPEN_STATUS_CATEGORIES),
         gt(tasks.dueDate, today),
         lte(tasks.dueDate, addDays(today, 7)),
       );
       break;
     case "stuck":
       conditions.push(
-        inArray(tasks.status, [...STUCK_TASK_STATUSES]),
+        statusCountsForStuck(),
         lte(tasks.statusChangedAt, daysBefore(getSettings(db).stuckAfterDays)),
       );
       break;
     case "closed":
-      conditions.push(inArray(tasks.status, [...CLOSED_TASK_STATUSES]));
+      conditions.push(statusIn(CLOSED_STATUS_CATEGORIES));
       break;
     case "all":
       break;
   }
 
   if (filters.status) conditions.push(inArray(tasks.status, [filters.status].flat()));
+  if (filters.agentAllowed)
+    conditions.push(eq(tasks.agentAllowed, filters.agentAllowed === "true"));
   if (filters.priority) conditions.push(eq(tasks.priority, filters.priority));
   if (filters.groupId) conditions.push(eq(clients.groupId, filters.groupId));
   if (filters.clientId) conditions.push(eq(tasks.clientId, filters.clientId));
@@ -366,18 +382,18 @@ export function requireTaskRow(db: DbOrTx, id: number): TaskRow {
  * times, the app never asks for them" (docs/spec.md, section 4) happens.
  */
 function statusFields(
-  from: TaskStatus | null,
-  to: TaskStatus,
+  from: StatusCategory | null,
+  to: StatusRow,
   current: { startedAt: string | null; endedAt: string | null },
   now: string,
 ) {
-  const wasClosed = from !== null && CLOSED_TASK_STATUSES.includes(from);
-  const isClosed = CLOSED_TASK_STATUSES.includes(to);
+  const wasClosed = from !== null && isClosedCategory(from);
+  const isClosed = isClosedCategory(to.category);
   return {
-    status: to,
+    status: to.key,
     statusChangedAt: now,
     // Set the first time the task is started, then kept.
-    startedAt: current.startedAt ?? (to === "in_progress" ? now : null),
+    startedAt: current.startedAt ?? (to.category === "in_progress" ? now : null),
     // Set when the task closes; moving between done and cancelled keeps the first end time.
     endedAt: isClosed ? (wasClosed && current.endedAt ? current.endedAt : now) : null,
   };
@@ -495,7 +511,7 @@ export function createTask(db: Db, input: TaskCreate): TaskDetail {
       ? { clientId: parent.clientId, projectId: parent.projectId }
       : resolveAssignment(tx, { clientId: null, projectId: null }, input);
 
-    const status = input.status ?? "todo";
+    const status = input.status ? requireActiveStatus(tx, input.status) : defaultStatus(tx, "todo");
     const row = tx
       .insert(tasks)
       .values({
@@ -508,6 +524,7 @@ export function createTask(db: Db, input: TaskCreate): TaskDetail {
         remindAt: toUtc(input.remindAt) ?? null,
         externalId: blankToNull(input.externalId) ?? null,
         externalUrl: input.externalUrl ?? null,
+        agentAllowed: input.agentAllowed ?? false,
         ...statusFields(null, status, { startedAt: null, endedAt: null }, now),
         createdAt: now,
         updatedAt: now,
@@ -516,7 +533,7 @@ export function createTask(db: Db, input: TaskCreate): TaskDetail {
       .get();
 
     tx.insert(taskEvents)
-      .values({ taskId: row.id, type: "created", toStatus: status, createdAt: now })
+      .values({ taskId: row.id, type: "created", toStatus: status.key, createdAt: now })
       .run();
     if (input.tags?.length) setTaskTags(tx, row.id, input.tags);
     if (input.checklist?.length) {
@@ -548,7 +565,7 @@ const DATE_GRACE_MS = 60_000;
  * when it was the corrected date: the end of a closed task, the start of a task that hasn't
  * changed status since, or the creation of a task that never changed status.
  */
-function correctDates(before: TaskDates, input: TaskUpdate) {
+function correctDates(before: TaskDates, category: StatusCategory, input: TaskUpdate) {
   const after = { ...before };
   const changes: { field: TaskDateField; from: string | null; to: string | null }[] = [];
 
@@ -565,14 +582,14 @@ function correctDates(before: TaskDates, input: TaskUpdate) {
   }
   if (changes.length === 0) return { dates: after, changes };
 
-  const closed = CLOSED_TASK_STATUSES.includes(after.status);
+  const closed = isClosedCategory(category);
   if (changes.some((change) => change.field === "endedAt") && !(closed && after.endedAt)) {
     badRequest(
       "ended_at_not_allowed",
       "Only a done or cancelled task has an end date, and it can't be cleared. Send status with it to close the task.",
     );
   }
-  if (after.status === "in_progress" && after.startedAt === null) {
+  if (category === "in_progress" && after.startedAt === null) {
     badRequest("started_at_required", "A task in progress has a start date. It can't be cleared.");
   }
   // Compared to the second: the pickers don't show milliseconds, so a start picked at the
@@ -612,10 +629,12 @@ export function updateTask(db: Db, id: number, input: TaskUpdate): TaskDetail {
       requireParent(tx, input.parentId, id);
     }
     const { clientId, projectId } = resolveAssignment(tx, existing, input);
+    const current = findStatus(tx, existing.status)!;
     const statusChanged = input.status !== undefined && input.status !== existing.status;
+    const target = statusChanged ? requireActiveStatus(tx, input.status!) : current;
     // The status change first, then any corrected dates on top of it.
     const afterStatus = statusChanged
-      ? statusFields(existing.status, input.status!, existing, now)
+      ? statusFields(current.category, target, existing, now)
       : existing;
     const { dates, changes } = correctDates(
       {
@@ -625,6 +644,7 @@ export function updateTask(db: Db, id: number, input: TaskUpdate): TaskDetail {
         endedAt: afterStatus.endedAt,
         statusChangedAt: afterStatus.statusChangedAt,
       },
+      target.category,
       input,
     );
 
@@ -639,6 +659,7 @@ export function updateTask(db: Db, id: number, input: TaskUpdate): TaskDetail {
         externalId: blankToNull(input.externalId),
         externalUrl: input.externalUrl,
         position: input.position,
+        agentAllowed: input.agentAllowed,
         clientId,
         projectId,
         ...dates,
@@ -671,42 +692,51 @@ export function updateTask(db: Db, id: number, input: TaskUpdate): TaskDetail {
         .run();
     }
     if (input.tags !== undefined) setTaskTags(tx, id, input.tags);
-    if (input.closeOpenSubtasks) closeOpenSubtasks(tx, id, dates.status, now);
+    if (input.closeOpenSubtasks) closeOpenSubtasks(tx, id, target, now);
   });
   return getTask(db, id);
 }
 
 /**
- * Gives a closed task's open subtasks its status (done or cancelled), each with a history
+ * Gives a closed task's open subtasks its status (a done or cancelled one), each with a history
  * entry, so closing a task can close the work under it in one go.
  */
-function closeOpenSubtasks(tx: DbOrTx, parentId: number, status: TaskStatus, now: string): void {
-  if (!CLOSED_TASK_STATUSES.includes(status)) {
+function closeOpenSubtasks(tx: DbOrTx, parentId: number, status: StatusRow, now: string): void {
+  if (!isClosedCategory(status.category)) {
     badRequest(
       "subtasks_need_closed_task",
-      "Subtasks can only be closed with their task. Send status done or cancelled with closeOpenSubtasks.",
+      "Subtasks can only be closed with their task. Send a done or cancelled status with closeOpenSubtasks.",
     );
   }
   const open = tx
-    .select()
+    .select({ id: tasks.id })
     .from(tasks)
-    .where(and(eq(tasks.parentId, parentId), inArray(tasks.status, [...OPEN_TASK_STATUSES])))
+    .where(and(eq(tasks.parentId, parentId), statusIn(OPEN_STATUS_CATEGORIES)))
     .all();
-  for (const subtask of open) {
-    tx.update(tasks)
-      .set({ ...statusFields(subtask.status, status, subtask, now), updatedAt: now })
-      .where(eq(tasks.id, subtask.id))
-      .run();
-    tx.insert(taskEvents)
-      .values({
-        taskId: subtask.id,
-        type: "status_changed",
-        fromStatus: subtask.status,
-        toStatus: status,
-        createdAt: now,
-      })
-      .run();
-  }
+  for (const subtask of open) moveTaskToStatus(tx, subtask.id, status, now);
+}
+
+/**
+ * Moves one task to another status, with the dates that go with it and an entry in its history.
+ * Also used when a status is retired and its tasks move to another one.
+ */
+export function moveTaskToStatus(tx: DbOrTx, taskId: number, to: StatusRow, now: string): void {
+  const task = requireTaskRow(tx, taskId);
+  if (task.status === to.key) return;
+  const from = findStatus(tx, task.status)!;
+  tx.update(tasks)
+    .set({ ...statusFields(from.category, to, task, now), updatedAt: now })
+    .where(eq(tasks.id, taskId))
+    .run();
+  tx.insert(taskEvents)
+    .values({
+      taskId,
+      type: "status_changed",
+      fromStatus: task.status,
+      toStatus: to.key,
+      createdAt: now,
+    })
+    .run();
 }
 
 /** Records that a task changed without touching its fields, e.g. when its checklist changes. */

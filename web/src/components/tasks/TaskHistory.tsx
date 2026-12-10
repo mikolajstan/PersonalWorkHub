@@ -1,10 +1,11 @@
 import { Text, Timeline } from "@mantine/core";
-import { TASK_DATE_LABELS, TASK_STATUS_LABELS, type TaskEvent } from "@workhub/shared";
+import { TASK_DATE_LABELS, type TaskEvent } from "@workhub/shared";
+import { useStatuses } from "../../api/taskStatuses";
 import { formatDateTime, fromNow } from "../../lib/format";
 
 /** One line of the history, e.g. "To do to In progress" or "Started date changed from … to …". */
-function describe(event: TaskEvent): string {
-  const status = (value: TaskEvent["toStatus"]) => TASK_STATUS_LABELS[value ?? "todo"];
+function describe(event: TaskEvent, label: (key: string) => string): string {
+  const status = (value: TaskEvent["toStatus"]) => label(value ?? "todo");
   switch (event.type) {
     case "created":
       return `Created as ${status(event.toStatus)}`;
@@ -21,10 +22,12 @@ function describe(event: TaskEvent): string {
 
 /** Everything that happened to the task, oldest first, with exact times. */
 export function TaskHistory({ events }: { events: TaskEvent[] }) {
+  // Retired statuses are in the list too, so old entries keep their names.
+  const { label } = useStatuses();
   return (
     <Timeline bulletSize={12} lineWidth={2} active={events.length - 1}>
       {events.map((event) => (
-        <Timeline.Item key={event.id} title={<Text size="sm">{describe(event)}</Text>}>
+        <Timeline.Item key={event.id} title={<Text size="sm">{describe(event, label)}</Text>}>
           <Text size="xs" c="dimmed" title={fromNow(event.createdAt)}>
             {formatDateTime(event.createdAt)}
           </Text>

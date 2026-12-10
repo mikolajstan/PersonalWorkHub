@@ -22,7 +22,7 @@ import {
   IconX,
 } from "@tabler/icons-react";
 import {
-  CLOSED_TASK_STATUSES,
+  isClosedCategory,
   TASK_PRIORITIES,
   TASK_PRIORITY_LABELS,
   type TaskDetail,
@@ -32,10 +32,12 @@ import {
 import { useState, type ReactNode } from "react";
 import { useTags } from "../../api/tags";
 import { useUpdateTask } from "../../api/tasks";
+import { useStatuses } from "../../api/taskStatuses";
 import { formatDateTime, fromNow } from "../../lib/format";
 import { useDraft } from "../../lib/useDraft";
 import { EditableText } from "../EditableText";
 import { Markdown } from "../Markdown";
+import { AgentField } from "./AgentField";
 import { AlertField } from "./AlertField";
 import { ChecklistEditor } from "./ChecklistEditor";
 import { ClientProjectPicker } from "./ClientProjectPicker";
@@ -60,7 +62,8 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
   const { setStatus, dialog } = useTaskStatus(task);
   const { openTask } = useOpenTask();
   const tags = useTags();
-  const closed = CLOSED_TASK_STATUSES.includes(task.status);
+  const statuses = useStatuses();
+  const closed = isClosedCategory(task.statusCategory);
 
   return (
     <Stack gap="lg">
@@ -111,7 +114,7 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
 
       <AlertField
         remindAt={task.remindAt}
-        status={task.status}
+        closed={closed}
         onChange={(remindAt) => save({ remindAt })}
       />
 
@@ -125,6 +128,12 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
       />
 
       <LinkField url={task.externalUrl} onSave={(externalUrl) => save({ externalUrl })} />
+
+      <AgentField
+        checked={task.agentAllowed}
+        isSubtask={task.parentId !== null}
+        onChange={(agentAllowed) => save({ agentAllowed })}
+      />
 
       <Section title="Notes">
         <TaskNotes taskId={task.id} notes={task.notes} />
@@ -167,7 +176,7 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
           <Button
             variant="default"
             leftSection={<IconArrowBackUp size={16} />}
-            onClick={() => save({ status: "todo" })}
+            onClick={() => save({ status: statuses.defaultKey("todo") })}
           >
             Reopen
           </Button>
@@ -176,7 +185,7 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
             variant="default"
             color="red"
             leftSection={<IconX size={16} />}
-            onClick={() => setStatus("cancelled")}
+            onClick={() => setStatus(statuses.defaultKey("cancelled"))}
           >
             Cancel task
           </Button>

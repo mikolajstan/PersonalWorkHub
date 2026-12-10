@@ -1,8 +1,8 @@
 import {
-  CLOSED_TASK_STATUSES,
+  isClosedCategory,
   TASK_PRIORITIES,
   TASK_PRIORITY_LABELS,
-  TASK_STATUS_LABELS,
+  type StatusCategory,
   type TaskPriority,
   type TaskStatus,
 } from "./domain";
@@ -25,6 +25,7 @@ export const TASK_GROUPING_LABELS: Record<TaskGrouping, string> = {
 export type GroupableTask = Pick<
   Task,
   | "status"
+  | "statusCategory"
   | "effectivePriority"
   | "dueDate"
   | "clientId"
@@ -54,10 +55,18 @@ export interface GroupingOptions {
   today: string;
   /** Group ids in the order Settings gives them. Client and project sections follow it. */
   groupOrder?: readonly number[];
+  /** The statuses as Settings lists them, for status sections' labels and order. */
+  statuses?: readonly { key: string; label: string; position: number }[];
 }
 
-/** Statuses in the order their sections appear: what's moving first. */
-const STATUS_ORDER: readonly TaskStatus[] = ["in_progress", "waiting", "todo", "done", "cancelled"];
+/** Status categories in the order their sections appear: what's moving first. */
+const CATEGORY_ORDER: readonly StatusCategory[] = [
+  "in_progress",
+  "waiting",
+  "todo",
+  "done",
+  "cancelled",
+];
 
 /** "2026-12-07" plus 7 days. Dates are plain calendar days, so this works in UTC. */
 function addDays(date: string, days: number): string {
@@ -74,7 +83,7 @@ function addDays(date: string, days: number): string {
 export function groupTasks<T extends GroupableTask>(
   tasks: readonly T[],
   by: TaskGrouping,
-  { today, groupOrder = [] }: GroupingOptions,
+  { today, groupOrder = [], statuses = [] }: GroupingOptions,
 ): TaskSection<T>[] {
   if (by === "none") return tasks.length ? [{ key: "all", label: "", tasks: [...tasks] }] : [];
 
@@ -105,15 +114,19 @@ export function groupTasks<T extends GroupableTask>(
         break;
       }
       case "status": {
-        const { status } = task;
-        add(task, { key: `status:${status}`, label: TASK_STATUS_LABELS[status], status }, [
-          STATUS_ORDER.indexOf(status),
+        // By category (what's moving first), then in the order Settings lists the statuses.
+        const { status, statusCategory } = task;
+        const known = statuses.find((s) => s.key === status);
+        add(task, { key: `status:${status}`, label: known?.label ?? status, status }, [
+          CATEGORY_ORDER.indexOf(statusCategory),
+          known?.position ?? 0,
+          status,
         ]);
         break;
       }
       case "due": {
         const due = task.dueDate;
-        const closed = CLOSED_TASK_STATUSES.includes(task.status);
+        const closed = isClosedCategory(task.statusCategory);
         if (due === null) add(task, { key: "due:none", label: "No due date" }, [5]);
         else if (due < today && closed) add(task, { key: "due:earlier", label: "Earlier" }, [1]);
         else if (due < today) add(task, { key: "due:overdue", label: "Overdue", late: true }, [0]);

@@ -7,11 +7,14 @@ import {
   listOf,
   TimestampSchema,
 } from "./common";
-import { TASK_DATE_FIELDS, TASK_EVENT_TYPES, TASK_PRIORITIES, TASK_STATUSES } from "./domain";
+import { STATUS_KEY_PATTERN, TASK_DATE_FIELDS, TASK_EVENT_TYPES, TASK_PRIORITIES } from "./domain";
+import { StatusCategorySchema } from "./task-statuses";
 
-export const TaskStatusSchema = z.enum(TASK_STATUSES).meta({
+export const TaskStatusSchema = z.string().regex(STATUS_KEY_PATTERN).meta({
   id: "TaskStatus",
-  description: "Where the task is in its lifecycle.",
+  description:
+    "Where the task is in its lifecycle: the key of one of the statuses from GET /api/task-statuses. The built-in ones are todo, in_progress, waiting, done and cancelled; Settings can add more.",
+  example: "in_progress",
 });
 
 export const TaskPrioritySchema = z.enum(TASK_PRIORITIES).meta({
@@ -38,6 +41,9 @@ export const TaskSchema = z
     id: IdSchema,
     title: z.string(),
     status: TaskStatusSchema,
+    statusCategory: StatusCategorySchema.meta({
+      description: "What the task's status means to the app (open, closed, started...). Read-only.",
+    }),
     priority: TaskPrioritySchema,
     effectivePriority: TaskPrioritySchema.meta({
       description:
@@ -63,12 +69,17 @@ export const TaskSchema = z
       .nullable()
       .meta({ description: "Link to this task in another system." }),
     position: z.number(),
+    agentAllowed: z.boolean().meta({
+      description:
+        "Marked as work an AI agent may do. Each task and subtask is marked on its own: marking a task doesn't cover its subtasks.",
+    }),
 
     tags: z.array(TaskTagSchema),
     checklistProgress: ProgressSchema,
     subtaskProgress: ProgressSchema.meta({ description: "Closed subtasks out of all subtasks." }),
     isStuck: z.boolean().meta({
-      description: "In progress or waiting, with no status change for 14 days or more.",
+      description:
+        "In a status that counts for stuck (in progress and waiting ones by default), with no status change for the number of days set in Settings (14 by default).",
     }),
 
     createdAt: TimestampSchema.meta({ description: "When the task was created, or as corrected." }),
@@ -204,6 +215,9 @@ const taskFields = {
     .array(z.string().trim().min(1).max(50))
     .max(20)
     .meta({ description: "Tag names. Tags that don't exist yet are created." }),
+  agentAllowed: z.boolean().meta({
+    description: "Marks the task as work an AI agent may do. Off by default.",
+  }),
 };
 
 export const TaskCreateSchema = z
@@ -219,6 +233,7 @@ export const TaskCreateSchema = z
     externalId: taskFields.externalId.optional(),
     externalUrl: taskFields.externalUrl.optional(),
     tags: taskFields.tags.optional(),
+    agentAllowed: taskFields.agentAllowed.optional(),
     checklist: z
       .array(z.string().trim().min(1).max(500))
       .max(100)
@@ -241,10 +256,11 @@ export const TaskUpdateSchema = z
     externalId: taskFields.externalId.optional(),
     externalUrl: taskFields.externalUrl.optional(),
     tags: taskFields.tags.optional().meta({ description: "Replaces all of the task's tags." }),
+    agentAllowed: taskFields.agentAllowed.optional(),
     position: z.number().optional(),
     closeOpenSubtasks: z.boolean().optional().meta({
       description:
-        "true: give the task's open subtasks the task's new status too (done or cancelled), each with its own history entry. Only for a task that is done or cancelled after the change (error subtasks_need_closed_task). Without it, open subtasks stay open, and the open view lists them on their own.",
+        "true: give the task's open subtasks the task's new status too (a done or cancelled one), each with its own history entry. Only for a task that is closed after the change (error subtasks_need_closed_task). Without it, open subtasks stay open, and the open view lists them on their own.",
     }),
     createdAt: correctedDate.optional().meta({ description: "Correct when the task was created." }),
     startedAt: correctedDate.nullable().optional().meta({
@@ -282,12 +298,15 @@ export type TaskSort = (typeof TASK_SORTS)[number];
 export const TaskListQuerySchema = z.object({
   view: z.enum(TASK_VIEWS).optional().meta({
     description:
-      "open: not done or cancelled (default); an open subtask of a done or cancelled task is listed on its own here. today: open and due today or earlier. upcoming: open and due in the next 7 days. stuck: in progress or waiting without a status change for the number of days set in Settings (14 by default). closed: done or cancelled. all: everything.",
+      "open: in an open status (todo, in progress or waiting categories; the default); an open subtask of a closed task is listed on its own here. today: open and due today or earlier. upcoming: open and due in the next 7 days. stuck: in a status that counts for stuck, without a status change for the number of days set in Settings (14 by default). closed: in a done or cancelled status. all: everything.",
   }),
   status: z
     .union([TaskStatusSchema, z.array(TaskStatusSchema)])
     .optional()
     .meta({ description: "Only these statuses. Repeat the parameter for several." }),
+  agentAllowed: z.enum(["true", "false"]).optional().meta({
+    description: "true: only tasks marked as work an AI agent may do. false: only the others.",
+  }),
   priority: TaskPrioritySchema.optional(),
   groupId: IdQuerySchema.optional(),
   clientId: IdQuerySchema.optional(),

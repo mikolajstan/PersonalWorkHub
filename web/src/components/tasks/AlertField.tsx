@@ -1,7 +1,6 @@
 import { Anchor, Button, Group, Stack, Text } from "@mantine/core";
 import { DateTimePicker } from "@mantine/dates";
 import { IconBell } from "@tabler/icons-react";
-import { CLOSED_TASK_STATUSES, type TaskStatus } from "@workhub/shared";
 import dayjs from "dayjs";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
@@ -29,18 +28,18 @@ const earliestAlert = () => dayjs().add(1, "minute").startOf("minute");
  */
 export function AlertField({
   remindAt,
-  status,
+  closed,
   onChange,
 }: {
   remindAt: string | null;
-  /** The task's status: the snooze buttons are only for open tasks. */
-  status: TaskStatus;
+  /** Whether the task is done or cancelled: the snooze buttons are only for open tasks. */
+  closed: boolean;
   onChange: (remindAt: string | null) => void;
 }) {
   const { state } = useNotificationPermission();
   const now = useNow(30_000);
   const passed = remindAt !== null && new Date(remindAt) <= now;
-  const open = !CLOSED_TASK_STATUSES.includes(status);
+  const open = !closed;
   const snooze = (later: dayjs.Dayjs) => onChange(later.second(0).millisecond(0).toISOString());
 
   const { pickerProps, submitButtonProps } = usePickerDraft({

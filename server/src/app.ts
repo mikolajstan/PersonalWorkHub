@@ -17,6 +17,7 @@ import { healthRoutes } from "./routes/health";
 import { notificationRoutes } from "./routes/notifications";
 import { projectRoutes } from "./routes/projects";
 import { settingsRoutes } from "./routes/settings";
+import { taskStatusRoutes } from "./routes/task-statuses";
 import { tagRoutes } from "./routes/tags";
 import { taskRoutes } from "./routes/tasks";
 
@@ -51,6 +52,7 @@ export function createApp({ db, config, logRequests = true }: AppOptions): expre
   projectRoutes(api, { db });
   groupRoutes(api, { db });
   tagRoutes(api, { db });
+  taskStatusRoutes(api, { db });
   settingsRoutes(api, { db });
   dashboardRoutes(api, { db });
   notificationRoutes(api, { db });
