@@ -4,6 +4,7 @@ import path from "node:path";
 import { createApp } from "./app";
 import { loadConfig, loadEnvFile } from "./config";
 import { openDatabase } from "./db";
+import { copyDatabase } from "./db/copy";
 import { log, logError, setLogRetentionDays, startLogFiles, stopLogFiles } from "./lib/log";
 import { getSettings } from "./services/settings";
 
@@ -12,6 +13,12 @@ const config = loadConfig();
 // The log files start first, so the database's messages are in them too. How many days of files
 // to keep is a setting in the database, so old files are only cleared once it's open.
 if (config.logDir) startLogFiles(config.logDir);
+// The first time npm run dev starts, the dev database begins as a copy of the live one.
+const copiedLive =
+  config.database === "dev" &&
+  !existsSync(config.databasePath) &&
+  existsSync(config.liveDatabasePath);
+if (copiedLive) await copyDatabase(config.liveDatabasePath, config.databasePath);
 const { db, sqlite } = openDatabase(config.databasePath);
 const { logRetentionDays } = getSettings(db);
 setLogRetentionDays(logRetentionDays);
@@ -33,7 +40,11 @@ const server = app.listen(config.port, config.host, (error) => {
     : config.host;
   const url = `http://${shownHost}:${config.port}`;
   log(`Work Hub API: ${url}/api (docs at ${url}/api/docs)`);
-  log(`Database:     ${config.databasePath}`);
+  log(`Database:     ${config.databasePath} (${config.database})`);
+  if (copiedLive)
+    log(`              made now as a copy of the live one (npm run db:copy-live does it again)`);
+  if (config.database === "dev")
+    log(`              npm run dev --db=prod opens the live one instead`);
   if (config.webDevPort) {
     log(
       `Web app:      http://${shownHost}:${config.webDevPort} (pages on port ${config.port} go there)`,

@@ -5,11 +5,22 @@ import { LOG_LEVELS, type LogLevel } from "@workhub/shared";
 /** The repository root (this file is in server/src). */
 export const ROOT_DIR = path.resolve(import.meta.dirname, "../..");
 
+/**
+ * Which database the server opens: the live one with your real data (npm start), or the dev
+ * one, a copy to try changes on (npm run dev, unless started with --db=prod).
+ */
+export const DATABASES = ["live", "dev"] as const;
+export type DatabaseName = (typeof DATABASES)[number];
+
 export interface Config {
   host: string;
   port: number;
+  /** Which database is open: "dev" under npm run dev (scripts/dev.mjs sets WORKHUB_DB). */
+  database: DatabaseName;
   /** Absolute path of the SQLite file, or ":memory:" for a throwaway database (used in tests). */
   databasePath: string;
+  /** Where the live database is, also when the dev one is open: the dev one starts as its copy. */
+  liveDatabasePath: string;
   /** Host names allowed in the Host header, in addition to localhost. See http/host-check.ts. */
   allowedHosts: string[];
   /** Folder with the built web app (npm run build). Served by the API server when it exists. */
@@ -40,11 +51,18 @@ const WEB_DEV_PORT = 5310;
 
 /** Builds the configuration from environment variables, falling back to defaults. */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
-  const databasePath = env.DATABASE_PATH ?? "data/workhub.sqlite";
+  const database = parseDatabase(env.WORKHUB_DB);
+  const resolve = (file: string) => (file === ":memory:" ? file : path.resolve(ROOT_DIR, file));
+  const liveDatabasePath = resolve(env.DATABASE_PATH ?? "data/workhub.sqlite");
   return {
     host: env.HOST ?? "127.0.0.1",
     port: parsePort(env.PORT, 4310),
-    databasePath: databasePath === ":memory:" ? databasePath : path.resolve(ROOT_DIR, databasePath),
+    database,
+    databasePath:
+      database === "dev"
+        ? resolve(env.DEV_DATABASE_PATH ?? "data/workhub-dev.sqlite")
+        : liveDatabasePath,
+    liveDatabasePath,
     allowedHosts: (env.ALLOWED_HOSTS ?? "")
       .split(",")
       .map((host) => host.trim())
@@ -56,6 +74,16 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     logLevel: parseLogLevel(env.LOG_LEVEL),
     logDir: env.LOG_DIR === "" ? null : path.resolve(ROOT_DIR, env.LOG_DIR ?? "data/logs"),
   };
+}
+
+function parseDatabase(value: string | undefined): DatabaseName {
+  if (value === undefined || value === "") return "live";
+  // "prod" is what --db=prod sends; it's the live database.
+  const name = value.toLowerCase() === "prod" ? "live" : value.toLowerCase();
+  if (!(DATABASES as readonly string[]).includes(name)) {
+    throw new Error(`The database must be dev or prod (live), got "${value}"`);
+  }
+  return name as DatabaseName;
 }
 
 function parsePort(value: string | undefined, fallback: number): number {
