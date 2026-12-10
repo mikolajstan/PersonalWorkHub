@@ -18,3 +18,4 @@ export * from "./task-sections";
 export * from "./settings";
 export * from "./dashboard";
 export * from "./notifications";
+export * from "./terminal";

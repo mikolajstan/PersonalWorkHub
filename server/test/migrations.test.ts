@@ -220,3 +220,16 @@ describe("migration 0010: log retention setting", () => {
     ).toEqual({ stuck_after_days: 7, log_retention_days: 14 });
   });
 });
+
+describe("migration 0011: terminal module switch", () => {
+  it("keeps the settings row, with the terminal on", () => {
+    const { sqlite, runTheRest } = migratedUpTo("0011_terminal");
+    sqlite.exec("UPDATE settings SET log_retention_days = 30");
+
+    runTheRest();
+
+    expect(
+      sqlite.prepare("SELECT log_retention_days, terminal_enabled FROM settings").get(),
+    ).toEqual({ log_retention_days: 30, terminal_enabled: 1 });
+  });
+});

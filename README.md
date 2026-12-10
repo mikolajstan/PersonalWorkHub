@@ -2,7 +2,7 @@
 
 A local personal dashboard for managing projects, clients and everyday tasks. It runs on your own computer, in the browser, on macOS, Windows or Linux.
 
-What it does, and why, is described in [docs/spec.md](docs/spec.md). All three steps of the first version are done: tasks (with checklists, subtasks, tags and their history), clients, projects, passports, alerts, the dashboard and settings all work. What changed in each version is in [CHANGES.md](CHANGES.md).
+What it does, and why, is described in [docs/spec.md](docs/spec.md). All three steps of the first version are done: tasks (with checklists, subtasks, tags and their history), clients, projects, passports, alerts, the dashboard and settings all work. What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
 Nothing is ever deleted: tasks are cancelled, and groups, clients, projects and tags are marked as deleted and can be restored (turn on **Show deleted**).
 
@@ -60,6 +60,18 @@ Debug entries are left out unless you switch them on: the requests the app makes
 
 In `.env`, `LOG_DIR` moves the log files (empty turns them off).
 
+## The terminal
+
+The terminal button in the top bar (between the colour scheme switch and the bell) opens a terminal window over the app. It's a real shell on this computer, started in the app's folder, and it starts `claude` right away, so you can steer an agent without leaving the app: for example, ask it to read an issue with `gh`, add a task for it, and start working. It uses your own Claude login and subscription, not API tokens.
+
+- Each chat gets its own terminal. The list beside it shows the open ones and your earlier claude chats in this folder (read from `~/.claude/projects`); pick one to resume it, or start a **New chat**.
+- Hiding the window keeps everything running, and so does a server restart: the terminals live in a small process of their own (the terminal host), which `npm run dev`'s restarts don't touch. Stopping the app with `Ctrl+C` closes them.
+- claude in the terminal gets `WORKHUB_API_URL` (this app's API) and `WORKHUB_DATABASE` (`live` or `dev`), and [CLAUDE.md](CLAUDE.md) tells it how to add and update tasks. When something other than the app changes data through the API, the open pages reload it at once.
+- In `.env`, `TERMINAL_FOLDER` sets the folder it starts in and `TERMINAL_COMMAND` what it runs (empty for just the shell).
+- **Settings → Modules** switches it off: the button goes, and open terminals close.
+
+It needs [node-pty](https://github.com/microsoft/node-pty), which `npm install` sets up (ready-made on macOS and Windows, built on Linux). If that fails, the app still works, and the button explains why the terminal can't run.
+
 ## Your data
 
 Everything is stored in one file: `data/workhub.sqlite`, the live database. It's ignored by Git, so it never ends up on GitHub. To back it up, stop the app and copy the file. To start over, stop the app and delete it.
@@ -99,7 +111,7 @@ In development, Vite serves the web app on port 5310 and forwards every `/api` r
 
 - `master` holds the latest release. `develop` collects the work for the next one.
 - Each piece of work gets its own branch from `develop`, named like `fix/alert-times` or `feature/my-day`, and goes back into `develop` through a pull request.
-- A release raises the version in every `package.json` (the root and the three packages, so they stay the same) and adds a section to [CHANGES.md](CHANGES.md). Then `develop` is merged into `master`.
+- A release raises the version in every `package.json` (the root and the three packages, so they stay the same) and adds a section to [CHANGELOG.md](CHANGELOG.md). Then `develop` is merged into `master`.
 
 ### Changing the database
 
@@ -114,3 +126,5 @@ A migration can also change data, for example to fill a new column. Add the SQL 
 ## Security
 
 There's no login yet, so the server only accepts connections from this computer (`127.0.0.1`) and only answers requests addressed to `localhost`. Don't change `HOST` in `.env` to share it on a network until the app has logins.
+
+The terminal runs commands as you, so it's stricter still. It only opens from this app's own page on this computer, whatever `HOST` says: the connection must come from this computer, be addressed to `localhost`, and come from the app's page (other web sites open in your browser can't connect). The terminal host only answers this server, which proves itself with a secret kept in a file only you can read.

@@ -34,8 +34,20 @@ const logRetentionDays = z
     example: 14,
   });
 
+const terminalEnabled = z.boolean().meta({
+  description:
+    "Whether the terminal module is on: a button in the top bar that opens shells on this computer running claude, one per chat (see GET /api/terminal). Off, the button is gone and the terminal can't open.",
+  example: true,
+});
+
 export const SettingsSchema = z
-  .object({ stuckAfterDays, logLevel, logRetentionDays, updatedAt: TimestampSchema })
+  .object({
+    stuckAfterDays,
+    logLevel,
+    logRetentionDays,
+    terminalEnabled,
+    updatedAt: TimestampSchema,
+  })
   .meta({ id: "Settings", description: "Settings for the whole app." });
 export type Settings = z.infer<typeof SettingsSchema>;
 
@@ -44,6 +56,7 @@ export const SettingsUpdateSchema = z
     stuckAfterDays: stuckAfterDays.optional(),
     logLevel: logLevel.optional(),
     logRetentionDays: logRetentionDays.optional(),
+    terminalEnabled: terminalEnabled.optional(),
   })
   .meta({ id: "SettingsUpdate" });
 export type SettingsUpdate = z.infer<typeof SettingsUpdateSchema>;

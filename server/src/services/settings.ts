@@ -16,6 +16,7 @@ export function getSettings(db: DbOrTx): Settings {
     stuckAfterDays: row.stuckAfterDays,
     logLevel: getLogLevel(),
     logRetentionDays: row.logRetentionDays,
+    terminalEnabled: row.terminalEnabled,
     updatedAt: row.updatedAt,
   };
 }

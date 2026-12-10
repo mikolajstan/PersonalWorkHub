@@ -22,9 +22,10 @@ export default defineConfig(({ mode }) => {
       port: 5310,
       // In development the page comes from Vite (port 5310) and the data from the API server
       // (port 4310). Vite forwards every /api request to the API server, so the browser only
-      // ever talks to one address, exactly like in production.
+      // ever talks to one address, exactly like in production. That includes the terminal's
+      // WebSocket (/api/terminal), hence ws.
       proxy: {
-        "/api": `http://127.0.0.1:${apiPort}`,
+        "/api": { target: `http://127.0.0.1:${apiPort}`, ws: true },
       },
     },
   };

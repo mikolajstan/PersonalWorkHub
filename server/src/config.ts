@@ -1,4 +1,6 @@
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { LOG_LEVELS, type LogLevel } from "@workhub/shared";
 
@@ -40,6 +42,22 @@ export interface Config {
    * are kept is a setting (Settings, or logRetentionDays in /api/settings).
    */
   logDir: string | null;
+  terminal: TerminalConfig;
+}
+
+/** The in-app terminal (src/terminal). It's switched on and off in Settings. */
+export interface TerminalConfig {
+  /** The folder it starts in: TERMINAL_FOLDER, or the repository root. */
+  folder: string;
+  /** What it runs when it opens: TERMINAL_COMMAND, or claude. Empty means just the shell. */
+  command: string;
+  /**
+   * Where the terminal host listens: a socket file (a named pipe on Windows) only you can open.
+   * The host is a separate process that owns the terminal, so it outlives server restarts.
+   */
+  socketPath: string;
+  /** A file with the secret the host asks for, so only this server can talk to it. */
+  tokenPath: string;
 }
 
 /** Reads a .env file at the repository root into process.env, if there is one. */
@@ -64,9 +82,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       `DEV_DATABASE_PATH and DATABASE_PATH are the same file (${liveDatabasePath}). The dev database must be a separate file, so development never changes the live data.`,
     );
   }
+  const port = parsePort(env.PORT, 4310);
   return {
     host: env.HOST ?? "127.0.0.1",
-    port: parsePort(env.PORT, 4310),
+    port,
     database: development ? "dev" : "live",
     databasePath: development ? devDatabasePath : liveDatabasePath,
     liveDatabasePath,
@@ -80,6 +99,28 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     version: readVersion(),
     logLevel: parseLogLevel(env.LOG_LEVEL),
     logDir: env.LOG_DIR === "" ? null : path.resolve(ROOT_DIR, env.LOG_DIR ?? "data/logs"),
+    terminal: terminalConfig(env, development ? "dev" : "live", port),
+  };
+}
+
+function terminalConfig(env: NodeJS.ProcessEnv, database: DatabaseName, port: number) {
+  const folder = env.TERMINAL_FOLDER?.trim()
+    ? path.resolve(ROOT_DIR, env.TERMINAL_FOLDER.trim().replace(/^~(?=$|[\\/])/, os.homedir()))
+    : ROOT_DIR;
+  // One host per copy of the app and database, so dev and live never share a terminal.
+  const id = createHash("sha256")
+    .update(`${ROOT_DIR}|${database}|${port}`)
+    .digest("hex")
+    .slice(0, 12);
+  const name = `workhub-terminal-${id}`;
+  return {
+    folder,
+    command: env.TERMINAL_COMMAND ?? "claude",
+    socketPath:
+      process.platform === "win32"
+        ? `\\\\.\\pipe\\${name}`
+        : path.join(os.tmpdir(), `${name}.sock`),
+    tokenPath: path.join(os.tmpdir(), `${name}.token`),
   };
 }
 
