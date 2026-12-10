@@ -4,30 +4,27 @@ import path from "node:path";
 import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { loadConfig } from "../src/config";
-import { copyDatabase } from "../src/db/copy";
+import { copyDatabase, copyLiveIntoDev } from "../src/db/copy";
 
 describe("which database", () => {
-  it("is the live one unless the dev one is asked for", () => {
-    const live = loadConfig({});
+  it("is the dev one under npm run dev, and the live one otherwise", () => {
+    const live = loadConfig({ npm_lifecycle_event: "start" });
     expect(live.database).toBe("live");
     expect(live.databasePath).toMatch(/data[\\/]workhub\.sqlite$/);
 
-    const dev = loadConfig({ WORKHUB_DB: "dev" });
+    const dev = loadConfig({ npm_lifecycle_event: "dev" });
     expect(dev.database).toBe("dev");
     expect(dev.databasePath).toMatch(/data[\\/]workhub-dev\.sqlite$/);
     expect(dev.liveDatabasePath).toBe(live.databasePath);
-
-    expect(loadConfig({ WORKHUB_DB: "prod" }).database).toBe("live");
   });
 
-  it("can be moved with DATABASE_PATH and DEV_DATABASE_PATH", () => {
+  it("can be moved with DATABASE_PATH and DEV_DATABASE_PATH, but never to the same file", () => {
     const env = { DATABASE_PATH: "data/real.sqlite", DEV_DATABASE_PATH: "data/try.sqlite" };
     expect(loadConfig(env).databasePath).toMatch(/real\.sqlite$/);
-    expect(loadConfig({ ...env, WORKHUB_DB: "dev" }).databasePath).toMatch(/try\.sqlite$/);
-  });
-
-  it("refuses a name it doesn't know", () => {
-    expect(() => loadConfig({ WORKHUB_DB: "staging" })).toThrow(/dev or prod/);
+    expect(loadConfig({ ...env, npm_lifecycle_event: "dev" }).databasePath).toMatch(/try\.sqlite$/);
+    expect(() =>
+      loadConfig({ DATABASE_PATH: "data/one.sqlite", DEV_DATABASE_PATH: "./data/one.sqlite" }),
+    ).toThrow(/same file/);
   });
 });
 
@@ -67,6 +64,20 @@ describe("copyDatabase", () => {
     expect(count(dev)).toBe(2);
     expect(count(previous!)).toBe(1);
     expect(existsSync(`${dev}.partial`)).toBe(false);
+  });
+
+  it("only copies the live database into the dev one, never onto itself", async () => {
+    const live = path.join(dir, "workhub.sqlite");
+    const dev = path.join(dir, "workhub-dev.sqlite");
+    const server = new Database(live);
+    server.exec("CREATE TABLE tasks (title TEXT); INSERT INTO tasks VALUES ('real');");
+    server.close();
+
+    await copyLiveIntoDev({ liveDatabasePath: live, devDatabasePath: dev });
+    expect(count(dev)).toBe(1);
+    await expect(copyDatabase(live, path.join(dir, ".", "workhub.sqlite"))).rejects.toThrow(
+      /onto itself/,
+    );
   });
 
   it("says so when there's nothing to copy", async () => {

@@ -182,7 +182,7 @@ The app is expected to stay open in a browser tab during the workday (a pinned t
 ## 10. Security and privacy
 
 - Data stays on this computer, in one SQLite file (`data/workhub.sqlite`). Back it up by copying that file while the app is stopped.
-- Development (`npm run dev`) works on a copy, `data/workhub-dev.sqlite`, made from the live database the first time and with `npm run db:copy-live`. `npm run dev --db=prod` opens the live one. `/api/health` says which is open (`database: live` or `dev`), and the top bar shows **Dev data** for the copy.
+- Development (`npm run dev`) works on a copy, `data/workhub-dev.sqlite`, made from the live database the first time and with `npm run db:copy-live`. `npm run dev --db=prod` makes a fresh copy first. Development never opens the live file, and nothing is copied from dev to live. `/api/health` says which is open (`database: live` or `dev`), and the top bar shows **Dev data** for the copy.
 - There is no login yet, so the server only listens on `127.0.0.1` and only answers requests addressed to `localhost` (this blocks other web pages from reading it through DNS rebinding).
 - Before the app goes on a server, it needs logins (and then profiles), HTTPS, and API keys for integrations.
 

@@ -4,7 +4,7 @@ import path from "node:path";
 import { createApp } from "./app";
 import { loadConfig, loadEnvFile } from "./config";
 import { openDatabase } from "./db";
-import { copyDatabase } from "./db/copy";
+import { copyLiveIntoDev } from "./db/copy";
 import { log, logError, setLogRetentionDays, startLogFiles, stopLogFiles } from "./lib/log";
 import { getSettings } from "./services/settings";
 
@@ -18,7 +18,7 @@ const copiedLive =
   config.database === "dev" &&
   !existsSync(config.databasePath) &&
   existsSync(config.liveDatabasePath);
-if (copiedLive) await copyDatabase(config.liveDatabasePath, config.databasePath);
+if (copiedLive) await copyLiveIntoDev(config);
 const { db, sqlite } = openDatabase(config.databasePath);
 const { logRetentionDays } = getSettings(db);
 setLogRetentionDays(logRetentionDays);
@@ -41,10 +41,10 @@ const server = app.listen(config.port, config.host, (error) => {
   const url = `http://${shownHost}:${config.port}`;
   log(`Work Hub API: ${url}/api (docs at ${url}/api/docs)`);
   log(`Database:     ${config.databasePath} (${config.database})`);
-  if (copiedLive)
-    log(`              made now as a copy of the live one (npm run db:copy-live does it again)`);
-  if (config.database === "dev")
-    log(`              npm run dev --db=prod opens the live one instead`);
+  if (copiedLive) log(`              made now as a copy of the live data`);
+  if (config.database === "dev") {
+    log(`              npm run dev --db=prod starts on a fresh copy of the live data`);
+  }
   if (config.webDevPort) {
     log(
       `Web app:      http://${shownHost}:${config.webDevPort} (pages on port ${config.port} go there)`,

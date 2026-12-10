@@ -17,9 +17,9 @@ A separate database for development.
 ### Added
 
 - **`npm run dev` works on a dev database**, `data/workhub-dev.sqlite`, so trying things out never touches the real data. The first time, it's made as a copy of the live database (`data/workhub.sqlite`). The top bar shows **Dev data** while it's open, and `/api/health` says `database: dev`.
-- **`npm run dev --db=prod`** opens the live database in development mode instead (`npm run dev -- --db=prod` works too). `npm start` always uses the live one.
+- **`npm run dev --db=prod`** first makes the dev database a fresh copy of the live data, then starts on it (`npm run dev -- --db=prod` works too). Development mode never opens the live database, and nothing is ever copied from dev to live; `npm start` always uses the live one.
 - **`npm run db:copy-live`** makes the dev database a fresh copy of the live one, safely even while `npm start` runs. The old copy is kept as `data/workhub-dev.previous.sqlite`. It refuses to run while `npm run dev` has the dev database open.
-- `DEV_DATABASE_PATH` in `.env` moves the dev database, like `DATABASE_PATH` moves the live one.
+- `DEV_DATABASE_PATH` in `.env` moves the dev database, like `DATABASE_PATH` moves the live one. The server refuses to start if both name the same file.
 
 ## 0.8.0 (2026-12-10)
 

@@ -1,5 +1,7 @@
 import { existsSync, renameSync, rmSync } from "node:fs";
+import path from "node:path";
 import Database from "better-sqlite3";
+import type { Config } from "../config";
 
 /** The files SQLite keeps next to a database in WAL mode, with changes not yet in the file. */
 const SIDE_FILES = ["-wal", "-shm"];
@@ -12,6 +14,8 @@ const SIDE_FILES = ["-wal", "-shm"];
  * Don't run it while a server has `to` open: that server would go on with the old file.
  */
 export async function copyDatabase(from: string, to: string): Promise<{ previous: string | null }> {
+  if (path.resolve(from) === path.resolve(to))
+    throw new Error("A database can't be copied onto itself");
   if (!existsSync(from)) throw new Error(`There's no database at ${from}`);
   const partial = `${to}.partial`;
   rmSync(partial, { force: true });
@@ -34,4 +38,15 @@ export async function copyDatabase(from: string, to: string): Promise<{ previous
   }
   renameSync(partial, to);
   return { previous };
+}
+
+/**
+ * Makes the dev database a copy of the live one. This is the only copy the app makes, and it only
+ * goes this way: nothing done on the dev database ever reaches the live one. The live file is
+ * only read.
+ */
+export function copyLiveIntoDev(
+  config: Pick<Config, "liveDatabasePath" | "devDatabasePath">,
+): Promise<{ previous: string | null }> {
+  return copyDatabase(config.liveDatabasePath, config.devDatabasePath);
 }
