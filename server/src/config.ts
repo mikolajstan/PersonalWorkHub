@@ -5,11 +5,24 @@ import { LOG_LEVELS, type LogLevel } from "@workhub/shared";
 /** The repository root (this file is in server/src). */
 export const ROOT_DIR = path.resolve(import.meta.dirname, "../..");
 
+/**
+ * Which database the server opens: the live one with your real data (npm start), or the dev
+ * one, a copy to try changes on (npm run dev). Development mode never opens the live one: data
+ * only ever goes from live to dev (npm run db:copy-live), never back.
+ */
+export type DatabaseName = "live" | "dev";
+
 export interface Config {
   host: string;
   port: number;
+  /** Which database is open: always "dev" under npm run dev, "live" otherwise. */
+  database: DatabaseName;
   /** Absolute path of the SQLite file, or ":memory:" for a throwaway database (used in tests). */
   databasePath: string;
+  /** The live database's file, also under npm run dev: the dev one is made as its copy. */
+  liveDatabasePath: string;
+  /** The dev database's file. */
+  devDatabasePath: string;
   /** Host names allowed in the Host header, in addition to localhost. See http/host-check.ts. */
   allowedHosts: string[];
   /** Folder with the built web app (npm run build). Served by the API server when it exists. */
@@ -40,18 +53,30 @@ const WEB_DEV_PORT = 5310;
 
 /** Builds the configuration from environment variables, falling back to defaults. */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
-  const databasePath = env.DATABASE_PATH ?? "data/workhub.sqlite";
+  // npm tells a script its own name; "dev" is the server's `npm run dev` (server/package.json),
+  // which is also what the root `npm run dev` runs. It always gets the dev database.
+  const development = env.npm_lifecycle_event === "dev";
+  const resolve = (file: string) => (file === ":memory:" ? file : path.resolve(ROOT_DIR, file));
+  const liveDatabasePath = resolve(env.DATABASE_PATH ?? "data/workhub.sqlite");
+  const devDatabasePath = resolve(env.DEV_DATABASE_PATH ?? "data/workhub-dev.sqlite");
+  if (devDatabasePath === liveDatabasePath && liveDatabasePath !== ":memory:") {
+    throw new Error(
+      `DEV_DATABASE_PATH and DATABASE_PATH are the same file (${liveDatabasePath}). The dev database must be a separate file, so development never changes the live data.`,
+    );
+  }
   return {
     host: env.HOST ?? "127.0.0.1",
     port: parsePort(env.PORT, 4310),
-    databasePath: databasePath === ":memory:" ? databasePath : path.resolve(ROOT_DIR, databasePath),
+    database: development ? "dev" : "live",
+    databasePath: development ? devDatabasePath : liveDatabasePath,
+    liveDatabasePath,
+    devDatabasePath,
     allowedHosts: (env.ALLOWED_HOSTS ?? "")
       .split(",")
       .map((host) => host.trim())
       .filter(Boolean),
     webDistDir: path.join(ROOT_DIR, "web", "dist"),
-    // npm tells a script its own name; "dev" is the server's `npm run dev` (see server/package.json).
-    webDevPort: env.npm_lifecycle_event === "dev" ? WEB_DEV_PORT : null,
+    webDevPort: development ? WEB_DEV_PORT : null,
     version: readVersion(),
     logLevel: parseLogLevel(env.LOG_LEVEL),
     logDir: env.LOG_DIR === "" ? null : path.resolve(ROOT_DIR, env.LOG_DIR ?? "data/logs"),

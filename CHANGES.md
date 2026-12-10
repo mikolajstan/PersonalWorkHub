@@ -10,6 +10,17 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 0.8.1 (2026-12-10)
+
+A separate database for development.
+
+### Added
+
+- **`npm run dev` works on a dev database**, `data/workhub-dev.sqlite`, so trying things out never touches the real data. The first time, it's made as a copy of the live database (`data/workhub.sqlite`). The top bar shows **Dev data** while it's open, and `/api/health` says `database: dev`.
+- **`npm run dev --db=prod`** first makes the dev database a fresh copy of the live data, then starts on it (`npm run dev -- --db=prod` works too). Development mode never opens the live database, and nothing is ever copied from dev to live; `npm start` always uses the live one.
+- **`npm run db:copy-live`** makes the dev database a fresh copy of the live one, safely even while `npm start` runs. The old copy is kept as `data/workhub-dev.previous.sqlite`. It refuses to run while `npm run dev` has the dev database open.
+- `DEV_DATABASE_PATH` in `.env` moves the dev database, like `DATABASE_PATH` moves the live one. The server refuses to start if both name the same file.
+
 ## 0.8.0 (2026-12-10)
 
 Every change to a task is recorded and logged, and Settings shows the latest ones (follow-up to issue #4).

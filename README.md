@@ -21,6 +21,8 @@ Then open **http://localhost:5310**. The API documentation is at **http://localh
 
 `npm run dev` starts two programs side by side, and their output is labelled `[api]` and `[web]`. Saving a file reloads the page or restarts the API on its own. Stop both with `Ctrl+C`.
 
+`npm run dev` works on the **dev database**, a copy of your data, so trying things out never touches the real tasks. The top bar says **Dev data** while it's open. The first time, the copy is made from the live database on its own. For a fresh copy of the live data, start with `npm run dev --db=prod` (or `npm run dev -- --db=prod`, if npm warns about the first form), or run `npm run db:copy-live` while `npm run dev` is stopped. A fresh copy replaces the dev data; the old dev database is kept as `data/workhub-dev.previous.sqlite`. Data only ever goes from the live database to the dev one: development mode never opens the live file, and nothing copies back.
+
 The commands are the same on Windows (PowerShell or Command Prompt) and macOS.
 
 ### Everyday use
@@ -35,15 +37,16 @@ Alerts only come while the app is open in a browser tab, so keep it open while y
 
 ## Commands
 
-| Command               | What it does                                                               |
-| --------------------- | -------------------------------------------------------------------------- |
-| `npm run dev`         | Development mode: API on port 4310, web app with live reload on port 5310. |
-| `npm start`           | Builds the web app, then serves the app and the API on port 4310.          |
-| `npm test`            | Runs the automated tests.                                                  |
-| `npm run typecheck`   | Checks the TypeScript types in every package.                              |
-| `npm run format`      | Formats every file with Prettier.                                          |
-| `npm run db:generate` | Creates a migration after you change `server/src/db/schema.ts`.            |
-| `npm run db:studio`   | Opens Drizzle Studio, a browser tool to look at and edit the database.     |
+| Command                | What it does                                                                                                                                             |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run dev`          | Development mode: API on port 4310, web app with live reload on port 5310, on the dev database. `--db=prod` first makes it a fresh copy of the live one. |
+| `npm start`            | Builds the web app, then serves the app and the API on port 4310, on the live database.                                                                  |
+| `npm run db:copy-live` | Makes the dev database a fresh copy of the live one. The old copy is kept as `data/workhub-dev.previous.sqlite`.                                         |
+| `npm test`             | Runs the automated tests.                                                                                                                                |
+| `npm run typecheck`    | Checks the TypeScript types in every package.                                                                                                            |
+| `npm run format`       | Formats every file with Prettier.                                                                                                                        |
+| `npm run db:generate`  | Creates a migration after you change `server/src/db/schema.ts`.                                                                                          |
+| `npm run db:studio`    | Opens Drizzle Studio, a browser tool to look at and edit the database.                                                                                   |
 
 ## Settings
 
@@ -59,7 +62,9 @@ In `.env`, `LOG_DIR` moves the log files (empty turns them off).
 
 ## Your data
 
-Everything is stored in one file: `data/workhub.sqlite`. It's ignored by Git, so it never ends up on GitHub. To back it up, stop the app and copy the file. To start over, stop the app and delete it.
+Everything is stored in one file: `data/workhub.sqlite`, the live database. It's ignored by Git, so it never ends up on GitHub. To back it up, stop the app and copy the file. To start over, stop the app and delete it.
+
+`npm run dev` uses `data/workhub-dev.sqlite` instead: a copy of the live database, made the first time and again with `npm run db:copy-live`. New migrations run on the dev copy first, so a change to the tables can be tried on real data before `npm start` applies it to the live database.
 
 ## How it fits together
 

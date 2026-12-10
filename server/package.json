@@ -1,6 +1,6 @@
 {
   "name": "@workhub/server",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "private": true,
   "description": "The JSON API and database for Personal Work Hub.",
   "type": "module",
@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
-    "db:studio": "drizzle-kit studio"
+    "db:studio": "drizzle-kit studio",
+    "db:copy-live": "tsx src/scripts/copy-live-db.ts"
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^9.1.0",

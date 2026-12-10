@@ -56,7 +56,7 @@ export function createApp({
   setChangeLogging(logChanges);
   api.router.use(express.json({ limit: "1mb" }));
 
-  healthRoutes(api, { db, version: config.version });
+  healthRoutes(api, { db, version: config.version, database: config.database });
   taskRoutes(api, { db });
   taskEventRoutes(api, { db });
   clientRoutes(api, { db });

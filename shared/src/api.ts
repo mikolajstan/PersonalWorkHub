@@ -23,7 +23,11 @@ export type ApiError = z.infer<typeof ApiErrorSchema>;
 export const HealthSchema = z
   .object({
     status: z.literal("ok"),
-    version: z.string().meta({ example: "0.8.0" }),
+    version: z.string().meta({ example: "0.8.1" }),
+    database: z.enum(["live", "dev"]).meta({
+      description:
+        "Which database the server has open: live (your real data, npm start) or dev (a copy to try changes on, npm run dev).",
+    }),
     time: z.iso.datetime().meta({ description: "Current server time (UTC)." }),
   })
   .meta({ id: "Health" });
