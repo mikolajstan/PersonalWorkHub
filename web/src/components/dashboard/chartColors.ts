@@ -1,5 +1,13 @@
 import { useComputedColorScheme, useMantineTheme } from "@mantine/core";
-import type { Color } from "@workhub/shared";
+import {
+  colorDifference,
+  findLookAlikes,
+  isPaletteColor,
+  LOOK_ALIKE_BELOW,
+  withContrast,
+  type Color,
+  type PaletteColor,
+} from "@workhub/shared";
 
 /** A shade of a Mantine colour, from 0 (lightest) to 9 (darkest). */
 type Shade = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
@@ -12,7 +20,7 @@ type Shade = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
  * equally strong. The values were checked with a colour-contrast and colour-blindness script
  * against the card's background in both colour schemes.
  */
-const SHADES: Record<"light" | "dark", Record<Color, Shade>> = {
+const SHADES: Record<"light" | "dark", Record<PaletteColor, Shade>> = {
   light: {
     gray: 7,
     red: 6,
@@ -60,16 +68,26 @@ export interface ChartColors {
   series: (color: Color) => string;
 }
 
+/**
+ * A colour picked by hand is drawn as it is, unless it's too pale for a white card (or too dark
+ * for a dark one): then it's darkened (or lightened) just enough to reach the same 3:1 contrast.
+ */
+const MIN_CONTRAST = 3;
+
 /** Chart colours for the current colour scheme (light or dark). */
 export function useChartColors(): ChartColors {
   const theme = useMantineTheme();
   const scheme = useComputedColorScheme("light");
-  const series = (color: Color) => theme.colors[color][SHADES[scheme][color]];
   const { gray, dark } = theme.colors;
+  const surface = scheme === "dark" ? dark[6] : theme.white;
+  const series = (color: Color) =>
+    isPaletteColor(color)
+      ? theme.colors[color][SHADES[scheme][color]]
+      : withContrast(color, surface, MIN_CONTRAST);
 
   return scheme === "dark"
     ? {
-        surface: dark[6],
+        surface,
         grid: dark[5],
         baseline: dark[4],
         noGroup: dark[3],
@@ -77,11 +95,38 @@ export function useChartColors(): ChartColors {
         series,
       }
     : {
-        surface: theme.white,
+        surface,
         grid: gray[2],
         baseline: gray[4],
         noGroup: gray[5],
         accent: series("indigo"),
         series,
       };
+}
+
+/**
+ * The groups whose colours are hard to tell apart in the charts, in pairs. It compares the
+ * colours as the charts draw them in the current colour scheme.
+ */
+export function useLookAlikeGroups<T extends { color: Color }>(groups: readonly T[]): [T, T][] {
+  const colors = useChartColors();
+  const drawn = groups.map((group) => ({ group, color: colors.series(group.color) }));
+  return findLookAlikes(drawn).map(([a, b]) => [a.group, b.group]);
+}
+
+/**
+ * A function that names the groups whose colour looks like `color` in the charts, leaving out
+ * the group `exceptId` (the one being recoloured). For a warning while you pick a colour.
+ */
+export function useGroupsLookingLike(
+  groups: readonly { id: number; name: string; color: Color }[],
+): (color: Color, exceptId?: number) => string[] {
+  const colors = useChartColors();
+  return (color, exceptId) => {
+    const drawn = colors.series(color);
+    return groups
+      .filter((group) => group.id !== exceptId)
+      .filter((group) => colorDifference(drawn, colors.series(group.color)) < LOOK_ALIKE_BELOW)
+      .map((group) => group.name);
+  };
 }

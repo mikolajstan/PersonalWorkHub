@@ -17,8 +17,8 @@ It runs locally in the browser, works on macOS, Windows and Linux, and is built 
 ### In version 1
 
 - Client groups, clients, projects and passports
-- Tasks with status, priority, due date, alert time, notes, checklist, subtasks, tags and a link to the CRM
-- Automatic timestamps and a history of status changes
+- Tasks with status, priority, due date, alert time, named notes, checklist, subtasks, tags and a link to the CRM
+- Automatic timestamps, which can be corrected, and a history of status and date changes
 - Browser notifications for alerts, and flags on tasks that look stuck
 - Dashboard with charts
 - A documented JSON API that the web app itself uses
@@ -40,10 +40,11 @@ It runs locally in the browser, works on macOS, Windows and Linux, and is built 
 | Term               | Meaning                                                                                                                                                                                                                                                 |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Group**          | Where work comes from: Netivo, My clients, Internal. Editable; another contractor can become a new group. Every client belongs to at most one group. Each group has a colour, used for it everywhere, including the dashboard's charts.                 |
-| **Client**         | A company or person I work for, or myself. Netivo itself can be a client in the Netivo group, holding internal Netivo projects such as website optimization or backups.                                                                                 |
+| **Client**         | A company or person I work for, or myself. Every group has a **built-in client** for work for the group itself, such as "Netivo (internal)", holding internal Netivo projects such as website optimization or backups.                                  |
 | **Project**        | Something done for one client: a website, a retainer, an internal effort. Optional: a task can belong to a client without a project.                                                                                                                    |
 | **Passport**       | Information about a client or project: domain, guidelines (how to work with them, in Markdown), and any number of custom fields such as "Hosting: OVH" or "CMS: WordPress". Every part is optional. A project's passport adds to its client's passport. |
 | **Task**           | One thing to do. Has a status, a priority, optional client and project, due date, alert time, notes, checklist, subtasks and tags.                                                                                                                      |
+| **Note**           | A named part of a task's notes ("Findings", "What the client said"), with its own entries. Each entry is dated when it's written.                                                                                                                       |
 | **Subtask**        | A full task (its own status, notes and timestamps) that belongs to a parent task. One level deep.                                                                                                                                                       |
 | **Checklist item** | A quick step inside a task. Only text and done/not done.                                                                                                                                                                                                |
 | **Tag**            | A free label on tasks, for anything groups and projects don't cover ("waiting for content", "SEO").                                                                                                                                                     |
@@ -61,7 +62,7 @@ It runs locally in the browser, works on macOS, Windows and Linux, and is built 
     └──────────────▶ Cancelled (closed, not counted as done)
 ```
 
-Any status can move to any other; the diagram shows the usual path. The server records the times; the app never asks for them:
+Any status can move to any other; the diagram shows the usual path. The server records the times; the app never asks for them, but they can be corrected afterwards (see below):
 
 | Field             | Set when                                                                  |
 | ----------------- | ------------------------------------------------------------------------- |
@@ -72,21 +73,30 @@ Any status can move to any other; the diagram shows the usual path. The server r
 
 Every status change is also saved as a **task event** (from, to, when), so the full history stays visible, even when a task was reopened.
 
+The created, started and ended dates can be corrected, for a task added after it was started or finished. Each correction is saved as a task event too (which date, from, to). The rules:
+
+- The dates stay in order: created, then started, then ended. None can be in the future.
+- The end date can only be changed on a Done or Cancelled task (error `ended_at_not_allowed`). An In progress task keeps a start date (`started_at_required`).
+- `statusChangedAt` follows a corrected date when that date was the last status change, so the Stuck view counts from the corrected start.
+
 ## 5. Data model
 
 Implemented in [`server/src/db/schema.ts`](../server/src/db/schema.ts). All ids are integers that are never reused. Timestamps are ISO 8601 in UTC. Rows are never deleted by the app (see section 7), so tasks always keep their client and project.
 
-| Table               | Main columns                                                                                                              | Notes                                                                   |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `client_groups`     | name, color, position, deletedAt                                                                                          | Starts with Netivo, My clients, Internal.                               |
-| `clients`           | name, group, domain, guidelines, deletedAt                                                                                | Clients of a deleted group show as ungrouped.                           |
-| `projects`          | client, name, domain, guidelines, deletedAt                                                                               | A deleted client hides its projects too.                                |
-| `passport_fields`   | client _or_ project, label, value, position                                                                               | Belongs to exactly one client or one project.                           |
-| `tasks`             | title, notes, status, priority, client, project, parent, dueDate, remindAt, externalId, externalUrl, position, timestamps | Subtasks have a parent. Never deleted, only cancelled.                  |
-| `task_events`       | task, type, fromStatus, toStatus, createdAt                                                                               | The history of a task.                                                  |
-| `checklist_items`   | task, text, done, doneAt, position                                                                                        |                                                                         |
-| `tags`, `task_tags` | name, color, deletedAt                                                                                                    | Many tags per task. A deleted tag disappears from tasks until restored. |
-| `settings`          | stuckAfterDays                                                                                                            | One row, created by the migration. The app only updates it.             |
+| Table               | Main columns                                                                                                       | Notes                                                                   |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
+| `client_groups`     | name, color, position, deletedAt                                                                                   | Starts with Netivo, My clients, Internal.                               |
+| `clients`           | name, group, builtIn, domain, guidelines, deletedAt                                                                | Clients of a deleted group show as ungrouped. One built-in per group.   |
+| `projects`          | client, name, domain, guidelines, deletedAt                                                                        | A deleted client hides its projects too.                                |
+| `passport_fields`   | client _or_ project, label, value, position                                                                        | Belongs to exactly one client or one project.                           |
+| `tasks`             | title, status, priority, client, project, parent, dueDate, remindAt, externalId, externalUrl, position, timestamps | Subtasks have a parent. Never deleted, only cancelled.                  |
+| `task_events`       | task, type, fromStatus, toStatus, field, fromValue, toValue, createdAt                                             | The history of a task: status changes and date corrections.             |
+| `task_notes`        | task, label, position, deletedAt                                                                                   | A task's named notes. Until 0.3.0 a task had one `notes` text.          |
+| `task_note_entries` | note, body (Markdown), createdAt, updatedAt, deletedAt                                                             | An edited entry keeps its createdAt.                                    |
+| `checklist_items`   | task, text, done, doneAt, position                                                                                 |                                                                         |
+| `tags`, `task_tags` | name, color, deletedAt                                                                                             | Many tags per task. A deleted tag disappears from tasks until restored. |
+| `settings`          | stuckAfterDays                                                                                                     | One row, created by the migration. The app only updates it.             |
+| `notifications`     | kind (alert, deleted, error), title, message, task, remindAt, undoPath, createdAt, poppedUpAt, readAt, undoneAt    | What the bell lists. A log: rows are added and marked, never deleted.   |
 
 Rules the API enforces:
 
@@ -94,14 +104,17 @@ Rules the API enforces:
 - Subtasks are one level deep, and inherit the parent's client and project unless set.
 - A task can only be moved to a client or project that isn't deleted.
 - Group and tag names are unique, ignoring upper and lower case. Creating one with the name of a deleted one restores it.
+- Every group has one built-in client, made with the group and named after it: "Netivo (internal)", or just the group's name when that already says internal ("Internal"). Renaming the group renames it. Its own name and group can't be changed (error `built_in_client`). Deleting the group deletes it too, and restoring the group brings it back, unless it had been deleted on its own before. When the built-in clients came (migration 0006), a client already named like its group, such as a "Netivo" client in the Netivo group, became that group's built-in client.
+- A colour is one of 13 ready-made names (`blue`, `teal`...), which come with a light and a dark shade, or any colour as hex (`#3a7bd5`), stored in lowercase.
 - `dueDate` is a calendar date (`2026-12-01`) with no time zone; `remindAt` is an exact moment.
 
 ## 6. Screens
 
-- **Tasks** (home): quick-add bar at the top; list filtered by status, group, client, project, tag, priority and due date; views for _Open_, _Today_ (due today or overdue), _Next 7 days_, _Stuck_, _Done_ (latest first) and _All_. Clicking a task opens a side panel with notes, checklist, subtasks, tags, CRM link and history.
-- **Clients**: clients grouped by group. A client page shows its passport, its projects and its tasks. A project page shows the project's passport, its client's passport, and its tasks.
+- **Tasks** (home): a _New task_ button (a floating + on phones) and a quick-add bar at the top; list filtered by status, group, client, project, tag, priority and due date; views for _Open_, _Today_ (due today or overdue), _Next 7 days_, _Stuck_, _Done_ (latest first) and _All_. Each task takes two lines: its title, then its client and project, due date, alert time, checklist and subtask progress, and tags. The list is split into sections by priority (the default), due date, client, project or status, or not at all (_Group by_, remembered by the browser), and each section's header folds it away. A task with subtasks has an arrow that shows them under it, in the panel's order. A parent sorts with its most urgent open subtask, and says so ("Subtask: High"). Clicking a task opens a side panel with its dates (which can be corrected), notes, checklist, subtasks, tags, CRM link and history.
+- **New task**: the side panel with a title (required), a status (To do unless changed), client and project, priority, due date, alert, tags, CRM link and checklist. Nothing is saved until _Add task_; then the panel shows the new task, where notes and subtasks can be added. Adding a subtask from a task's panel still uses the one-line field (issue #15). On a client's or project's page the new task belongs to it, and on the Tasks page it takes the client and project picked in the filters.
+- **Clients**: clients grouped by group, each group's built-in client first. Buttons for a new client and a new group (name and colour), and a link to Settings to rename, reorder or delete groups. The New client form can also create a group on the way ("+ New group" in its group list). A client page shows its passport, its projects and its tasks; a built-in client's name and group can't be edited there. A project page shows the project's passport, its client's passport, and its tasks.
 - **Dashboard**: see section 9.
-- **Settings**: groups and tags, the number of days before a task counts as stuck (14 unless changed), and notifications (turn them on, send a test one).
+- **Settings**: groups and tags, the number of days before a task counts as stuck (14 unless changed), and notifications (turn them on, send a test one). A group's or tag's colour is picked from the ready-made swatches, or with a colour picker or a hex code under them.
 
 ## 7. API
 
@@ -112,26 +125,31 @@ Everything the web app does goes through the API, so any other tool can do the s
 - Errors always look like `{ "error": { "code": "not_found", "message": "…", "details": … } }`. Invalid input answers `400` with `code: "validation_failed"` and a list of problems.
 - Tasks carry `externalId` and `externalUrl`, so an integration can find the task it created earlier.
 
-- Resources: `groups`, `clients`, `projects`, `tags`, `tasks` and `checklist-items`. A client's or project's custom passport fields travel inside it as one list, replaced as a whole when saved. A task comes with its tags, and `GET /api/tasks/{id}` adds its checklist, subtasks and history.
+- Resources: `groups`, `clients`, `projects`, `tags`, `tasks`, `checklist-items`, `task-notes` and `task-note-entries`. A client's or project's custom passport fields travel inside it as one list, replaced as a whole when saved. A task comes with its tags, and `GET /api/tasks/{id}` adds its notes (with their entries), checklist, subtasks (each with its notes) and history. A task's notes can also be read on their own with `GET /api/tasks/{id}/notes` (`?includeDeleted=true` adds deleted ones), and one note with `GET /api/task-notes/{id}`. A note is added with `POST /api/tasks/{id}/notes` (label and first entry), and an entry with `POST /api/task-notes/{id}/entries`.
 - `GET /api/settings` and `PATCH /api/settings` read and change the settings (one record).
+- `GET /api/notifications` lists what the bell shows, with the unread count. `POST /api/notifications/{id}/pop-up` claims an alert's pop-up, `PATCH /api/notifications/{id}` marks one read or unread, and `POST /api/notifications/read-all` marks them up to an id.
 - `GET /api/dashboard?weeks=12&timeZone=Europe/Warsaw` answers every number on the dashboard in one go, counted in the given time zone.
 - Lists answer `{ "items": [...], "total": 42 }`.
+- `GET /api/tasks` sorts by priority first, and a task counts as urgent as its most urgent open subtask (`effectivePriority` on each task). `?parentId=12&sort=position` lists one task's subtasks in the panel's order, and a subtask carries its parent's title (`parentTitle`).
 
 ### Deleting
 
 Nothing is ever really deleted:
 
-- `DELETE` on a group, client, project or tag only marks it as deleted (`deletedAt`), and `POST …/{id}/restore` brings it back. Lists leave deleted items out unless asked with `includeDeleted=true`.
+- `DELETE` on a group, client, project, tag, task note or note entry only marks it as deleted (`deletedAt`), and `POST …/{id}/restore` brings it back. Lists leave deleted items out unless asked with `includeDeleted=true`. A deleted note hides its entries with it.
 - Tasks have no `DELETE`. Set their status to `cancelled` instead.
+- Each delete adds a notification to the bell's list, with the path that restores it (see section 8).
 - The only things removed for real are a task's checklist lines and a passport's custom fields, since changing those is like editing text.
 
-## 8. Alerts
+## 8. Alerts and notifications
 
 The app is expected to stay open in a browser tab during the workday (a pinned tab works well). This keeps working when the app moves to a server.
 
-- When a task's alert time (`remindAt`) comes, a message shows inside the app with three buttons: **Open**, **In 10 min** and **In 1 hour**. If notifications are turned on in Settings, the computer shows a notification too, even when the tab is behind other windows; clicking it brings the app forward with the task open.
-- The app looks at the clock every 20 seconds and asks the API for changes every minute, so an alert made by another tool shows up too. Browsers slow down background tabs, so an alert can come up to about a minute late.
-- Each alert shows once in a browser, which remembers the ones it showed. An alert missed by more than 12 hours, for example overnight while the app was closed, doesn't pop up when the app opens.
+- When a task's alert time (`remindAt`) comes, a pop-up shows at the top right, just below the top bar, with three buttons: **Open**, **In 10 min** and **In 1 hour**. It shows over the task panel too. If notifications are turned on in Settings, the computer shows a notification too, even when the tab is behind other windows; clicking it brings the app forward with the task open.
+- The API records each alert as a **notification** when its time comes: one per task and alert time, dated with that time, and only for tasks that aren't done or cancelled. It does this whenever the list of notifications is read, so there's no timer on the server. The app reads it every 15 seconds. Browsers slow down background tabs, so there an alert can come up to about a minute late.
+- Each alert pops up once, in one tab of one browser: before showing it, the app claims the pop-up from the API (`POST /api/notifications/{id}/pop-up`), and only the first claim succeeds. Reloading the page or opening another tab doesn't show it again. An alert missed by more than 12 hours, for example overnight while the computer was off, doesn't pop up; it waits in the bell's list.
+- The **bell** at the far right of the top bar lists notifications, newest first, and counts the unread ones. Besides alerts, it keeps things that were deleted (with **Undo**, which goes through the thing's restore route) and changes the API refused, with what went wrong. Those two pop up as they happen, so they're read from the start. An alert is read once you act on its pop-up, close it, or close the bell's list after looking.
+- A snoozed alert gets a new time, so it becomes a new notification later. The old one stays in the list, without the snooze buttons.
 - An empty alert field opens on the next full hour, and an empty due date on today. The pickers save once you're done with them: when they close after a change, or when you press the check button or Enter. Closing one without a change leaves the field as it was, and Escape drops the change.
 - An alert can't be set in the past: past days are blocked in its picker, and a time earlier today moves up to the next minute. The API refuses one too (`alert_in_past`, with a minute's leeway for clocks), unless it's the alert time the task already has. A due date can be in the past (a task can start out overdue), so past days are only greyed there.
 - Once an alert time has passed, the task's panel offers to set it again: in 10 minutes, in 1 hour, or tomorrow at 9:00.
@@ -146,6 +164,8 @@ The app is expected to stay open in a browser tab during the workday (a pinned t
 - Days and weeks are counted in the browser's time zone, and weeks start on Monday.
 - Hovering a bar, or moving to it with the keyboard, shows the numbers behind it; on a phone, tap a week. The weekly chart and the per-client chart can also be switched to a table of the same numbers.
 - Colours follow the groups. Tasks without a group are gray, so new groups get a colour from an order that stays easy to tell apart, also for colour-blind eyes, and the starting Internal group became orange (it was gray before the dashboard came).
+- A hand-picked colour is drawn as it is, unless it's too pale for the card (or too dark, in dark mode): then it's darkened (or lightened) just enough to reach 3:1 contrast.
+- When two groups' colours are hard to tell apart in a chart (a CIEDE2000 colour difference under 15, measured on the colours as drawn in the current colour scheme), the chart's legend says so, with a link to Settings. Settings warns too, in the Groups card and while you pick a colour.
 
 ## 10. Security and privacy
 

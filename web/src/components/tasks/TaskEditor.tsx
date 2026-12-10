@@ -5,6 +5,7 @@ import {
   Button,
   Divider,
   Group,
+  Paper,
   Select,
   Stack,
   TagsInput,
@@ -41,7 +42,10 @@ import { ClientProjectPicker } from "./ClientProjectPicker";
 import { DueDateField } from "./DueDateField";
 import { QuickAddTask } from "./QuickAddTask";
 import { StatusMenu } from "./StatusMenu";
+import { TaskDates } from "./TaskDates";
 import { TaskHistory } from "./TaskHistory";
+import listClasses from "./TaskList.module.css";
+import { TaskNotes } from "./TaskNotes";
 import { TaskRow } from "./TaskRow";
 import { useOpenTask } from "./useOpenTask";
 
@@ -81,7 +85,7 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
             </Badge>
           )}
         </Group>
-        <Timestamps task={task} />
+        <TaskDates task={task} onChange={save} />
       </Stack>
 
       <ClientProjectPicker
@@ -103,7 +107,11 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
         <DueDateField dueDate={task.dueDate} onChange={(dueDate) => save({ dueDate })} />
       </Group>
 
-      <AlertField task={task} onChange={(remindAt) => save({ remindAt })} />
+      <AlertField
+        remindAt={task.remindAt}
+        status={task.status}
+        onChange={(remindAt) => save({ remindAt })}
+      />
 
       <TagsInput
         label="Tags"
@@ -117,7 +125,7 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
       <LinkField url={task.externalUrl} onSave={(externalUrl) => save({ externalUrl })} />
 
       <Section title="Notes">
-        <NotesField notes={task.notes} onSave={(notes) => save({ notes })} />
+        <TaskNotes taskId={task.id} notes={task.notes} />
       </Section>
 
       <Section title={`Checklist ${progress(task.checklistProgress)}`}>
@@ -127,9 +135,18 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
       {task.parentId === null && (
         <Section title={`Subtasks ${progress(task.subtaskProgress)}`}>
           <Stack gap={6}>
-            {task.subtasks.map((subtask) => (
-              <TaskRow key={subtask.id} task={subtask} hideClient hideProject />
-            ))}
+            {task.subtasks.length > 0 && (
+              <Paper
+                withBorder
+                radius="md"
+                className={listClasses.rows}
+                style={{ overflow: "hidden" }}
+              >
+                {task.subtasks.map((subtask) => (
+                  <TaskRow key={subtask.id} task={subtask} hideClient hideProject />
+                ))}
+              </Paper>
+            )}
             <QuickAddTask defaults={{ parentId: task.id }} placeholder="Add a subtask…" />
           </Stack>
         </Section>
@@ -181,19 +198,6 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function Timestamps({ task }: { task: TaskDetail }) {
-  const parts = [
-    `Created ${formatDateTime(task.createdAt)}`,
-    task.startedAt && `started ${formatDateTime(task.startedAt)}`,
-    task.endedAt && `ended ${formatDateTime(task.endedAt)}`,
-  ].filter(Boolean);
-  return (
-    <Text size="xs" c="dimmed">
-      {parts.join(", ")}. In this status since {fromNow(task.statusChangedAt)}.
-    </Text>
-  );
-}
-
 function LinkField({ url, onSave }: { url: string | null; onSave: (url: string | null) => void }) {
   const [draft, setDraft] = useDraft(url ?? "");
   return (
@@ -220,55 +224,6 @@ function LinkField({ url, onSave }: { url: string | null; onSave: (url: string |
           </ActionIcon>
         ) : null
       }
-    />
-  );
-}
-
-function NotesField({
-  notes,
-  onSave,
-}: {
-  notes: string | null;
-  onSave: (notes: string | null) => void;
-}) {
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useDraft(notes ?? "");
-
-  if (!editing) {
-    return notes ? (
-      <Stack gap={4}>
-        <Markdown>{notes}</Markdown>
-        <Button
-          variant="subtle"
-          size="compact-xs"
-          leftSection={<IconPencil size={12} />}
-          onClick={() => setEditing(true)}
-          w="fit-content"
-        >
-          Edit notes
-        </Button>
-      </Stack>
-    ) : (
-      <Button variant="light" size="xs" onClick={() => setEditing(true)} w="fit-content">
-        Add notes
-      </Button>
-    );
-  }
-
-  return (
-    <Textarea
-      autosize
-      minRows={4}
-      autoFocus
-      placeholder="What needs to be done, and how. Markdown works: **bold**, lists, links…"
-      value={draft}
-      onChange={(event) => setDraft(event.currentTarget.value)}
-      onBlur={() => {
-        setEditing(false);
-        const value = draft.trim() ? draft : null;
-        if (value !== notes) onSave(value);
-      }}
-      description="Saved when you click outside the box."
     />
   );
 }

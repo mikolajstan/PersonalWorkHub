@@ -15,8 +15,8 @@ import {
   Title,
   Tooltip,
 } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
 import {
+  IconAlertTriangle,
   IconArrowBackUp,
   IconBell,
   IconBellOff,
@@ -46,7 +46,10 @@ import { useSettings, useUpdateSettings } from "../api/settings";
 import { useCreateTag, useSetTagDeleted, useTags, useUpdateTag } from "../api/tags";
 import { useNotificationPermission } from "../alerts/useNotificationPermission";
 import { ColorMenu } from "../components/ColorMenu";
+import { useGroupsLookingLike, useLookAlikeGroups } from "../components/dashboard/chartColors";
 import { EditableText } from "../components/EditableText";
+import { notifyDeleted } from "../components/notifyDeleted";
+import { colorCss, groupColorWarning, lookAlikeSentence } from "../lib/colors";
 
 export function SettingsPage() {
   return (
@@ -181,7 +184,11 @@ function GroupsCard() {
   const reorder = useReorderGroups();
 
   const all = groups.data ?? [];
-  const shown = showDeleted ? all : all.filter((group) => !group.deletedAt);
+  const active = all.filter((group) => !group.deletedAt);
+  const shown = showDeleted ? all : active;
+  // Colours that are hard to tell apart in the dashboard's charts.
+  const lookAlikes = useLookAlikeGroups(active);
+  const lookingLike = useGroupsLookingLike(active);
 
   /** Swaps a group with the one shown above (-1) or below (+1) it, then saves the new order. */
   function move(group: ClientGroup, direction: -1 | 1) {
@@ -198,13 +205,28 @@ function GroupsCard() {
   return (
     <ListCard
       title="Groups"
-      description="Where your work comes from. Each client belongs to one group, and the dashboard splits your work by group. Clients of a deleted group show under No group until you restore it."
+      description="Where your work comes from. Each client belongs to one group, and the dashboard splits your work by group. Every group also has its own client, like Netivo (internal), for work for the group itself. Deleting a group deletes its own client with it; its other clients show under No group until you restore it."
       loading={!groups.data}
       emptyText="No groups. Add one below."
       showDeleted={showDeleted}
       onShowDeletedChange={setShowDeleted}
       addPlaceholder="Add a group and press Enter"
       onAdd={(name) => createGroup.mutateAsync({ name })}
+      notice={
+        lookAlikes.length > 0 && (
+          <Group gap={6} wrap="nowrap" align="flex-start" mt={4}>
+            <IconAlertTriangle
+              size={16}
+              color="var(--mantine-color-yellow-filled)"
+              style={{ flexShrink: 0, marginTop: 2 }}
+            />
+            <Text size="sm">
+              On the dashboard, {lookAlikeSentence(lookAlikes.map(([a, b]) => [a.name, b.name]))}.
+              Pick a more different colour for one of them.
+            </Text>
+          </Group>
+        )
+      }
     >
       {shown.map((group, index) => (
         <ListRow
@@ -214,6 +236,7 @@ function GroupsCard() {
           deleted={Boolean(group.deletedAt)}
           onRename={(name) => updateGroup.mutateAsync({ id: group.id, name })}
           onColorChange={(color) => updateGroup.mutate({ id: group.id, color })}
+          warnColor={(color) => groupColorWarning(lookingLike(color, group.id))}
           onDelete={() =>
             setDeleted.mutate(
               { id: group.id, deleted: true },
@@ -309,6 +332,8 @@ interface ListCardProps {
   addPlaceholder: string;
   /** Creates an item with this name. The box empties once the API has saved it. */
   onAdd: (name: string) => Promise<unknown>;
+  /** Shown under the rows, e.g. a warning about them. */
+  notice?: ReactNode;
   /** The rows. */
   children: ReactNode[] | undefined;
 }
@@ -350,6 +375,7 @@ function ListCard(props: ListCardProps) {
             {props.emptyText}
           </Text>
         )}
+        {props.notice}
         <TextInput
           mt={4}
           size="xs"
@@ -374,6 +400,8 @@ interface ListRowProps {
   /** Saves a new name. If the API refuses it (e.g. the name is taken), the old name comes back. */
   onRename: (name: string) => Promise<unknown>;
   onColorChange: (color: Color) => void;
+  /** Says why a colour is a poor choice, shown while you pick one. */
+  warnColor?: (color: Color) => string | null;
   onDelete: () => void;
   onRestore: () => void;
   /** Extra details or buttons, shown before the delete button. */
@@ -385,7 +413,7 @@ function ListRow({ name, color, deleted, children, ...actions }: ListRowProps) {
   if (deleted) {
     return (
       <Group gap="xs" wrap="nowrap" style={{ opacity: 0.6 }}>
-        <ColorSwatch color={`var(--mantine-color-${color}-filled)`} size={18} />
+        <ColorSwatch color={colorCss(color)} size={18} />
         <Text size="sm" fw={600} truncate style={{ flex: 1 }}>
           {name}
         </Text>
@@ -407,7 +435,7 @@ function ListRow({ name, color, deleted, children, ...actions }: ListRowProps) {
 
   return (
     <Group gap="xs" wrap="nowrap">
-      <ColorMenu value={color} onChange={actions.onColorChange} />
+      <ColorMenu value={color} onChange={actions.onColorChange} warn={actions.warnColor} />
       <EditableText
         value={name}
         onSave={actions.onRename}
@@ -427,25 +455,4 @@ function ListRow({ name, color, deleted, children, ...actions }: ListRowProps) {
       </Tooltip>
     </Group>
   );
-}
-
-/** A notification saying something was deleted, with a button to undo it. */
-function notifyDeleted(what: string, undo: () => void) {
-  const id = notifications.show({
-    message: (
-      <Group justify="space-between" wrap="nowrap">
-        <Text size="sm">{what} was deleted.</Text>
-        <Button
-          size="compact-sm"
-          variant="subtle"
-          onClick={() => {
-            undo();
-            notifications.hide(id);
-          }}
-        >
-          Undo
-        </Button>
-      </Group>
-    ),
-  });
 }

@@ -103,6 +103,18 @@ export function createClient(db: Db, input: ClientCreate): Client {
 export function updateClient(db: Db, id: number, input: ClientUpdate): Client {
   return db.transaction((tx) => {
     const existing = getClient(tx, id);
+    if (existing.builtIn) {
+      // Its name comes from the group, and it only makes sense inside that group.
+      if (input.name !== undefined && input.name !== existing.name) {
+        badRequest(
+          "built_in_client",
+          `"${existing.name}" is named after its group. Rename the group instead.`,
+        );
+      }
+      if (input.groupId !== undefined && input.groupId !== existing.groupId) {
+        badRequest("built_in_client", `"${existing.name}" always stays in its own group.`);
+      }
+    }
     if (input.groupId != null && input.groupId !== existing.groupId) {
       requireActiveGroup(tx, input.groupId);
     }

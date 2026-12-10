@@ -18,6 +18,7 @@ import { useClient, useProject, useSetProjectDeleted, useUpdateProject } from ".
 import { PassportCard } from "../components/clients/PassportCard";
 import { DeletedNotice } from "../components/DeletedNotice";
 import { EditableText } from "../components/EditableText";
+import { NewTaskButton } from "../components/tasks/NewTask";
 import { QuickAddTask } from "../components/tasks/QuickAddTask";
 import { TaskList } from "../components/tasks/TaskList";
 
@@ -85,7 +86,10 @@ export function ProjectPage() {
         <Grid.Col span={{ base: 12, md: 7 }}>
           <Stack>
             <Group justify="space-between">
-              <Title order={4}>Tasks</Title>
+              <Group gap="sm">
+                <Title order={4}>Tasks</Title>
+                {!deleted && <NewTaskButton size="xs" defaults={{ projectId: p.id }} />}
+              </Group>
               <SegmentedControl
                 size="xs"
                 data={[

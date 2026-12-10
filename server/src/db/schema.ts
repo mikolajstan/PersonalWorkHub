@@ -19,12 +19,15 @@ import {
   real,
   sqliteTable,
   text,
+  uniqueIndex,
   type AnySQLiteColumn,
 } from "drizzle-orm/sqlite-core";
 import {
   DEFAULT_STUCK_AFTER_DAYS,
+  NOTIFICATION_KINDS,
   STUCK_AFTER_DAYS_MAX,
   STUCK_AFTER_DAYS_MIN,
+  TASK_DATE_FIELDS,
   TASK_EVENT_TYPES,
   TASK_PRIORITIES,
   TASK_STATUSES,
@@ -74,12 +77,23 @@ export const clients = sqliteTable(
     id: id(),
     name: text("name").notNull(),
     groupId: integer("group_id").references(() => clientGroups.id, { onDelete: "set null" }),
+    /**
+     * The group's own client ("Netivo (internal)"), for work for the group itself. The server
+     * makes one with each group and keeps its name in step with the group's name.
+     */
+    builtIn: integer("built_in", { mode: "boolean" }).notNull().default(false),
     domain: text("domain"),
     guidelines: text("guidelines"),
     deletedAt: deletedAt(),
     ...timestamps(),
   },
-  (table) => [index("clients_group_id_idx").on(table.groupId)],
+  (table) => [
+    index("clients_group_id_idx").on(table.groupId),
+    // At most one built-in client per group. A partial index: it only covers built-in clients.
+    uniqueIndex("clients_built_in_group_idx")
+      .on(table.groupId)
+      .where(sql`${table.builtIn} = 1`),
+  ],
 );
 
 /** A project always belongs to one client: a website, a retainer, an internal effort... */
@@ -133,8 +147,6 @@ export const tasks = sqliteTable(
   {
     id: id(),
     title: text("title").notNull(),
-    /** Markdown: what needs to be done and how. */
-    notes: text("notes"),
     status: text("status", { enum: TASK_STATUSES }).notNull().default("todo"),
     priority: text("priority", { enum: TASK_PRIORITIES }).notNull().default("none"),
 
@@ -180,7 +192,10 @@ export const tasks = sqliteTable(
   ],
 );
 
-/** A task's history: when it was created and every status change, with the time it happened. */
+/**
+ * A task's history: when it was created, every status change, and every correction of its
+ * dates, with the time it happened.
+ */
 export const taskEvents = sqliteTable(
   "task_events",
   {
@@ -189,11 +204,51 @@ export const taskEvents = sqliteTable(
       .notNull()
       .references(() => tasks.id, { onDelete: "cascade" }),
     type: text("type", { enum: TASK_EVENT_TYPES }).notNull(),
+    // For "created" and "status_changed".
     fromStatus: text("from_status", { enum: TASK_STATUSES }),
     toStatus: text("to_status", { enum: TASK_STATUSES }),
+    // For "date_changed": which date, and its value before and after (ISO 8601 UTC, or null).
+    field: text("field", { enum: TASK_DATE_FIELDS }),
+    fromValue: text("from_value"),
+    toValue: text("to_value"),
     createdAt: text("created_at").notNull().default(now),
   },
   (table) => [index("task_events_task_id_idx").on(table.taskId, table.createdAt)],
+);
+
+/**
+ * A task's notes. Each has a label ("Findings", "What the client said") and its own entries,
+ * each with the time it was written, so a note grows like a log.
+ */
+export const taskNotes = sqliteTable(
+  "task_notes",
+  {
+    id: id(),
+    taskId: integer("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    label: text("label").notNull(),
+    /** Order of the notes in the task, lowest first. */
+    position: real("position").notNull().default(0),
+    deletedAt: deletedAt(),
+    ...timestamps(),
+  },
+  (table) => [index("task_notes_task_id_idx").on(table.taskId)],
+);
+
+/** One dated entry of a note, in Markdown. Its createdAt is the date it shows. */
+export const taskNoteEntries = sqliteTable(
+  "task_note_entries",
+  {
+    id: id(),
+    noteId: integer("note_id")
+      .notNull()
+      .references(() => taskNotes.id, { onDelete: "cascade" }),
+    body: text("body").notNull(),
+    deletedAt: deletedAt(),
+    ...timestamps(),
+  },
+  (table) => [index("task_note_entries_note_id_idx").on(table.noteId, table.createdAt)],
 );
 
 /** Quick steps inside a task. Unlike subtasks, they have no status, notes or timestamps of their own. */
@@ -263,5 +318,42 @@ export const settings = sqliteTable(
       "settings_stuck_after_days_range",
       sql`${table.stuckAfterDays} BETWEEN ${sql.raw(String(STUCK_AFTER_DAYS_MIN))} AND ${sql.raw(String(STUCK_AFTER_DAYS_MAX))}`,
     ),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// Notifications
+// ---------------------------------------------------------------------------
+
+/**
+ * What the bell in the top bar lists: alerts that came, things that were deleted, and changes
+ * the API refused. A log of what happened, so its rows are only added and marked (popped up,
+ * read, undone), and they don't follow the soft-delete rule of the other tables.
+ */
+export const notifications = sqliteTable(
+  "notifications",
+  {
+    id: id(),
+    kind: text("kind", { enum: NOTIFICATION_KINDS }).notNull(),
+    title: text("title").notNull(),
+    message: text("message"),
+    taskId: integer("task_id").references(() => tasks.id, { onDelete: "cascade" }),
+    /** For an alert: the alert time it was for. A snoozed alert gets a new time, so a new row. */
+    remindAt: text("remind_at"),
+    /** For something deleted: the API path that restores it. */
+    undoPath: text("undo_path"),
+    createdAt: text("created_at").notNull().default(now),
+    poppedUpAt: text("popped_up_at"),
+    readAt: text("read_at"),
+    undoneAt: text("undone_at"),
+  },
+  (table) => [
+    check("notifications_kind", sql`${table.kind} IN ${sqlList(NOTIFICATION_KINDS)}`),
+    index("notifications_created_at_idx").on(table.createdAt),
+    index("notifications_undo_path_idx").on(table.undoPath),
+    // One alert per task and alert time, even if two requests record it at the same moment.
+    uniqueIndex("notifications_alert_idx")
+      .on(table.taskId, table.remindAt)
+      .where(sql`${table.kind} = 'alert'`),
   ],
 );

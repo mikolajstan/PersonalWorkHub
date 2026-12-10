@@ -85,17 +85,22 @@ export function clientRoutes(api: ApiContext, { db }: { db: Db }): void {
       params: IdParamsSchema,
       body: ClientUpdateSchema,
       response: ClientSchema,
-      errors: { 404: "The client does not exist." },
+      errors: {
+        400: "Invalid input, the group can't be used, or the name or group of a built-in client was changed (`built_in_client`).",
+        404: "The client does not exist.",
+      },
     },
     ({ params, body }) => updateClient(db, params.id, body),
   );
 
   softDeleteRoutes(api, {
+    db,
     path: "/clients",
     tag,
     noun: "client",
     schema: ClientSchema,
     setDeleted: (id, deleted) => setClientDeleted(db, id, deleted),
+    describe: (client) => ({ name: `Client "${client.name}"` }),
     whatHappens: "Its projects are hidden with it, and its tasks keep it.",
   });
 }

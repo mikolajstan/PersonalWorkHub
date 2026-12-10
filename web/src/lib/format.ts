@@ -23,6 +23,9 @@ export const PRIORITY_COLORS: Record<TaskPriority, string> = {
 /** Today's date on this computer, e.g. "2026-11-29". */
 export const todayDate = () => dayjs().format("YYYY-MM-DD");
 
+/** The format Mantine's date-time pickers work in: local time, without a time zone. */
+export const PICKER_FORMAT = "YYYY-MM-DD HH:mm:ss";
+
 /** "29 Nov 2026" */
 export const formatDate = (date: string) => dayjs(date).format("D MMM YYYY");
 
@@ -51,3 +54,13 @@ export function toUrl(domainOrUrl: string): string {
 
 /** True for text that looks like a web address, so it can be shown as a link. */
 export const looksLikeUrl = (text: string) => /^(https?:\/\/|www\.)\S+$/i.test(text.trim());
+
+/** When an alert goes off, short: "14:00", "Tomorrow 9:30", "Fri 10:30" or "18 Dec, 8:00". */
+export function alertLabel(iso: string, now = dayjs()): string {
+  const at = dayjs(iso);
+  const days = at.startOf("day").diff(now.startOf("day"), "day");
+  if (days === 0) return at.format("H:mm");
+  if (days === 1) return `Tomorrow ${at.format("H:mm")}`;
+  if (days > 1 && days < 7) return at.format("ddd H:mm");
+  return at.format(at.year() === now.year() ? "D MMM, H:mm" : "D MMM YYYY, H:mm");
+}

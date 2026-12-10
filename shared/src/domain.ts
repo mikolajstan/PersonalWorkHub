@@ -49,10 +49,60 @@ export const TASK_PRIORITY_LABELS: Record<TaskPriority, string> = {
 };
 
 /** Kinds of entries in a task's history (the `task_events` table). More will be added later. */
-export const TASK_EVENT_TYPES = ["created", "status_changed"] as const;
+export const TASK_EVENT_TYPES = ["created", "status_changed", "date_changed"] as const;
 export type TaskEventType = (typeof TASK_EVENT_TYPES)[number];
 
-/** Colours the app can show, named after Mantine's palette. */
+/**
+ * A task's dates that the server records by itself and that you can correct afterwards, e.g.
+ * for a task you add after you've already started or finished it. Each correction goes into the
+ * task's history.
+ */
+export const TASK_DATE_FIELDS = ["createdAt", "startedAt", "endedAt"] as const;
+export type TaskDateField = (typeof TASK_DATE_FIELDS)[number];
+
+export const TASK_DATE_LABELS: Record<TaskDateField, string> = {
+  createdAt: "Created",
+  startedAt: "Started",
+  endedAt: "Ended",
+};
+
+/**
+ * What the bell in the top bar lists:
+ * - alert: a task's alert time came;
+ * - deleted: something was marked as deleted, and can be brought back from the list;
+ * - error: the API refused a change.
+ */
+export const NOTIFICATION_KINDS = ["alert", "deleted", "error"] as const;
+export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
+
+/**
+ * An alert that passed longer ago than this, e.g. overnight while the computer was off, doesn't
+ * pop up when you open the app. It waits in the bell's list instead.
+ */
+export const ALERT_POP_UP_WITHIN_MS = 12 * 60 * 60 * 1000;
+
+/**
+ * How a note entry is named in messages: its first words as plain text (without Markdown's
+ * marks), e.g. 'Entry "Called the client…"'.
+ */
+export function entryLabel(body: string): string {
+  const oneLine = body
+    .replace(/^\s*(?:[-+]|\d+\.)\s+/gm, "")
+    .replace(/[*`~#>]+/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (oneLine.length <= 40) return `Entry "${oneLine}"`;
+  let start = oneLine.slice(0, 40);
+  // End on a whole word, unless that leaves too little.
+  const lastSpace = start.lastIndexOf(" ");
+  if (oneLine[40] !== " " && lastSpace > 20) start = start.slice(0, lastSpace);
+  return `Entry "${start.replace(/[\s,.;:]+$/, "")}…"`;
+}
+
+/**
+ * The app's ready-made colours, named after Mantine's palette. The app knows a light and a dark
+ * shade of each, so they look right in both colour schemes.
+ */
 export const COLORS = [
   "gray",
   "red",
@@ -68,7 +118,19 @@ export const COLORS = [
   "yellow",
   "orange",
 ] as const;
-export type Color = (typeof COLORS)[number];
+export type PaletteColor = (typeof COLORS)[number];
+
+/** Any other colour, written as hex: "#" and six hex digits, lowercase, e.g. "#3a7bd5". */
+export type HexColor = `#${string}`;
+
+/** The colour of a group or tag: a palette name, or a hex colour picked by hand. */
+export type Color = PaletteColor | HexColor;
+
+export const isPaletteColor = (color: string): color is PaletteColor =>
+  (COLORS as readonly string[]).includes(color);
+
+/** "#3a7bd5", "#3A7BD5": a full hex colour in either case. */
+export const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
 
 /**
  * The colours new groups get when none is chosen: the first one no other group has. In this
@@ -85,4 +147,22 @@ export const GROUP_COLOR_ORDER = [
   "cyan",
   "pink",
   "lime",
-] as const satisfies readonly Color[];
+] as const satisfies readonly PaletteColor[];
+
+/**
+ * The colour for a new group: the first of GROUP_COLOR_ORDER that none of `usedColors` is. Once
+ * all are taken it starts again from the top (any colour can still be picked by hand).
+ */
+export function nextGroupColor(usedColors: Iterable<string>): PaletteColor {
+  const used = new Set(usedColors);
+  return GROUP_COLOR_ORDER.find((color) => !used.has(color)) ?? GROUP_COLOR_ORDER[0];
+}
+
+/**
+ * The name of a group's built-in client, the client for work for the group itself: "Netivo"
+ * gets "Netivo (internal)". A group whose name already says internal, like the starting
+ * "Internal" group, gives its name as it is, rather than "Internal (internal)".
+ */
+export function builtInClientName(groupName: string): string {
+  return groupName.toLowerCase().includes("internal") ? groupName : `${groupName} (internal)`;
+}

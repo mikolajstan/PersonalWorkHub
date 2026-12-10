@@ -6,6 +6,10 @@ import type {
   TaskDetail,
   TaskList,
   TaskListQuery,
+  TaskNote,
+  TaskNoteCreate,
+  TaskNoteEntry,
+  TaskNoteUpdate,
   TaskUpdate,
 } from "@workhub/shared";
 import { queryString } from "../lib/query-string";
@@ -55,3 +59,39 @@ export const useUpdateChecklistItem = () =>
 
 export const useDeleteChecklistItem = () =>
   useApiMutation((id: number) => api.delete(`/checklist-items/${id}`));
+
+// ---- Notes ----
+
+export const useCreateNote = () =>
+  useApiMutation(({ taskId, ...body }: TaskNoteCreate & { taskId: number }) =>
+    api.post<TaskNote>(`/tasks/${taskId}/notes`, body),
+  );
+
+export const useUpdateNote = () =>
+  useApiMutation(({ id, ...body }: TaskNoteUpdate & { id: number }) =>
+    api.patch<TaskNote>(`/task-notes/${id}`, body),
+  );
+
+export const useSetNoteDeleted = () =>
+  useApiMutation(({ id, deleted }: { id: number; deleted: boolean }) =>
+    deleted
+      ? api.delete<TaskNote>(`/task-notes/${id}`)
+      : api.post<TaskNote>(`/task-notes/${id}/restore`, {}),
+  );
+
+export const useAddNoteEntry = () =>
+  useApiMutation(({ noteId, body }: { noteId: number; body: string }) =>
+    api.post<TaskNoteEntry>(`/task-notes/${noteId}/entries`, { body }),
+  );
+
+export const useUpdateNoteEntry = () =>
+  useApiMutation(({ id, body }: { id: number; body: string }) =>
+    api.patch<TaskNoteEntry>(`/task-note-entries/${id}`, { body }),
+  );
+
+export const useSetNoteEntryDeleted = () =>
+  useApiMutation(({ id, deleted }: { id: number; deleted: boolean }) =>
+    deleted
+      ? api.delete<TaskNoteEntry>(`/task-note-entries/${id}`)
+      : api.post<TaskNoteEntry>(`/task-note-entries/${id}/restore`, {}),
+  );

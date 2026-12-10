@@ -1,13 +1,14 @@
 import { and, asc, eq, isNull, ne, sql } from "drizzle-orm";
 import {
-  GROUP_COLOR_ORDER,
+  builtInClientName,
+  nextGroupColor,
   type Color,
   type Group,
   type GroupCreate,
   type GroupUpdate,
 } from "@workhub/shared";
 import type { Db, DbOrTx } from "../db";
-import { clientGroups } from "../db/schema";
+import { clientGroups, clients } from "../db/schema";
 import { nowIso } from "../lib/time";
 import { badRequest, conflict, notFound } from "./errors";
 
@@ -54,20 +55,53 @@ function findByName(db: DbOrTx, name: string, exceptId?: number): GroupRow | und
     .get();
 }
 
+/** The colour for a new group: the first of GROUP_COLOR_ORDER that no group uses. */
+function colorForNewGroup(db: DbOrTx): Color {
+  const used = db
+    .select({ color: clientGroups.color })
+    .from(clientGroups)
+    .where(isNull(clientGroups.deletedAt))
+    .all()
+    .map((row) => row.color);
+  return nextGroupColor(used);
+}
+
 /**
- * The colour for a new group: the first of GROUP_COLOR_ORDER that no group uses. Once all are
- * taken it starts again from the top (any colour can still be picked in Settings).
+ * Makes sure the group has its built-in client, the client for work for the group itself, and
+ * that it's named after the group: "Netivo (internal)". Called whenever a group is created,
+ * renamed or brought back. A new built-in client of a deleted group is deleted with it.
  */
-function nextGroupColor(db: DbOrTx): Color {
-  const used = new Set(
-    db
-      .select({ color: clientGroups.color })
-      .from(clientGroups)
-      .where(isNull(clientGroups.deletedAt))
-      .all()
-      .map((row) => row.color),
-  );
-  return GROUP_COLOR_ORDER.find((color) => !used.has(color)) ?? GROUP_COLOR_ORDER[0];
+function syncBuiltInClient(db: DbOrTx, group: GroupRow): void {
+  const name = builtInClientName(group.name);
+  const existing = db
+    .select()
+    .from(clients)
+    .where(and(eq(clients.groupId, group.id), eq(clients.builtIn, true)))
+    .get();
+  if (!existing) {
+    db.insert(clients)
+      .values({ name, groupId: group.id, builtIn: true, deletedAt: group.deletedAt })
+      .run();
+  } else if (existing.name !== name) {
+    db.update(clients).set({ name, updatedAt: nowIso() }).where(eq(clients.id, existing.id)).run();
+  }
+}
+
+/**
+ * Restores the group's built-in client if it was deleted together with the group (both got the
+ * same deletedAt). One you deleted on its own before stays deleted.
+ */
+function restoreBuiltInClient(db: DbOrTx, groupId: number, groupDeletedAt: string): void {
+  db.update(clients)
+    .set({ deletedAt: null, updatedAt: nowIso() })
+    .where(
+      and(
+        eq(clients.groupId, groupId),
+        eq(clients.builtIn, true),
+        eq(clients.deletedAt, groupDeletedAt),
+      ),
+    )
+    .run();
 }
 
 /** Creates a group. If a deleted group has the same name, it is restored instead. */
@@ -78,7 +112,8 @@ export function createGroup(db: Db, input: GroupCreate): Group {
       conflict("group_exists", `A group named "${existing.name}" already exists`);
     }
     if (existing) {
-      tx.update(clientGroups)
+      const row = tx
+        .update(clientGroups)
         .set({
           name: input.name,
           color: input.color,
@@ -87,8 +122,11 @@ export function createGroup(db: Db, input: GroupCreate): Group {
           updatedAt: nowIso(),
         })
         .where(eq(clientGroups.id, existing.id))
-        .run();
-      return getGroup(tx, existing.id);
+        .returning()
+        .get();
+      if (existing.deletedAt) restoreBuiltInClient(tx, existing.id, existing.deletedAt);
+      syncBuiltInClient(tx, row);
+      return toGroup(row);
     }
 
     const last = tx
@@ -99,11 +137,12 @@ export function createGroup(db: Db, input: GroupCreate): Group {
       .insert(clientGroups)
       .values({
         name: input.name,
-        color: input.color ?? nextGroupColor(tx),
+        color: input.color ?? colorForNewGroup(tx),
         position: input.position ?? (last?.position ?? 0) + 1,
       })
       .returning()
       .get();
+    syncBuiltInClient(tx, row);
     return toGroup(row);
   });
 }
@@ -116,21 +155,41 @@ export function updateGroup(db: Db, id: number, input: GroupUpdate): Group {
       if (clash) conflict("group_exists", `A group named "${clash.name}" already exists`);
     }
     // Drizzle skips fields that are undefined, so only what was sent changes.
-    tx.update(clientGroups)
+    const row = tx
+      .update(clientGroups)
       .set({ name: input.name, color: input.color, position: input.position, updatedAt: nowIso() })
       .where(eq(clientGroups.id, id))
-      .run();
-    return getGroup(tx, id);
+      .returning()
+      .get();
+    if (input.name !== undefined) syncBuiltInClient(tx, row);
+    return toGroup(row);
   });
 }
 
-/** Marks a group as deleted (or restores it). Nothing is removed from the database. */
-export function setGroupDeleted(db: DbOrTx, id: number, deleted: boolean): Group {
-  const group = getGroup(db, id);
-  if (Boolean(group.deletedAt) === deleted) return group;
-  db.update(clientGroups)
-    .set({ deletedAt: deleted ? nowIso() : null, updatedAt: nowIso() })
-    .where(eq(clientGroups.id, id))
-    .run();
-  return getGroup(db, id);
+/**
+ * Marks a group as deleted (or restores it). Nothing is removed from the database. Its built-in
+ * client goes and comes back with it; its other clients stay, and show as ungrouped meanwhile.
+ */
+export function setGroupDeleted(db: Db, id: number, deleted: boolean): Group {
+  return db.transaction((tx) => {
+    const group = getGroup(tx, id);
+    if (Boolean(group.deletedAt) === deleted) return group;
+    const now = nowIso();
+    if (deleted) {
+      // The same moment on both, so a restore can tell the client went with the group.
+      tx.update(clients)
+        .set({ deletedAt: now, updatedAt: now })
+        .where(and(eq(clients.groupId, id), eq(clients.builtIn, true), isNull(clients.deletedAt)))
+        .run();
+    } else {
+      restoreBuiltInClient(tx, id, group.deletedAt!);
+    }
+    const row = tx
+      .update(clientGroups)
+      .set({ deletedAt: deleted ? now : null, updatedAt: now })
+      .where(eq(clientGroups.id, id))
+      .returning()
+      .get();
+    return toGroup(row);
+  });
 }

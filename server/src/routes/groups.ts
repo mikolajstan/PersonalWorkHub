@@ -38,7 +38,8 @@ export function groupRoutes(api: ApiContext, { db }: { db: Db }): void {
       path: "/groups",
       tag,
       summary: "Create a client group",
-      description: "If a deleted group has the same name, it is restored instead.",
+      description:
+        'The group comes with its built-in client, for work for the group itself ("Netivo (internal)"). If a deleted group has the same name, it is restored instead.',
       body: GroupCreateSchema,
       response: GroupSchema,
       status: 201,
@@ -54,6 +55,7 @@ export function groupRoutes(api: ApiContext, { db }: { db: Db }): void {
       path: "/groups/:id",
       tag,
       summary: "Rename, recolour or reorder a client group",
+      description: "Renaming a group renames its built-in client too.",
       params: IdParamsSchema,
       body: GroupUpdateSchema,
       response: GroupSchema,
@@ -63,11 +65,14 @@ export function groupRoutes(api: ApiContext, { db }: { db: Db }): void {
   );
 
   softDeleteRoutes(api, {
+    db,
     path: "/groups",
     tag,
     noun: "group",
     schema: GroupSchema,
     setDeleted: (id, deleted) => setGroupDeleted(db, id, deleted),
-    whatHappens: "Its clients keep it, and show as ungrouped until it's restored.",
+    describe: (group) => ({ name: `Group "${group.name}"` }),
+    whatHappens:
+      "Its built-in client is deleted with it. Its other clients keep it, and show as ungrouped until it's restored.",
   });
 }

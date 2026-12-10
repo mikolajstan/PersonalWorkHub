@@ -7,7 +7,7 @@ import {
   listOf,
   TimestampSchema,
 } from "./common";
-import { TASK_EVENT_TYPES, TASK_PRIORITIES, TASK_STATUSES } from "./domain";
+import { TASK_DATE_FIELDS, TASK_EVENT_TYPES, TASK_PRIORITIES, TASK_STATUSES } from "./domain";
 
 export const TaskStatusSchema = z.enum(TASK_STATUSES).meta({
   id: "TaskStatus",
@@ -37,12 +37,12 @@ export const TaskSchema = z
   .object({
     id: IdSchema,
     title: z.string(),
-    notes: z
-      .string()
-      .nullable()
-      .meta({ description: "What needs to be done and how, in Markdown." }),
     status: TaskStatusSchema,
     priority: TaskPrioritySchema,
+    effectivePriority: TaskPrioritySchema.meta({
+      description:
+        "The most urgent of the task's own priority and the priorities of its open subtasks. Lists sort by it.",
+    }),
 
     clientId: IdSchema.nullable(),
     clientName: z.string().nullable(),
@@ -50,6 +50,10 @@ export const TaskSchema = z
     projectId: IdSchema.nullable(),
     projectName: z.string().nullable(),
     parentId: IdSchema.nullable().meta({ description: "Set when this is a subtask." }),
+    parentTitle: z
+      .string()
+      .nullable()
+      .meta({ description: "The parent task's title, for a subtask." }),
 
     dueDate: DateSchema.nullable(),
     remindAt: TimestampSchema.nullable().meta({ description: "When to show an alert." }),
@@ -67,11 +71,18 @@ export const TaskSchema = z
       description: "In progress or waiting, with no status change for 14 days or more.",
     }),
 
-    createdAt: TimestampSchema,
+    createdAt: TimestampSchema.meta({ description: "When the task was created, or as corrected." }),
     updatedAt: TimestampSchema,
-    statusChangedAt: TimestampSchema,
-    startedAt: TimestampSchema.nullable().meta({ description: "First move to in_progress." }),
-    endedAt: TimestampSchema.nullable().meta({ description: "Move to done or cancelled." }),
+    statusChangedAt: TimestampSchema.meta({
+      description:
+        "The last status change. Moves with startedAt or endedAt when you correct the date it was set at.",
+    }),
+    startedAt: TimestampSchema.nullable().meta({
+      description: "First move to in_progress, or as corrected.",
+    }),
+    endedAt: TimestampSchema.nullable().meta({
+      description: "Move to done or cancelled, or as corrected.",
+    }),
   })
   .meta({ id: "Task" });
 export type Task = z.infer<typeof TaskSchema>;
@@ -90,21 +101,74 @@ export const ChecklistItemSchema = z
   .meta({ id: "ChecklistItem" });
 export type ChecklistItem = z.infer<typeof ChecklistItemSchema>;
 
+export const TaskDateFieldSchema = z.enum(TASK_DATE_FIELDS).meta({ id: "TaskDateField" });
+
 export const TaskEventSchema = z
   .object({
     id: IdSchema,
     type: z.enum(TASK_EVENT_TYPES),
-    fromStatus: TaskStatusSchema.nullable(),
-    toStatus: TaskStatusSchema.nullable(),
-    createdAt: TimestampSchema,
+    fromStatus: TaskStatusSchema.nullable().meta({ description: "For status_changed." }),
+    toStatus: TaskStatusSchema.nullable().meta({ description: "For created and status_changed." }),
+    field: TaskDateFieldSchema.nullable().meta({
+      description: "For date_changed: which date was corrected.",
+    }),
+    fromValue: TimestampSchema.nullable().meta({
+      description: "For date_changed: the date before.",
+    }),
+    toValue: TimestampSchema.nullable().meta({ description: "For date_changed: the date after." }),
+    createdAt: TimestampSchema.meta({ description: "When it happened." }),
   })
   .meta({ id: "TaskEvent" });
 export type TaskEvent = z.infer<typeof TaskEventSchema>;
 
+export const TaskNoteEntrySchema = z
+  .object({
+    id: IdSchema,
+    noteId: IdSchema,
+    body: z.string().meta({ description: "In Markdown." }),
+    createdAt: TimestampSchema.meta({ description: "When it was written: the entry's date." }),
+    updatedAt: TimestampSchema.meta({ description: "Later than createdAt once it's edited." }),
+    deletedAt: TimestampSchema.nullable(),
+  })
+  .meta({ id: "TaskNoteEntry" });
+export type TaskNoteEntry = z.infer<typeof TaskNoteEntrySchema>;
+
+export const TaskNoteSchema = z
+  .object({
+    id: IdSchema,
+    taskId: IdSchema,
+    label: z.string(),
+    position: z.number(),
+    entries: z
+      .array(TaskNoteEntrySchema)
+      .meta({ description: "Newest first. Entries marked as deleted are left out." }),
+    createdAt: TimestampSchema,
+    updatedAt: TimestampSchema,
+    deletedAt: TimestampSchema.nullable(),
+  })
+  .meta({ id: "TaskNote", description: "A named note with its own dated entries." });
+export type TaskNote = z.infer<typeof TaskNoteSchema>;
+
+export const TaskNoteListSchema = listOf(TaskNoteSchema, "TaskNoteList");
+export type TaskNoteList = z.infer<typeof TaskNoteListSchema>;
+
+const taskNotesField = z
+  .array(TaskNoteSchema)
+  .meta({ description: "In their order. Notes marked as deleted are left out." });
+
+export const SubtaskSchema = TaskSchema.extend({ notes: taskNotesField }).meta({
+  id: "Subtask",
+  description: "A subtask as its parent's details list it: the task with its notes.",
+});
+export type Subtask = z.infer<typeof SubtaskSchema>;
+
 export const TaskDetailSchema = TaskSchema.extend({
   parent: z.object({ id: IdSchema, title: z.string() }).nullable(),
+  notes: taskNotesField,
   checklist: z.array(ChecklistItemSchema),
-  subtasks: z.array(TaskSchema),
+  subtasks: z
+    .array(SubtaskSchema)
+    .meta({ description: "In the task panel's order, each with its notes." }),
   events: z.array(TaskEventSchema).meta({ description: "History, oldest first." }),
 }).meta({ id: "TaskDetail" });
 export type TaskDetail = z.infer<typeof TaskDetailSchema>;
@@ -116,9 +180,11 @@ export type TaskList = z.infer<typeof TaskListSchema>;
 // What the API accepts
 // ---------------------------------------------------------------------------
 
+/** A corrected date: any time zone, stored in UTC. */
+const correctedDate = z.iso.datetime({ offset: true });
+
 const taskFields = {
   title: z.string().trim().min(1).max(500).meta({ example: "Fix the header on mobile" }),
-  notes: z.string().max(50_000).nullable(),
   status: TaskStatusSchema,
   priority: TaskPrioritySchema,
   clientId: IdSchema.nullable().meta({ description: "Filled in from the project when left out." }),
@@ -143,7 +209,6 @@ const taskFields = {
 export const TaskCreateSchema = z
   .object({
     title: taskFields.title,
-    notes: taskFields.notes.optional(),
     status: taskFields.status.optional(),
     priority: taskFields.priority.optional(),
     clientId: taskFields.clientId.optional(),
@@ -166,7 +231,6 @@ export type TaskCreate = z.infer<typeof TaskCreateSchema>;
 export const TaskUpdateSchema = z
   .object({
     title: taskFields.title.optional(),
-    notes: taskFields.notes.optional(),
     status: taskFields.status.optional(),
     priority: taskFields.priority.optional(),
     clientId: taskFields.clientId.optional(),
@@ -178,8 +242,21 @@ export const TaskUpdateSchema = z
     externalUrl: taskFields.externalUrl.optional(),
     tags: taskFields.tags.optional().meta({ description: "Replaces all of the task's tags." }),
     position: z.number().optional(),
+    createdAt: correctedDate.optional().meta({ description: "Correct when the task was created." }),
+    startedAt: correctedDate.nullable().optional().meta({
+      description:
+        "Correct when the task was started, or set it for a task that skipped In progress. Can't be cleared while the task is in progress.",
+    }),
+    endedAt: correctedDate.optional().meta({
+      description:
+        "Correct when a done or cancelled task ended. Send it with status to close a task at an earlier time.",
+    }),
   })
-  .meta({ id: "TaskUpdate" });
+  .meta({
+    id: "TaskUpdate",
+    description:
+      "Corrected dates go into the history. They can't be in the future and must stay in order: created, then started, then ended (errors date_in_future, dates_out_of_order, ended_at_not_allowed, started_at_required).",
+  });
 export type TaskUpdate = z.infer<typeof TaskUpdateSchema>;
 
 /** Ready-made filters. The web app's tabs use them, and so can integrations. */
@@ -188,6 +265,7 @@ export type TaskView = (typeof TASK_VIEWS)[number];
 
 export const TASK_SORTS = [
   "smart",
+  "position",
   "due",
   "created",
   "updated",
@@ -210,8 +288,16 @@ export const TaskListQuerySchema = z.object({
   groupId: IdQuerySchema.optional(),
   clientId: IdQuerySchema.optional(),
   projectId: IdQuerySchema.optional(),
+  parentId: IdQuerySchema.optional().meta({
+    description: "Only the subtasks of this task. They're listed without includeSubtasks.",
+  }),
   tagId: IdQuerySchema.optional(),
-  q: z.string().trim().max(200).optional().meta({ description: "Search in titles and notes." }),
+  q: z
+    .string()
+    .trim()
+    .max(200)
+    .optional()
+    .meta({ description: "Search in titles, and in the labels and entries of notes." }),
   includeSubtasks: z
     .enum(["true", "false"])
     .optional()
@@ -225,7 +311,7 @@ export const TaskListQuerySchema = z.object({
   }),
   sort: z.enum(TASK_SORTS).optional().meta({
     description:
-      "smart (default): priority, then due date, then newest. due: due date first. created, updated, ended: newest first. alert: earliest alert first. status_changed: longest without a status change first. The closed view sorts by end time unless set.",
+      "smart (default): priority, then due date, then newest; a task counts as urgent as its most urgent open subtask (effectivePriority). position: the order subtasks have in the task panel. due: due date first. created, updated, ended: newest first. alert: earliest alert first. status_changed: longest without a status change first. The closed view sorts by end time unless set.",
   }),
   limit: z.coerce.number().int().min(1).max(1000).optional().meta({ description: "Default 500." }),
   offset: z.coerce.number().int().min(0).optional(),
@@ -248,3 +334,32 @@ export type ChecklistItemUpdate = z.infer<typeof ChecklistItemUpdateSchema>;
 
 /** The list filters after validation (numbers converted, defaults not yet applied). */
 export type TaskListFilters = z.output<typeof TaskListQuerySchema>;
+
+const noteLabel = z.string().trim().min(1).max(100).meta({ example: "Findings" });
+const noteBody = z.string().trim().min(1).max(50_000).meta({ description: "In Markdown." });
+
+export const TaskNoteCreateSchema = z
+  .object({
+    label: noteLabel,
+    body: noteBody.meta({ description: "The first entry, in Markdown." }),
+  })
+  .meta({ id: "TaskNoteCreate" });
+export type TaskNoteCreate = z.infer<typeof TaskNoteCreateSchema>;
+
+export const TaskNoteUpdateSchema = z
+  .object({
+    label: noteLabel.optional(),
+    position: z.number().optional().meta({ description: "Order in the task, lowest first." }),
+  })
+  .meta({ id: "TaskNoteUpdate" });
+export type TaskNoteUpdate = z.infer<typeof TaskNoteUpdateSchema>;
+
+export const TaskNoteEntryCreateSchema = z
+  .object({ body: noteBody })
+  .meta({ id: "TaskNoteEntryCreate" });
+export type TaskNoteEntryCreate = z.infer<typeof TaskNoteEntryCreateSchema>;
+
+export const TaskNoteEntryUpdateSchema = z
+  .object({ body: noteBody })
+  .meta({ id: "TaskNoteEntryUpdate" });
+export type TaskNoteEntryUpdate = z.infer<typeof TaskNoteEntryUpdateSchema>;

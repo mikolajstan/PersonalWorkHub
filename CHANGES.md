@@ -10,6 +10,99 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 0.5.1 (2026-12-08)
+
+Reading a task's notes through the API, so another program (such as an AI agent) can pick up a task and work on it.
+
+### Added
+
+- `GET /api/tasks/{id}/notes` lists a task's notes with their entries. Add `?includeDeleted=true` to see the deleted ones too.
+- `GET /api/task-notes/{id}` returns one note with its entries.
+- `GET /api/tasks/{id}` now gives each subtask its notes, so one call returns the task, its notes, and its subtasks with their notes. The client's passport is at `GET /api/clients/{clientId}` and the project's at `GET /api/projects/{projectId}`.
+
+## 0.5.0 (2026-12-07)
+
+The task list rework: the fifth and sixth batches from the first round of feedback. Batch 5 was the mock-ups; this is version 2 of them, "two-line rows, sections by priority".
+
+### Added
+
+- **Sections, with Group by.** The Tasks page splits the list by priority (the default), due date (Overdue, Today, Next 7 days, Later, No due date; done tasks with a past date go under Earlier), client, project or status, or not at all. Clients and projects follow the order of their groups. Click a section's header to fold it away. The browser remembers both the grouping and the folded sections.
+- **Subtasks under their parent.** A task with subtasks has an arrow on the left that shows them under it, in the order the task panel has them, done ones crossed out.
+- **New task button.** It opens the side panel with every field a new task can have: title, status (To do), client and project, priority, due date, alert, tags, CRM link and checklist. Nothing is saved until Add task; the panel then shows the new task, where notes and subtasks can be added. Back afterwards closes the panel. It's on the Tasks page and on client and project pages, where the new task belongs to that client or project. On the Tasks page it takes the client and project picked in the filters.
+- **A floating + on phones** in place of the New task button, at the bottom right.
+- **A project filter** on the Tasks page, next to the client one. With a client picked it lists only that client's projects.
+- The API: `effectivePriority` and `parentTitle` on every task, `parentId` to list one task's subtasks, and `sort=position` for the panel's order.
+
+### Changed
+
+- **Each task takes two lines**: the title, then the client's group colour, client and project, due date, alert time, checklist and subtask progress, and tags. The rows of a section sit in one card instead of a card each, and the open task is highlighted.
+- **A parent sorts with its most urgent open subtask**: a task with no priority and a High subtask sits with the High tasks, marked "Subtask: High". Once that subtask is done, it goes back to its own place. The priority filter still looks at a task's own priority.
+- A subtask listed on its own (Today, Next 7 days and Stuck) says which task it belongs to.
+- Due dates far ahead are plain text; overdue, today and tomorrow keep their coloured badges.
+
+## 0.4.0 (2026-12-06)
+
+Notifications: the fourth batch from the first round of feedback.
+
+### Added
+
+- **A bell at the far right of the top bar** lists your notifications, newest first, with the number of unread ones on it. It keeps:
+  - **alerts**, with Open and, while the task's alert is still that time, In 10 min and In 1 hour;
+  - **things you deleted**, with Undo, so a deleted note or group can still be brought back after its pop-up is gone. After an Undo, the list says when it was restored;
+  - **changes that didn't work**, with what went wrong, and a link to the task when there is one.
+- Closing the list marks what you saw as read. An alert is also read once you act on its pop-up or close it.
+- The API: `GET /api/notifications`, `POST /api/notifications/{id}/pop-up`, `PATCH /api/notifications/{id}` and `POST /api/notifications/read-all` (see the Notifications section at `/api/docs`). Deletes and refused changes made through the API by other tools are listed too.
+
+### Changed
+
+- **Pop-ups appear at the top right, just below the top bar**, instead of the bottom right where they covered the task panel. They still show over the panel when it's open.
+- **The API remembers which alerts popped up**, instead of each browser. An alert pops up once, in one tab, even when you change the address by hand, reload, or use another browser or address (localhost:5310 and localhost:4310 used to remember separately). An alert missed by more than 12 hours waits in the bell's list instead of popping up.
+- The app asks for new alerts every 15 seconds (it looked at the clock every 20 seconds before).
+
+### Fixed
+
+- The Undo pop-up after deleting a note or an entry sometimes didn't appear: the note's row was gone before the delete finished, and the pop-up went with it.
+- In the Undo pop-up, a long name could squeeze the Undo button until it was cut off.
+
+### Updating
+
+- The first start after updating lists the alerts that had already passed on open tasks as popped up and read, since the app showed them before, so they don't pop up again.
+
+## 0.3.0 (2026-12-06)
+
+The task panel's dates and notes: the third batch from the first round of feedback.
+
+### Added
+
+- **Correct a task's created, started and ended dates.** "Edit dates", next to the dates at the top of the task panel, shows a picker for each, for a task you add after you've already started or finished it. Each change is saved on its own and written to the task's history, like "Started date changed from 30 Nov 2026, 09:00 to 25 Nov 2026, 09:00". The dates must stay in order (created, then started, then ended) and can't be in the future; the end date can only be changed on a Done or Cancelled task, and an In progress task keeps a start date. "In this status since", and so the Stuck view, follow a corrected date. The API takes `createdAt`, `startedAt` and `endedAt` in `PATCH /api/tasks/{id}`, with the errors `date_in_future`, `dates_out_of_order`, `ended_at_not_allowed` and `started_at_required`.
+- **Named notes, each with its own dated entries.** A task can have several notes, like "Findings" or "What the client said". "Add a note" asks for a label and the first entry. Each note has a box to add an entry, and its entries are listed newest first with the date and time they were written. An entry can be edited (it keeps its date and says "edited") or deleted, a note can be renamed by clicking its label or deleted, and a deleted note or entry can be brought back with Undo. Entries take Markdown, and Ctrl+Enter or ⌘+Enter saves.
+- **Search finds notes.** The search on the Tasks page also looks in note labels and entries, not only in titles.
+
+### Changed
+
+- The API's notes live at `/api/tasks/{id}/notes`, `/api/task-notes/{id}` and `/api/task-note-entries/{id}` (see the Notes section at `/api/docs`). Tasks no longer have a `notes` field: the task details (`GET /api/tasks/{id}`) list the task's notes with their entries.
+
+### Updating
+
+- The first start after updating moves each task's notes into a note labelled "Notes", as its first entry, dated when the task was last changed. You can rename that note.
+
+## 0.2.0 (2026-12-06)
+
+Clients and colours: the second batch from the first round of feedback.
+
+### Added
+
+- **Each group has its own client**, for work for the group itself: Netivo gets "Netivo (internal)", so a task or a project (backups, website optimization...) can belong to Netivo itself. It's made with the group and named after it, comes first in its group on the Clients page, and follows the group when it's renamed, deleted or restored. Its name and group can't be changed on their own (the API answers `built_in_client`), but it can be deleted like any client. A group whose name already says internal gives its name as it is, so the starting Internal group's client is just "Internal".
+- **Any colour for groups and tags.** Under the 13 ready-made colours there's now a colour picker and a hex field. In the charts, a hand-picked colour that's too pale for the card is darkened just enough to show (or lightened in dark mode). The API takes hex colours too, like `#3a7bd5`.
+- **A warning when two groups look alike.** When two groups' colours are hard to tell apart in the dashboard's charts, the chart's legend says so, and so does Settings, in the Groups card and while you pick a colour.
+- **New group on the Clients page**, with its name and colour. The colour starts on the one the app would pick: the first of the usual order that no group has yet.
+- **"+ New group" in the New client form**, at the end of the group list, to create a group without leaving the form. The new group is then picked for the client.
+- **A "Manage groups" link on the Clients page**, to Settings, where groups are renamed, reordered and deleted.
+
+### Updating
+
+- The first start after updating adds the built-in clients to your database. If a group already has a client named exactly like it (say a "Netivo" client in the Netivo group), that client becomes the group's built-in one and is renamed "Netivo (internal)", keeping its projects, tasks and passport, so nothing is doubled.
+
 ## 0.1.1 (2026-12-06)
 
 Fixes from the first round of feedback, after a week of daily use.

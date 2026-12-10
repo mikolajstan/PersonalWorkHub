@@ -1,30 +1,33 @@
-import { ColorSwatch, Group, Menu, UnstyledButton } from "@mantine/core";
-import { COLORS, type Color } from "@workhub/shared";
+import { ColorSwatch, Popover, UnstyledButton } from "@mantine/core";
+import { isPaletteColor, type Color } from "@workhub/shared";
+import { useState } from "react";
+import { colorCss } from "../lib/colors";
+import { ColorChooser, type ColorChooserProps } from "./ColorChooser";
 
-/** A colour dot that opens a small palette to pick another colour. */
-export function ColorMenu({ value, onChange }: { value: Color; onChange: (color: Color) => void }) {
+/**
+ * A colour dot that opens the colour chooser. Clicking a ready-made colour saves it and closes;
+ * a picked or typed colour is saved and leaves it open, to adjust further.
+ */
+export function ColorMenu({ value, onChange, warn }: ColorChooserProps) {
+  const [opened, setOpened] = useState(false);
+
   return (
-    <Menu position="bottom-start" withinPortal>
-      <Menu.Target>
-        <UnstyledButton aria-label="Change colour">
-          <ColorSwatch color={`var(--mantine-color-${value}-filled)`} size={18} />
+    <Popover opened={opened} onChange={setOpened} position="bottom-start" shadow="md" trapFocus>
+      <Popover.Target>
+        <UnstyledButton aria-label="Change colour" onClick={() => setOpened((open) => !open)}>
+          <ColorSwatch color={colorCss(value)} size={18} />
         </UnstyledButton>
-      </Menu.Target>
-      <Menu.Dropdown p="xs">
-        <Group gap={6} maw={170}>
-          {COLORS.map((color) => (
-            <UnstyledButton key={color} onClick={() => onChange(color)} aria-label={color}>
-              <ColorSwatch
-                color={`var(--mantine-color-${color}-filled)`}
-                size={22}
-                style={{
-                  outline: color === value ? "2px solid var(--mantine-color-text)" : undefined,
-                }}
-              />
-            </UnstyledButton>
-          ))}
-        </Group>
-      </Menu.Dropdown>
-    </Menu>
+      </Popover.Target>
+      <Popover.Dropdown p="xs">
+        <ColorChooser
+          value={value}
+          warn={warn}
+          onChange={(color) => {
+            onChange(color);
+            if (isPaletteColor(color)) setOpened(false);
+          }}
+        />
+      </Popover.Dropdown>
+    </Popover>
   );
 }

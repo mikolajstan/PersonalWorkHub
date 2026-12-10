@@ -12,29 +12,46 @@ import {
   or,
   sql,
   type SQL,
+  type SQLWrapper,
 } from "drizzle-orm";
 import {
   CLOSED_TASK_STATUSES,
   OPEN_TASK_STATUSES,
   STUCK_TASK_STATUSES,
+  TASK_DATE_FIELDS,
+  TASK_DATE_LABELS,
   type Color,
   type Progress,
   type Task,
   type TaskCreate,
+  type TaskDateField,
   type TaskDetail,
   type TaskListFilters,
+  type TaskPriority,
   type TaskSort,
   type TaskStatus,
   type TaskTag,
   type TaskUpdate,
 } from "@workhub/shared";
+import { alias } from "drizzle-orm/sqlite-core";
 import type { Db, DbOrTx } from "../db";
-import { checklistItems, clients, projects, tags, taskEvents, tasks, taskTags } from "../db/schema";
+import {
+  checklistItems,
+  clients,
+  projects,
+  tags,
+  taskEvents,
+  taskNoteEntries,
+  taskNotes,
+  tasks,
+  taskTags,
+} from "../db/schema";
 import { blankToNull, escapeLike } from "../lib/text";
 import { addDays, daysBefore, localDate, nowIso, toUtc } from "../lib/time";
 import { getSettings } from "./settings";
 import { requireActiveClient } from "./clients";
 import { badRequest, notFound } from "./errors";
+import { loadNotesOfTasks } from "./notes";
 import { requireActiveProject } from "./projects";
 import { resolveTagIds } from "./tags";
 
@@ -44,7 +61,10 @@ type TaskRow = typeof tasks.$inferSelect;
 // Reading
 // ---------------------------------------------------------------------------
 
-/** Tasks with their client's and project's names, which every list shows. */
+/** A subtask's parent: the same table again, under another name. */
+const parentTasks = alias(tasks, "parent");
+
+/** Tasks with their client's and project's names, which every list shows, and a parent's title. */
 function selectTasks(db: DbOrTx) {
   return db
     .select({
@@ -52,10 +72,12 @@ function selectTasks(db: DbOrTx) {
       clientName: clients.name,
       groupId: clients.groupId,
       projectName: projects.name,
+      parentTitle: parentTasks.title,
     })
     .from(tasks)
     .leftJoin(clients, eq(tasks.clientId, clients.id))
-    .leftJoin(projects, eq(tasks.projectId, projects.id));
+    .leftJoin(projects, eq(tasks.projectId, projects.id))
+    .leftJoin(parentTasks, eq(tasks.parentId, parentTasks.id));
 }
 
 type TaskRows = ReturnType<ReturnType<typeof selectTasks>["all"]>;
@@ -102,23 +124,34 @@ function toTasks(db: DbOrTx, rows: TaskRows, now = new Date()): Task[] {
       parentId: tasks.parentId,
       total: sql<number>`count(*)`,
       done: sql<number>`sum(case when ${inArray(tasks.status, [...CLOSED_TASK_STATUSES])} then 1 else 0 end)`,
+      // The rank of the most urgent open subtask (0 = high), or null when none is open.
+      openRank: sql<
+        number | null
+      >`min(case when ${inArray(tasks.status, [...OPEN_TASK_STATUSES])} then ${priorityRank} end)`,
     })
     .from(tasks)
     .where(inArray(tasks.parentId, ids))
     .groupBy(tasks.parentId)
     .all();
-  for (const { parentId, total, done } of subtaskRows) {
+  const subtaskRankByTask = new Map<number, number>();
+  for (const { parentId, total, done, openRank } of subtaskRows) {
     subtasksByTask.set(parentId!, { done, total });
+    if (openRank !== null) subtaskRankByTask.set(parentId!, openRank);
   }
 
   const stuckBefore = daysBefore(getSettings(db).stuckAfterDays, now);
   const none: Progress = { done: 0, total: 0 };
 
-  return rows.map(({ task, clientName, groupId, projectName }) => ({
+  return rows.map(({ task, clientName, groupId, projectName, parentTitle }) => ({
     ...task,
+    effectivePriority:
+      PRIORITY_BY_RANK[
+        Math.min(PRIORITY_BY_RANK.indexOf(task.priority), subtaskRankByTask.get(task.id) ?? 3)
+      ]!,
     clientName,
     groupId,
     projectName,
+    parentTitle,
     tags: tagsByTask.get(task.id) ?? [],
     checklistProgress: checklistByTask.get(task.id) ?? none,
     subtaskProgress: subtasksByTask.get(task.id) ?? none,
@@ -130,12 +163,28 @@ function isStuck(task: TaskRow, stuckBefore: string): boolean {
   return STUCK_TASK_STATUSES.includes(task.status) && task.statusChangedAt <= stuckBefore;
 }
 
-const priorityRank = sql`case ${tasks.priority} when 'high' then 0 when 'medium' then 1 when 'low' then 2 else 3 end`;
+/** Priorities from most to least urgent: a priority's rank is its place here. */
+const PRIORITY_BY_RANK: readonly TaskPriority[] = ["high", "medium", "low", "none"];
+
+const rankOf = (column: string) =>
+  `case ${column} when 'high' then 0 when 'medium' then 1 when 'low' then 2 else 3 end`;
+const priorityRank = sql.raw(rankOf(`"priority"`));
+const openStatuses = OPEN_TASK_STATUSES.map((status) => `'${status}'`).join(", ");
+
+/**
+ * The rank of a task's effective priority: its own, or its most urgent open subtask's when that
+ * is more urgent, so a parent sorts with its most urgent subtask. Written as plain SQL because
+ * Drizzle doesn't name the outer table's columns inside a subquery.
+ */
+const effectiveRank = sql.raw(
+  `min(${rankOf(`"tasks"."priority"`)}, coalesce((select min(${rankOf("s.priority")}) from "tasks" s where s.parent_id = "tasks"."id" and s.status in (${openStatuses})), 3))`,
+);
 const noDueDateLast = sql`${tasks.dueDate} is null`;
 
 const SORTS: Record<TaskSort, SQL[]> = {
-  smart: [priorityRank, noDueDateLast, asc(tasks.dueDate), desc(tasks.createdAt), desc(tasks.id)],
-  due: [noDueDateLast, asc(tasks.dueDate), priorityRank, desc(tasks.createdAt)],
+  smart: [effectiveRank, noDueDateLast, asc(tasks.dueDate), desc(tasks.createdAt), desc(tasks.id)],
+  position: [asc(tasks.position), asc(tasks.createdAt), asc(tasks.id)],
+  due: [noDueDateLast, asc(tasks.dueDate), effectiveRank, desc(tasks.createdAt)],
   created: [desc(tasks.createdAt), desc(tasks.id)],
   updated: [desc(tasks.updatedAt), desc(tasks.id)],
   ended: [sql`${tasks.endedAt} is null`, desc(tasks.endedAt), desc(tasks.id)],
@@ -185,6 +234,7 @@ export function listTasks(db: DbOrTx, filters: TaskListFilters): { items: Task[]
   if (filters.groupId) conditions.push(eq(clients.groupId, filters.groupId));
   if (filters.clientId) conditions.push(eq(tasks.clientId, filters.clientId));
   if (filters.projectId) conditions.push(eq(tasks.projectId, filters.projectId));
+  if (filters.parentId) conditions.push(eq(tasks.parentId, filters.parentId));
   if (filters.tagId) {
     conditions.push(
       exists(
@@ -197,16 +247,29 @@ export function listTasks(db: DbOrTx, filters: TaskListFilters): { items: Task[]
   }
   if (filters.q) {
     const pattern = `%${escapeLike(filters.q)}%`;
-    conditions.push(
-      or(
-        sql`${tasks.title} like ${pattern} escape '\\'`,
-        sql`${tasks.notes} like ${pattern} escape '\\'`,
-      ),
-    );
+    const like = (column: SQLWrapper) => sql`${column} like ${pattern} escape '\\'`;
+    // A note matches by its label or by one of its entries; deleted ones don't count.
+    const inNotes = db
+      .select({ one: sql`1` })
+      .from(taskNotes)
+      .leftJoin(
+        taskNoteEntries,
+        and(eq(taskNoteEntries.noteId, taskNotes.id), isNull(taskNoteEntries.deletedAt)),
+      )
+      .where(
+        and(
+          eq(taskNotes.taskId, tasks.id),
+          isNull(taskNotes.deletedAt),
+          or(like(taskNotes.label), like(taskNoteEntries.body)),
+        ),
+      );
+    conditions.push(or(like(tasks.title), exists(inNotes)));
   }
   if (filters.hasAlert === "true") conditions.push(isNotNull(tasks.remindAt));
   if (filters.hasAlert === "false") conditions.push(isNull(tasks.remindAt));
-  if (filters.includeSubtasks !== "true") conditions.push(isNull(tasks.parentId));
+  if (filters.includeSubtasks !== "true" && !filters.parentId) {
+    conditions.push(isNull(tasks.parentId));
+  }
 
   const where = and(...conditions);
   const sort = filters.sort ?? (view === "closed" ? "ended" : "smart");
@@ -255,6 +318,9 @@ export function getTask(db: DbOrTx, id: number): TaskDetail {
       type: taskEvents.type,
       fromStatus: taskEvents.fromStatus,
       toStatus: taskEvents.toStatus,
+      field: taskEvents.field,
+      fromValue: taskEvents.fromValue,
+      toValue: taskEvents.toValue,
       createdAt: taskEvents.createdAt,
     })
     .from(taskEvents)
@@ -262,7 +328,17 @@ export function getTask(db: DbOrTx, id: number): TaskDetail {
     .orderBy(asc(taskEvents.createdAt), asc(taskEvents.id))
     .all();
 
-  return { ...task, parent, checklist, subtasks: toTasks(db, subtaskRows), events };
+  const subtasks = toTasks(db, subtaskRows);
+  const notes = loadNotesOfTasks(db, [id, ...subtasks.map((subtask) => subtask.id)]);
+
+  return {
+    ...task,
+    parent,
+    notes: notes.get(id)!,
+    checklist,
+    subtasks: subtasks.map((subtask) => ({ ...subtask, notes: notes.get(subtask.id)! })),
+    events,
+  };
 }
 
 export function requireTaskRow(db: DbOrTx, id: number): TaskRow {
@@ -414,7 +490,6 @@ export function createTask(db: Db, input: TaskCreate): TaskDetail {
       .insert(tasks)
       .values({
         title: input.title,
-        notes: blankToNull(input.notes) ?? null,
         priority: input.priority ?? "none",
         clientId,
         projectId,
@@ -446,6 +521,77 @@ export function createTask(db: Db, input: TaskCreate): TaskDetail {
   return getTask(db, id);
 }
 
+type TaskDates = Pick<
+  TaskRow,
+  "status" | "createdAt" | "startedAt" | "endedAt" | "statusChangedAt"
+>;
+
+/** How far in the future a corrected date may be, to allow for clocks that are a little apart. */
+const DATE_GRACE_MS = 60_000;
+
+/**
+ * Applies corrected dates (createdAt, startedAt, endedAt) on top of `before`, the task's dates
+ * once any status change in the same request is done. Returns the new dates and the corrections
+ * for the history. Refuses dates in the future, or out of order.
+ *
+ * The moment of the last status change (statusChangedAt, which the stuck rule uses) moves along
+ * when it was the corrected date: the end of a closed task, the start of a task that hasn't
+ * changed status since, or the creation of a task that never changed status.
+ */
+function correctDates(before: TaskDates, input: TaskUpdate) {
+  const after = { ...before };
+  const changes: { field: TaskDateField; from: string | null; to: string | null }[] = [];
+
+  for (const field of TASK_DATE_FIELDS) {
+    const sent = input[field];
+    if (sent === undefined) continue;
+    const value = toUtc(sent);
+    if (value !== null && new Date(value).getTime() > Date.now() + DATE_GRACE_MS) {
+      badRequest("date_in_future", `${TASK_DATE_LABELS[field]} date ${sent} is in the future.`);
+    }
+    if (value === before[field]) continue;
+    changes.push({ field, from: before[field], to: value });
+    (after as Record<TaskDateField, string | null>)[field] = value;
+  }
+  if (changes.length === 0) return { dates: after, changes };
+
+  const closed = CLOSED_TASK_STATUSES.includes(after.status);
+  if (changes.some((change) => change.field === "endedAt") && !(closed && after.endedAt)) {
+    badRequest(
+      "ended_at_not_allowed",
+      "Only a done or cancelled task has an end date, and it can't be cleared. Send status with it to close the task.",
+    );
+  }
+  if (after.status === "in_progress" && after.startedAt === null) {
+    badRequest("started_at_required", "A task in progress has a start date. It can't be cleared.");
+  }
+  // Compared to the second: the pickers don't show milliseconds, so a start picked at the
+  // second the task was created mustn't count as before it.
+  const order = [after.createdAt, after.startedAt, after.endedAt]
+    .filter((date) => date !== null)
+    .map((date) => date.slice(0, 19));
+  if (order.some((date, i) => i > 0 && date < order[i - 1]!)) {
+    badRequest(
+      "dates_out_of_order",
+      "A task's dates go in order: created, then started, then ended.",
+    );
+  }
+
+  // Which date the last status change happened at, if any.
+  const statusDate: TaskDateField | null =
+    closed && before.statusChangedAt === before.endedAt
+      ? "endedAt"
+      : before.statusChangedAt === before.startedAt
+        ? "startedAt"
+        : before.statusChangedAt === before.createdAt
+          ? "createdAt"
+          : null;
+  const moved = changes.find((change) => change.field === statusDate);
+  if (moved?.to) after.statusChangedAt = moved.to;
+
+  return { dates: after, changes };
+}
+
 export function updateTask(db: Db, id: number, input: TaskUpdate): TaskDetail {
   db.transaction((tx) => {
     const existing = requireTaskRow(tx, id);
@@ -457,12 +603,25 @@ export function updateTask(db: Db, id: number, input: TaskUpdate): TaskDetail {
     }
     const { clientId, projectId } = resolveAssignment(tx, existing, input);
     const statusChanged = input.status !== undefined && input.status !== existing.status;
+    // The status change first, then any corrected dates on top of it.
+    const afterStatus = statusChanged
+      ? statusFields(existing.status, input.status!, existing, now)
+      : existing;
+    const { dates, changes } = correctDates(
+      {
+        status: afterStatus.status,
+        createdAt: existing.createdAt,
+        startedAt: afterStatus.startedAt,
+        endedAt: afterStatus.endedAt,
+        statusChangedAt: afterStatus.statusChangedAt,
+      },
+      input,
+    );
 
     tx.update(tasks)
       .set({
         // Fields left undefined are not sent to the database, so they keep their value.
         title: input.title,
-        notes: blankToNull(input.notes),
         priority: input.priority,
         parentId: input.parentId,
         dueDate: input.dueDate,
@@ -472,7 +631,7 @@ export function updateTask(db: Db, id: number, input: TaskUpdate): TaskDetail {
         position: input.position,
         clientId,
         projectId,
-        ...(statusChanged ? statusFields(existing.status, input.status!, existing, now) : {}),
+        ...dates,
         updatedAt: now,
       })
       .where(eq(tasks.id, id))
@@ -485,6 +644,18 @@ export function updateTask(db: Db, id: number, input: TaskUpdate): TaskDetail {
           type: "status_changed",
           fromStatus: existing.status,
           toStatus: input.status,
+          createdAt: now,
+        })
+        .run();
+    }
+    for (const change of changes) {
+      tx.insert(taskEvents)
+        .values({
+          taskId: id,
+          type: "date_changed",
+          field: change.field,
+          fromValue: change.from,
+          toValue: change.to,
           createdAt: now,
         })
         .run();

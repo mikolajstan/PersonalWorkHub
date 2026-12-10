@@ -211,6 +211,40 @@ describe("subtasks", () => {
     expect((await api().get("/api/tasks")).body.total).toBe(1);
     expect((await api().get("/api/tasks?includeSubtasks=true")).body.total).toBe(2);
   });
+
+  it("can be listed for one parent, in their panel order, with the parent's title", async () => {
+    const parent = await createTask({ title: "Launch" });
+    await createTask({ title: "Other parent" });
+    const first = await createTask({ title: "First", parentId: parent.id, priority: "low" });
+    await createTask({ title: "Second", parentId: parent.id, priority: "high" });
+    await api().patch(`/api/tasks/${first.id}`).send({ position: 5 }).expect(200);
+
+    const res = await api().get(`/api/tasks?parentId=${parent.id}&view=all&sort=position`);
+    expect(res.body.items.map((t: { title: string }) => t.title)).toEqual(["Second", "First"]);
+    expect(res.body.items[0].parentTitle).toBe("Launch");
+    expect((await api().get(`/api/tasks/${parent.id}`)).body.parentTitle).toBeNull();
+  });
+
+  it("make their parent as urgent as the most urgent open one", async () => {
+    await createTask({ title: "Medium task", priority: "medium" });
+    const parent = await createTask({ title: "Parent", priority: "low" });
+    const urgent = await createTask({
+      title: "Urgent part",
+      parentId: parent.id,
+      priority: "high",
+    });
+    await createTask({ title: "Small part", parentId: parent.id, priority: "low" });
+
+    let list = (await api().get("/api/tasks")).body.items;
+    expect(list.map((t: { title: string }) => t.title)).toEqual(["Parent", "Medium task"]);
+    expect(list[0]).toMatchObject({ priority: "low", effectivePriority: "high" });
+
+    // Once the urgent subtask is done, the parent goes back to its own priority.
+    await setStatus(urgent.id, "done");
+    list = (await api().get("/api/tasks")).body.items;
+    expect(list.map((t: { title: string }) => t.title)).toEqual(["Medium task", "Parent"]);
+    expect(list[1]).toMatchObject({ priority: "low", effectivePriority: "low" });
+  });
 });
 
 describe("tags", () => {
@@ -340,14 +374,20 @@ describe("listing tasks", () => {
   it("filters by group, client, tag, priority and text", async () => {
     const { body: acme } = await api().post("/api/clients").send({ name: "Acme", groupId: 1 });
     await createTask({ title: "Netivo work", clientId: acme.id, tags: ["SEO"] });
-    await createTask({ title: "My own thing", priority: "high", notes: "costs 50% less" });
+    const own = await createTask({ title: "My own thing", priority: "high" });
+    await api()
+      .post(`/api/tasks/${own.id}/notes`)
+      .send({ label: "Offer", body: "costs 50% less" })
+      .expect(201);
 
     expect(titles(await api().get("/api/tasks?groupId=1"))).toEqual(["Netivo work"]);
     expect(titles(await api().get(`/api/tasks?clientId=${acme.id}`))).toEqual(["Netivo work"]);
     const tagId = (await api().get("/api/tags")).body.items[0].id;
     expect(titles(await api().get(`/api/tasks?tagId=${tagId}`))).toEqual(["Netivo work"]);
     expect(titles(await api().get("/api/tasks?priority=high"))).toEqual(["My own thing"]);
+    // Text is found in titles, and in notes' labels and entries.
     expect(titles(await api().get("/api/tasks?q=50%25"))).toEqual(["My own thing"]);
+    expect(titles(await api().get("/api/tasks?q=offer"))).toEqual(["My own thing"]);
     expect(titles(await api().get("/api/tasks?q=netivo"))).toEqual(["Netivo work"]);
   });
 

@@ -89,11 +89,13 @@ export function projectRoutes(api: ApiContext, { db }: { db: Db }): void {
   );
 
   softDeleteRoutes(api, {
+    db,
     path: "/projects",
     tag,
     noun: "project",
     schema: ProjectSchema,
     setDeleted: (id, deleted) => setProjectDeleted(db, id, deleted),
+    describe: (project) => ({ name: `Project "${project.name}"` }),
     whatHappens: "Its tasks keep it.",
   });
 }
