@@ -10,6 +10,12 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 0.9.1 (2026-12-10)
+
+### Fixed
+
+- In the terminal's list of chats, a title with a long URL or file path pushed the close button (✕) out of sight. Titles now wrap, the ✕ stays next to every open chat, and hovering a chat shows its whole title.
+
 ## 0.9.0 (2026-12-10)
 
 A terminal in the app that runs claude, as the first module you can switch off.
