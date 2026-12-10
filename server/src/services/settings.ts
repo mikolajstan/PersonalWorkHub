@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import type { Settings, SettingsUpdate } from "@workhub/shared";
 import type { DbOrTx } from "../db";
 import { settings } from "../db/schema";
-import { getLogLevel, setLogLevel } from "../lib/log";
+import { getLogLevel, setLogLevel, setLogRetentionDays } from "../lib/log";
 import { nowIso } from "../lib/time";
 
 /**
@@ -12,7 +12,12 @@ import { nowIso } from "../lib/time";
 export function getSettings(db: DbOrTx): Settings {
   const row = db.select().from(settings).where(eq(settings.id, 1)).get();
   if (!row) throw new Error("The settings row is missing. Was migration 0004 applied?");
-  return { stuckAfterDays: row.stuckAfterDays, logLevel: getLogLevel(), updatedAt: row.updatedAt };
+  return {
+    stuckAfterDays: row.stuckAfterDays,
+    logLevel: getLogLevel(),
+    logRetentionDays: row.logRetentionDays,
+    updatedAt: row.updatedAt,
+  };
 }
 
 export function updateSettings(db: DbOrTx, input: SettingsUpdate): Settings {
@@ -25,5 +30,7 @@ export function updateSettings(db: DbOrTx, input: SettingsUpdate): Settings {
       .where(eq(settings.id, 1))
       .run();
   }
+  // Fewer days delete the older log files right away.
+  if (stored.logRetentionDays) setLogRetentionDays(stored.logRetentionDays);
   return getSettings(db);
 }

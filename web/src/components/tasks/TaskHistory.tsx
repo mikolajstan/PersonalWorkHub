@@ -1,38 +1,52 @@
-import { Text, Timeline } from "@mantine/core";
-import { TASK_DATE_LABELS, type TaskEvent } from "@workhub/shared";
+import { Anchor, Group, Text, Timeline } from "@mantine/core";
+import { describeTaskEvent, type TaskEvent } from "@workhub/shared";
+import { useCallback, useState } from "react";
 import { useStatuses } from "../../api/taskStatuses";
-import { formatDateTime, fromNow } from "../../lib/format";
+import { formatDate, formatDateTime, fromNow } from "../../lib/format";
 
-/** One line of the history, e.g. "To do to In progress" or "Started date changed from … to …". */
-function describe(event: TaskEvent, label: (key: string) => string): string {
-  const status = (value: TaskEvent["toStatus"]) => label(value ?? "todo");
-  switch (event.type) {
-    case "created":
-      return `Created as ${status(event.toStatus)}`;
-    case "status_changed":
-      return `${status(event.fromStatus)} to ${status(event.toStatus)}`;
-    case "date_changed": {
-      const what = `${TASK_DATE_LABELS[event.field ?? "createdAt"]} date`;
-      if (!event.toValue) return `${what} cleared (was ${formatDateTime(event.fromValue!)})`;
-      if (!event.fromValue) return `${what} set to ${formatDateTime(event.toValue)}`;
-      return `${what} changed from ${formatDateTime(event.fromValue)} to ${formatDateTime(event.toValue)}`;
-    }
-  }
+/**
+ * Turns a history entry into words, e.g. "Status changed from To do to In progress" or
+ * `Note "Findings" added`. The server log uses the same words (shared/src/task-history.ts).
+ */
+export function useDescribeTaskEvent(): (event: TaskEvent) => string {
+  // Retired statuses are in the list too, so old entries keep their names.
+  const { label } = useStatuses();
+  return useCallback(
+    (event: TaskEvent) =>
+      describeTaskEvent(event, { statusLabel: label, dateTime: formatDateTime, date: formatDate }),
+    [label],
+  );
 }
+
+/** A long history starts with only its latest entries. */
+const SHOWN_AT_FIRST = 10;
 
 /** Everything that happened to the task, oldest first, with exact times. */
 export function TaskHistory({ events }: { events: TaskEvent[] }) {
-  // Retired statuses are in the list too, so old entries keep their names.
-  const { label } = useStatuses();
+  const describe = useDescribeTaskEvent();
+  const [showAll, setShowAll] = useState(false);
+  const hidden =
+    showAll || events.length <= SHOWN_AT_FIRST + 2 ? 0 : events.length - SHOWN_AT_FIRST;
+  const shown = events.slice(hidden);
+
   return (
-    <Timeline bulletSize={12} lineWidth={2} active={events.length - 1}>
-      {events.map((event) => (
-        <Timeline.Item key={event.id} title={<Text size="sm">{describe(event, label)}</Text>}>
-          <Text size="xs" c="dimmed" title={fromNow(event.createdAt)}>
-            {formatDateTime(event.createdAt)}
-          </Text>
-        </Timeline.Item>
-      ))}
-    </Timeline>
+    <>
+      {hidden > 0 && (
+        <Group mb="sm">
+          <Anchor component="button" size="xs" onClick={() => setShowAll(true)}>
+            Show {hidden} earlier {hidden === 1 ? "change" : "changes"}
+          </Anchor>
+        </Group>
+      )}
+      <Timeline bulletSize={12} lineWidth={2} active={shown.length - 1}>
+        {shown.map((event) => (
+          <Timeline.Item key={event.id} title={<Text size="sm">{describe(event)}</Text>}>
+            <Text size="xs" c="dimmed" title={fromNow(event.createdAt)}>
+              {formatDateTime(event.createdAt)}
+            </Text>
+          </Timeline.Item>
+        ))}
+      </Timeline>
+    </>
   );
 }

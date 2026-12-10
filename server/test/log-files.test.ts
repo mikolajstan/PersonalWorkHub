@@ -2,7 +2,15 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { log, logDebug, logError, setLogLevel, startLogFiles, stopLogFiles } from "../src/lib/log";
+import {
+  log,
+  logDebug,
+  logError,
+  setLogLevel,
+  setLogRetentionDays,
+  startLogFiles,
+  stopLogFiles,
+} from "../src/lib/log";
 import { addDays, localDate } from "../src/lib/time";
 
 let dir: string;
@@ -56,6 +64,23 @@ describe("log files", () => {
     expect(existsSync(file(addDays(today, -2)))).toBe(false);
     expect(existsSync(file("2020-01-01"))).toBe(false);
     expect(existsSync(path.join(dir, "notes.txt"))).toBe(true);
+  });
+
+  it("are only deleted once the number of days is known, and right away when it drops", async () => {
+    const lastWeek = addDays(today, -7);
+    writeFileSync(file(lastWeek), "old\n");
+
+    // The server starts the files before the database, which holds the number of days.
+    startLogFiles(dir);
+    log("Started");
+    expect(existsSync(file(lastWeek))).toBe(true);
+
+    setLogRetentionDays(14);
+    expect(existsSync(file(lastWeek))).toBe(true);
+    setLogRetentionDays(3);
+    expect(existsSync(file(lastWeek))).toBe(false);
+    await stopLogFiles();
+    expect(existsSync(file(today))).toBe(true);
   });
 
   it("add to the day's file when the server starts again", async () => {

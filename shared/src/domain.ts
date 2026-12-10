@@ -78,6 +78,11 @@ export const DEFAULT_STUCK_AFTER_DAYS = 14;
 export const STUCK_AFTER_DAYS_MIN = 1;
 export const STUCK_AFTER_DAYS_MAX = 365;
 
+/** How many days of daily log files the server keeps, unless changed in Settings. */
+export const DEFAULT_LOG_RETENTION_DAYS = 14;
+export const LOG_RETENTION_DAYS_MIN = 1;
+export const LOG_RETENTION_DAYS_MAX = 365;
+
 /** Same levels as the macOS Reminders app, so nothing gets lost when switching. */
 export const TASK_PRIORITIES = ["none", "low", "medium", "high"] as const;
 
@@ -90,9 +95,65 @@ export const TASK_PRIORITY_LABELS: Record<TaskPriority, string> = {
   high: "High",
 };
 
-/** Kinds of entries in a task's history (the `task_events` table). More will be added later. */
-export const TASK_EVENT_TYPES = ["created", "status_changed", "date_changed"] as const;
+/**
+ * Kinds of entries in a task's history (the `task_events` table). Every change to a task is
+ * one, and each is also written to the server log. Reordering (positions) isn't recorded.
+ */
+export const TASK_EVENT_TYPES = [
+  "created",
+  "status_changed",
+  // A corrected created, started or ended date.
+  "date_changed",
+  // One of TASK_CHANGE_FIELDS, e.g. the title or the due date.
+  "field_changed",
+  "tag_added",
+  "tag_removed",
+  // On the parent, when a subtask is added to it.
+  "subtask_added",
+  "note_added",
+  "note_renamed",
+  "note_deleted",
+  "note_restored",
+  "entry_added",
+  "entry_edited",
+  "entry_deleted",
+  "entry_restored",
+  "checklist_added",
+  "checklist_edited",
+  "checklist_checked",
+  "checklist_unchecked",
+  "checklist_removed",
+] as const;
 export type TaskEventType = (typeof TASK_EVENT_TYPES)[number];
+
+/**
+ * A task's fields whose changes go into its history as "field_changed". Client, project and
+ * parent are recorded by name (title), as they were at the time.
+ */
+export const TASK_CHANGE_FIELDS = [
+  "title",
+  "priority",
+  "dueDate",
+  "remindAt",
+  "client",
+  "project",
+  "parent",
+  "externalUrl",
+  "agentAllowed",
+] as const;
+export type TaskChangeField = (typeof TASK_CHANGE_FIELDS)[number];
+
+export const TASK_CHANGE_FIELD_LABELS: Record<TaskChangeField, string> = {
+  title: "Title",
+  priority: "Priority",
+  dueDate: "Due date",
+  remindAt: "Alert",
+  client: "Client",
+  project: "Project",
+  parent: "Parent task",
+  externalUrl: "CRM link",
+  agentAllowed: "Agent flag",
+};
 
 /**
  * A task's dates that the server records by itself and that you can correct afterwards, e.g.

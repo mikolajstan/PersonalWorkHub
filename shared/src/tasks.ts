@@ -7,7 +7,13 @@ import {
   listOf,
   TimestampSchema,
 } from "./common";
-import { STATUS_KEY_PATTERN, TASK_DATE_FIELDS, TASK_EVENT_TYPES, TASK_PRIORITIES } from "./domain";
+import {
+  STATUS_KEY_PATTERN,
+  TASK_CHANGE_FIELDS,
+  TASK_DATE_FIELDS,
+  TASK_EVENT_TYPES,
+  TASK_PRIORITIES,
+} from "./domain";
 import { StatusCategorySchema } from "./task-statuses";
 
 export const TaskStatusSchema = z.string().regex(STATUS_KEY_PATTERN).meta({
@@ -113,20 +119,30 @@ export const ChecklistItemSchema = z
 export type ChecklistItem = z.infer<typeof ChecklistItemSchema>;
 
 export const TaskDateFieldSchema = z.enum(TASK_DATE_FIELDS).meta({ id: "TaskDateField" });
+export const TaskChangeFieldSchema = z.enum(TASK_CHANGE_FIELDS).meta({ id: "TaskChangeField" });
 
 export const TaskEventSchema = z
   .object({
     id: IdSchema,
-    type: z.enum(TASK_EVENT_TYPES),
+    taskId: IdSchema,
+    type: z.enum(TASK_EVENT_TYPES).meta({
+      description:
+        "What happened. created and status_changed use the statuses; date_changed and field_changed use field and the values before and after; the others name what was added, changed or removed in fromValue and toValue (a tag, a subtask's title, a note's label, a checklist step).",
+    }),
     fromStatus: TaskStatusSchema.nullable().meta({ description: "For status_changed." }),
     toStatus: TaskStatusSchema.nullable().meta({ description: "For created and status_changed." }),
-    field: TaskDateFieldSchema.nullable().meta({
-      description: "For date_changed: which date was corrected.",
+    field: z
+      .union([TaskDateFieldSchema, TaskChangeFieldSchema])
+      .nullable()
+      .meta({ description: "For date_changed and field_changed: which date or field changed." }),
+    fromValue: z.string().nullable().meta({
+      description:
+        "The value before, or what was removed. Dates and times are ISO 8601; a client, project or parent is its name as it was; agentAllowed is true or false.",
     }),
-    fromValue: TimestampSchema.nullable().meta({
-      description: "For date_changed: the date before.",
+    toValue: z.string().nullable().meta({
+      description:
+        "The value after, or what was added or changed (e.g. the note an entry was added to).",
     }),
-    toValue: TimestampSchema.nullable().meta({ description: "For date_changed: the date after." }),
     createdAt: TimestampSchema.meta({ description: "When it happened." }),
   })
   .meta({ id: "TaskEvent" });

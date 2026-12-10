@@ -99,10 +99,17 @@ function useColor(): boolean {
 
 /**
  * Also writes the log to files in `dir`, one per day (workhub-2026-12-10.log), and deletes the
- * ones older than `keepDays` days, today included. Called once when the server starts.
+ * ones older than `keepDays` days, today included. Called once when the server starts. Without
+ * `keepDays`, no file is deleted until setLogRetentionDays says how many to keep (the number is
+ * a setting in the database, which opens after the log).
  */
-export function startLogFiles(dir: string, keepDays: number): void {
+export function startLogFiles(dir: string, keepDays: number | null = null): void {
   files = new DailyLogFiles(dir, keepDays);
+}
+
+/** Changes how many days of log files are kept, and deletes the older ones right away. */
+export function setLogRetentionDays(days: number): void {
+  files?.keepFor(days);
 }
 
 /** Stops writing log files; resolves once everything written so far is on disk. */
@@ -122,9 +129,14 @@ class DailyLogFiles {
 
   constructor(
     private readonly dir: string,
-    private readonly keepDays: number,
+    private keepDays: number | null,
   ) {
     mkdirSync(dir, { recursive: true });
+  }
+
+  keepFor(days: number): void {
+    this.keepDays = days;
+    this.removeOld(localDate());
   }
 
   write(now: Date, text: string): void {
@@ -145,6 +157,7 @@ class DailyLogFiles {
   }
 
   private removeOld(today: string): void {
+    if (this.keepDays === null) return;
     const oldestKept = addDays(today, -(this.keepDays - 1));
     for (const name of readdirSync(this.dir)) {
       const date = FILE_PATTERN.exec(name)?.[1];

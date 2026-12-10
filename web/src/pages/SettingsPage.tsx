@@ -21,6 +21,8 @@ import {
 } from "@tabler/icons-react";
 // The shared `Group` type is renamed here, because Mantine also has a <Group> component.
 import {
+  LOG_RETENTION_DAYS_MAX,
+  LOG_RETENTION_DAYS_MIN,
   STUCK_AFTER_DAYS_MAX,
   STUCK_AFTER_DAYS_MIN,
   type Group as ClientGroup,
@@ -41,6 +43,7 @@ import { useNotificationPermission } from "../alerts/useNotificationPermission";
 import { useGroupsLookingLike, useLookAlikeGroups } from "../components/dashboard/chartColors";
 import { notifyDeleted } from "../components/notifyDeleted";
 import { ListCard, ListRow } from "../components/settings/ListCard";
+import { RecentChangesCard } from "../components/settings/RecentChangesCard";
 import { TaskStatusesCard } from "../components/settings/TaskStatusesCard";
 import { groupColorWarning, lookAlikeSentence } from "../lib/colors";
 
@@ -57,9 +60,8 @@ export function SettingsPage() {
         <StuckTasksCard />
         <NotificationsCard />
       </SimpleGrid>
-      <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg">
-        <ServerLogCard />
-      </SimpleGrid>
+      <ServerLogCard />
+      <RecentChangesCard />
     </Stack>
   );
 }
@@ -113,27 +115,53 @@ function ServerLogCard() {
   const settings = useSettings();
   const updateSettings = useUpdateSettings();
   // While a change is on its way, show it already, so the switch moves as soon as it's clicked.
-  const level = updateSettings.isPending
-    ? updateSettings.variables.logLevel
-    : settings.data?.logLevel;
+  const level =
+    (updateSettings.isPending && updateSettings.variables.logLevel) || settings.data?.logLevel;
+  const savedDays = settings.data?.logRetentionDays;
+  // What you type, saved when you leave the box. Empty or out of range goes back.
+  const [days, setDays] = useDraft<string | number>(savedDays ?? "");
+
+  function saveDays() {
+    const value = Number(days);
+    const valid =
+      Number.isInteger(value) && value >= LOG_RETENTION_DAYS_MIN && value <= LOG_RETENTION_DAYS_MAX;
+    if (!valid || savedDays === undefined) setDays(savedDays ?? "");
+    else if (value !== savedDays) updateSettings.mutate({ logRetentionDays: value });
+  }
 
   return (
     <Card withBorder padding="md">
       <Title order={4}>Server log</Title>
       <Text size="sm" c="dimmed" mt={4} mb="sm">
-        The server writes a line for each request from the app: in the terminal where it runs, and
-        in one file per day in <Code>data/logs</Code>, kept for 14 days unless <Code>.env</Code>{" "}
-        says otherwise.
+        The server writes a line for each request from the app and for each change to a task: in the
+        terminal where it runs, and in one file per day in <Code>data/logs</Code>.
       </Text>
       {settings.data ? (
-        <Switch
-          label="Show debug entries"
-          description="Adds the requests the app makes on its own all day, what each change sent, and the size of each answer. Use it to look into a problem. It turns off again when the server restarts, unless LOG_LEVEL=debug is in .env."
-          checked={level === "debug"}
-          onChange={(event) =>
-            updateSettings.mutate({ logLevel: event.currentTarget.checked ? "debug" : "info" })
-          }
-        />
+        <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="lg">
+          <NumberInput
+            label="Days to keep log files"
+            description="Older files are deleted, today's included in the count. Lowering it deletes them right away."
+            maw={260}
+            min={LOG_RETENTION_DAYS_MIN}
+            max={LOG_RETENTION_DAYS_MAX}
+            allowDecimal={false}
+            allowNegative={false}
+            value={days}
+            onChange={setDays}
+            onBlur={saveDays}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") event.currentTarget.blur();
+            }}
+          />
+          <Switch
+            label="Show debug entries"
+            description="Adds the requests the app makes on its own all day, what each change sent, and the size of each answer. Use it to look into a problem. It turns off again when the server restarts, unless LOG_LEVEL=debug is in .env."
+            checked={level === "debug"}
+            onChange={(event) =>
+              updateSettings.mutate({ logLevel: event.currentTarget.checked ? "debug" : "info" })
+            }
+          />
+        </SimpleGrid>
       ) : (
         <Skeleton h={60} />
       )}

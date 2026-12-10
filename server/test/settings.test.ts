@@ -15,6 +15,18 @@ describe("settings", () => {
     const res = await api().get("/api/settings").expect(200);
     expect(res.body.stuckAfterDays).toBe(14);
     expect(res.body.logLevel).toBe("info");
+    expect(res.body.logRetentionDays).toBe(14);
+  });
+
+  it("store how many days of log files to keep", async () => {
+    await api().patch("/api/settings").send({ logRetentionDays: 30 }).expect(200);
+    expect((await api().get("/api/settings")).body.logRetentionDays).toBe(30);
+    for (const logRetentionDays of [0, 366, 1.5]) {
+      await api().patch("/api/settings").send({ logRetentionDays }).expect(400);
+    }
+    expect(() => test.sqlite.prepare("UPDATE settings SET log_retention_days = 0").run()).toThrow(
+      /CHECK constraint failed/,
+    );
   });
 
   it("change only what is sent", async () => {

@@ -6,6 +6,6 @@ import { openDatabase } from "../src/db";
 export function createTestApp(env: NodeJS.ProcessEnv = {}) {
   const config = loadConfig({ DATABASE_PATH: ":memory:", ...env });
   const { db, sqlite } = openDatabase(config.databasePath);
-  const app = createApp({ db, config, logRequests: false });
+  const app = createApp({ db, config, logRequests: false, logChanges: false });
   return { app, db, sqlite, config };
 }

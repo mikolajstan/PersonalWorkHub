@@ -23,7 +23,7 @@ export type ApiError = z.infer<typeof ApiErrorSchema>;
 export const HealthSchema = z
   .object({
     status: z.literal("ok"),
-    version: z.string().meta({ example: "0.7.1" }),
+    version: z.string().meta({ example: "0.8.0" }),
     time: z.iso.datetime().meta({ description: "Current server time (UTC)." }),
   })
   .meta({ id: "Health" });

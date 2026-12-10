@@ -1,7 +1,8 @@
-import { keepPreviousData, queryOptions, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import type {
   ChecklistItem,
   ChecklistItemUpdate,
+  TaskActivityList,
   TaskCreate,
   TaskDetail,
   TaskList,
@@ -36,6 +37,21 @@ export function useTask(id: number | null) {
     queryKey: ["task", id],
     queryFn: () => api.get<TaskDetail>(`/tasks/${id}`),
     enabled: id !== null,
+  });
+}
+
+/**
+ * The latest changes to all tasks, newest first, 50 at a time: fetchNextPage loads the 50 before
+ * the last one shown.
+ */
+export function useTaskActivity() {
+  return useInfiniteQuery({
+    queryKey: ["task-events"],
+    queryFn: ({ pageParam }) =>
+      api.get<TaskActivityList>(`/task-events${queryString({ limit: 50, beforeId: pageParam })}`),
+    initialPageParam: undefined as number | undefined,
+    getNextPageParam: (last) =>
+      last.items.length === 50 ? last.items[last.items.length - 1]!.id : undefined,
   });
 }
 

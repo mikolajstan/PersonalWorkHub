@@ -23,6 +23,7 @@ import {
   type Color,
   type Progress,
   type Task,
+  type TaskChangeField,
   type TaskCreate,
   type TaskDateField,
   type TaskDetail,
@@ -55,6 +56,7 @@ import { badRequest, notFound } from "./errors";
 import { loadNotesOfTasks } from "./notes";
 import { requireActiveProject } from "./projects";
 import { resolveTagIds } from "./tags";
+import { recordTaskEvent, type TaskEventValues } from "./task-events";
 import {
   defaultStatus,
   findStatus,
@@ -341,6 +343,7 @@ export function getTask(db: DbOrTx, id: number): TaskDetail {
   const events = db
     .select({
       id: taskEvents.id,
+      taskId: taskEvents.taskId,
       type: taskEvents.type,
       fromStatus: taskEvents.fromStatus,
       toStatus: taskEvents.toStatus,
@@ -464,17 +467,38 @@ function requireParent(db: DbOrTx, parentId: number, taskId: number | null): Tas
  * Sets a task's tags from a list of names. Links to deleted tags are kept, so restoring a
  * tag puts it back on the tasks that had it.
  */
-function setTaskTags(db: DbOrTx, taskId: number, names: string[]): void {
+function setTaskTags(
+  db: DbOrTx,
+  taskId: number,
+  names: string[],
+): { added: string[]; removed: string[] } {
+  const before = activeTagNames(db, taskId);
   const activeTagIds = db.select({ id: tags.id }).from(tags).where(isNull(tags.deletedAt));
   db.delete(taskTags)
     .where(and(eq(taskTags.taskId, taskId), inArray(taskTags.tagId, activeTagIds)))
     .run();
   const tagIds = resolveTagIds(db, names);
-  if (tagIds.length === 0) return;
-  db.insert(taskTags)
-    .values(tagIds.map((tagId) => ({ taskId, tagId })))
-    .onConflictDoNothing()
-    .run();
+  if (tagIds.length > 0) {
+    db.insert(taskTags)
+      .values(tagIds.map((tagId) => ({ taskId, tagId })))
+      .onConflictDoNothing()
+      .run();
+  }
+  const after = activeTagNames(db, taskId);
+  return {
+    added: after.filter((name) => !before.includes(name)),
+    removed: before.filter((name) => !after.includes(name)),
+  };
+}
+
+function activeTagNames(db: DbOrTx, taskId: number): string[] {
+  return db
+    .select({ name: tags.name })
+    .from(taskTags)
+    .innerJoin(tags, eq(tags.id, taskTags.tagId))
+    .where(and(eq(taskTags.taskId, taskId), isNull(tags.deletedAt)))
+    .all()
+    .map((row) => row.name);
 }
 
 // ---------------------------------------------------------------------------
@@ -532,9 +556,16 @@ export function createTask(db: Db, input: TaskCreate): TaskDetail {
       .returning({ id: tasks.id })
       .get();
 
-    tx.insert(taskEvents)
-      .values({ taskId: row.id, type: "created", toStatus: status.key, createdAt: now })
-      .run();
+    recordTaskEvent(tx, { taskId: row.id, type: "created", toStatus: status.key, createdAt: now });
+    if (parent) {
+      recordTaskEvent(tx, {
+        taskId: parent.id,
+        type: "subtask_added",
+        toValue: input.title,
+        createdAt: now,
+      });
+    }
+    // Tags and checklist steps sent with a new task are part of "Created", not changes.
     if (input.tags?.length) setTaskTags(tx, row.id, input.tags);
     if (input.checklist?.length) {
       tx.insert(checklistItems)
@@ -668,30 +699,35 @@ export function updateTask(db: Db, id: number, input: TaskUpdate): TaskDetail {
       .where(eq(tasks.id, id))
       .run();
 
+    const record = (values: Omit<TaskEventValues, "taskId" | "createdAt">) =>
+      recordTaskEvent(tx, { taskId: id, createdAt: now, ...values });
     if (statusChanged) {
-      tx.insert(taskEvents)
-        .values({
-          taskId: id,
-          type: "status_changed",
-          fromStatus: existing.status,
-          toStatus: input.status,
-          createdAt: now,
-        })
-        .run();
+      record({ type: "status_changed", fromStatus: existing.status, toStatus: input.status });
     }
     for (const change of changes) {
-      tx.insert(taskEvents)
-        .values({
-          taskId: id,
-          type: "date_changed",
-          field: change.field,
-          fromValue: change.from,
-          toValue: change.to,
-          createdAt: now,
-        })
-        .run();
+      record({
+        type: "date_changed",
+        field: change.field,
+        fromValue: change.from,
+        toValue: change.to,
+      });
     }
-    if (input.tags !== undefined) setTaskTags(tx, id, input.tags);
+    for (const change of fieldChanges(tx, existing, { ...input, clientId, projectId })) {
+      record({ type: "field_changed", ...change });
+    }
+    if (input.parentId != null && input.parentId !== existing.parentId) {
+      recordTaskEvent(tx, {
+        taskId: input.parentId,
+        type: "subtask_added",
+        toValue: input.title ?? existing.title,
+        createdAt: now,
+      });
+    }
+    if (input.tags !== undefined) {
+      const { added, removed } = setTaskTags(tx, id, input.tags);
+      for (const name of added) record({ type: "tag_added", toValue: name });
+      for (const name of removed) record({ type: "tag_removed", fromValue: name });
+    }
     if (input.closeOpenSubtasks) closeOpenSubtasks(tx, id, target, now);
   });
   return getTask(db, id);
@@ -728,15 +764,61 @@ export function moveTaskToStatus(tx: DbOrTx, taskId: number, to: StatusRow, now:
     .set({ ...statusFields(from.category, to, task, now), updatedAt: now })
     .where(eq(tasks.id, taskId))
     .run();
-  tx.insert(taskEvents)
-    .values({
-      taskId,
-      type: "status_changed",
-      fromStatus: task.status,
-      toStatus: to.key,
-      createdAt: now,
-    })
-    .run();
+  recordTaskEvent(tx, {
+    taskId,
+    type: "status_changed",
+    fromStatus: task.status,
+    toStatus: to.key,
+    createdAt: now,
+  });
+}
+
+type FieldChange = Pick<TaskEventValues, "field" | "fromValue" | "toValue">;
+
+/**
+ * The fields an update changes, for the task's history: values as they're stored, except the
+ * client, project and parent, which are recorded by name, as they were at the time.
+ */
+function fieldChanges(
+  tx: DbOrTx,
+  before: TaskRow,
+  after: TaskUpdate & { clientId: number | null; projectId: number | null },
+): FieldChange[] {
+  const result: FieldChange[] = [];
+  const add = (field: TaskChangeField, from: string | null, to: string | null) => {
+    if (from !== to) result.push({ field, fromValue: from, toValue: to });
+  };
+  const name = (table: typeof clients | typeof projects, id: number | null) =>
+    id === null
+      ? null
+      : (tx.select({ name: table.name }).from(table).where(eq(table.id, id)).get()?.name ??
+        `#${id}`);
+  const title = (id: number | null) =>
+    id === null
+      ? null
+      : (tx.select({ title: tasks.title }).from(tasks).where(eq(tasks.id, id)).get()?.title ??
+        `#${id}`);
+
+  if (after.title !== undefined) add("title", before.title, after.title);
+  if (after.priority !== undefined) add("priority", before.priority, after.priority);
+  if (after.dueDate !== undefined) add("dueDate", before.dueDate, after.dueDate);
+  if (after.remindAt !== undefined) add("remindAt", before.remindAt, toUtc(after.remindAt) ?? null);
+  if (after.clientId !== before.clientId) {
+    add("client", name(clients, before.clientId), name(clients, after.clientId));
+  }
+  if (after.projectId !== before.projectId) {
+    add("project", name(projects, before.projectId), name(projects, after.projectId));
+  }
+  if (after.parentId !== undefined && after.parentId !== before.parentId) {
+    add("parent", title(before.parentId), title(after.parentId));
+  }
+  if (after.externalUrl !== undefined) {
+    add("externalUrl", before.externalUrl, after.externalUrl || null);
+  }
+  if (after.agentAllowed !== undefined) {
+    add("agentAllowed", String(before.agentAllowed), String(after.agentAllowed));
+  }
+  return result;
 }
 
 /** Records that a task changed without touching its fields, e.g. when its checklist changes. */

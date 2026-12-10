@@ -110,14 +110,11 @@ describe("logTimestamp", () => {
 });
 
 describe("log settings", () => {
-  it("keep 14 days of log files in data/logs by default", () => {
-    const config = loadConfig({});
-    expect(config.logDir).toMatch(/data[\\/]logs$/);
-    expect(config.logRetentionDays).toBe(14);
+  it("write log files to data/logs by default", () => {
+    expect(loadConfig({}).logDir).toMatch(/data[\\/]logs$/);
   });
 
-  it("can turn log files off, and refuse a number of days that isn't one", () => {
+  it("can turn log files off", () => {
     expect(loadConfig({ LOG_DIR: "" }).logDir).toBeNull();
-    expect(() => loadConfig({ LOG_RETENTION_DAYS: "0" })).toThrow(/LOG_RETENTION_DAYS/);
   });
 });
