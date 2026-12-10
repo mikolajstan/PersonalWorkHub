@@ -242,6 +242,10 @@ export const TaskUpdateSchema = z
     externalUrl: taskFields.externalUrl.optional(),
     tags: taskFields.tags.optional().meta({ description: "Replaces all of the task's tags." }),
     position: z.number().optional(),
+    closeOpenSubtasks: z.boolean().optional().meta({
+      description:
+        "true: give the task's open subtasks the task's new status too (done or cancelled), each with its own history entry. Only for a task that is done or cancelled after the change (error subtasks_need_closed_task). Without it, open subtasks stay open, and the open view lists them on their own.",
+    }),
     createdAt: correctedDate.optional().meta({ description: "Correct when the task was created." }),
     startedAt: correctedDate.nullable().optional().meta({
       description:
@@ -278,7 +282,7 @@ export type TaskSort = (typeof TASK_SORTS)[number];
 export const TaskListQuerySchema = z.object({
   view: z.enum(TASK_VIEWS).optional().meta({
     description:
-      "open: not done or cancelled (default). today: open and due today or earlier. upcoming: open and due in the next 7 days. stuck: in progress or waiting without a status change for the number of days set in Settings (14 by default). closed: done or cancelled. all: everything.",
+      "open: not done or cancelled (default); an open subtask of a done or cancelled task is listed on its own here. today: open and due today or earlier. upcoming: open and due in the next 7 days. stuck: in progress or waiting without a status change for the number of days set in Settings (14 by default). closed: done or cancelled. all: everything.",
   }),
   status: z
     .union([TaskStatusSchema, z.array(TaskStatusSchema)])

@@ -25,7 +25,7 @@ import {
 import { CLOSED_TASK_STATUSES, TASK_PRIORITY_LABELS, type Color, type Task } from "@workhub/shared";
 import dayjs from "dayjs";
 import { useState } from "react";
-import { useTasks, useUpdateTask } from "../../api/tasks";
+import { useTasks } from "../../api/tasks";
 import { colorCss } from "../../lib/colors";
 import {
   alertLabel,
@@ -37,6 +37,7 @@ import {
 import { StatusMenu } from "./StatusMenu";
 import classes from "./TaskList.module.css";
 import { useOpenTask } from "./useOpenTask";
+import { useTaskStatus } from "./useTaskStatus";
 
 interface TaskRowProps {
   task: Task;
@@ -44,6 +45,8 @@ interface TaskRowProps {
   hideClient?: boolean;
   /** Leave out the project's name, e.g. on that project's own page. */
   hideProject?: boolean;
+  /** Leave out "Subtask of …", e.g. in the parent's own panel. */
+  hideParent?: boolean;
   /** Shown under its parent: indented, without the client, project or parent. */
   nested?: boolean;
   /** The colour of the client's group, for the dot before the client's name. */
@@ -58,10 +61,11 @@ export function TaskRow({
   task,
   hideClient = false,
   hideProject = false,
+  hideParent = false,
   nested = false,
   groupColor,
 }: TaskRowProps) {
-  const updateTask = useUpdateTask();
+  const { setStatus, dialog } = useTaskStatus(task);
   const { openTask, openTaskId } = useOpenTask();
   const [expanded, setExpanded] = useState(false);
   const closed = CLOSED_TASK_STATUSES.includes(task.status);
@@ -89,7 +93,7 @@ export function TaskRow({
         </Text>
       </Group>
     ),
-    task.parentTitle && !nested && (
+    task.parentTitle && !hideParent && !nested && (
       <Group key="parent" gap={4} c="dimmed" wrap="nowrap" miw={0}>
         <IconSubtask size={12} style={{ flexShrink: 0 }} />
         <Text size="xs" truncate>
@@ -182,7 +186,7 @@ export function TaskRow({
               color={task.status === "done" ? "green" : "gray"}
               radius="xl"
               size={nested ? "sm" : "md"}
-              onClick={() => updateTask.mutate({ id: task.id, status: closed ? "todo" : "done" })}
+              onClick={() => setStatus(closed ? "todo" : "done")}
               aria-label={closed ? "Reopen task" : "Mark task as done"}
             >
               {task.status === "done" ? (
@@ -256,15 +260,13 @@ export function TaskRow({
           </UnstyledButton>
 
           <Box pt={nested ? 0 : 2} style={{ flexShrink: 0 }}>
-            <StatusMenu
-              status={task.status}
-              onChange={(status) => updateTask.mutate({ id: task.id, status })}
-            />
+            <StatusMenu status={task.status} onChange={setStatus} />
           </Box>
         </Group>
       </Box>
 
       {expanded && <Subtasks parentId={task.id} />}
+      {dialog}
     </div>
   );
 }

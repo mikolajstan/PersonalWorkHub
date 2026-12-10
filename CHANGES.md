@@ -10,6 +10,20 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 0.5.2 (2026-12-10)
+
+A fix for open subtasks of a closed task (issue #16).
+
+### Fixed
+
+- **Closing a task with open subtasks asks what to do with them**: mark them done too (or cancel them too, when the task is cancelled), or leave them open. This applies to the done circle on a row, the status menu and the panel's Cancel task button. Each subtask closed this way gets its own history entry.
+- **An open subtask of a closed task shows in the Open list** on its own, with "Subtask of …", instead of disappearing from it. Before, it only showed in Today, Next 7 days or Stuck, while the dashboard still counted it as open.
+- The subtasks in a task's panel no longer say "Subtask of" that same task.
+
+### Added
+
+- `closeOpenSubtasks: true` on `PATCH /api/tasks/{id}` gives the task's open subtasks its new status (done or cancelled). It only works for a task that ends up done or cancelled (error `subtasks_need_closed_task`); sent alone on a task closed earlier, it closes the subtasks that were left open.
+
 ## 0.5.1 (2026-12-08)
 
 Reading a task's notes through the API, so another program (such as an AI agent) can pick up a task and work on it.
