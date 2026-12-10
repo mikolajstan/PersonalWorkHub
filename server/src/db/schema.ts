@@ -29,8 +29,8 @@ import {
   STUCK_AFTER_DAYS_MIN,
   TASK_DATE_FIELDS,
   TASK_EVENT_TYPES,
+  STATUS_CATEGORIES,
   TASK_PRIORITIES,
-  TASK_STATUSES,
 } from "@workhub/shared";
 
 /** SQL expression for "now" in the same format as JavaScript's Date.toISOString(). */
@@ -142,12 +142,43 @@ export const passportFields = sqliteTable(
 // Tasks
 // ---------------------------------------------------------------------------
 
+/**
+ * The statuses a task can have, managed in Settings. Each belongs to a fixed category (todo,
+ * in_progress, waiting, done, cancelled), which is what the app's rules look at. Tasks store the
+ * status's key, which never changes. Retired statuses keep their row (deletedAt), so history
+ * can still show their label.
+ */
+export const taskStatuses = sqliteTable(
+  "task_statuses",
+  {
+    id: id(),
+    key: text("key").notNull(),
+    label: text("label").notNull(),
+    color: text("color").notNull(),
+    category: text("category", { enum: STATUS_CATEGORIES }).notNull(),
+    position: integer("position").notNull().default(0),
+    /** The status the app's own buttons use for this category. Exactly one per category. */
+    isDefault: integer("is_default", { mode: "boolean" }).notNull().default(false),
+    countsForStuck: integer("counts_for_stuck", { mode: "boolean" }).notNull().default(false),
+    ...timestamps(),
+    deletedAt: text("deleted_at"),
+  },
+  (table) => [
+    uniqueIndex("task_statuses_key_idx").on(table.key),
+    check("task_statuses_category_valid", sql`${table.category} IN ${sqlList(STATUS_CATEGORIES)}`),
+  ],
+);
+
 export const tasks = sqliteTable(
   "tasks",
   {
     id: id(),
     title: text("title").notNull(),
-    status: text("status", { enum: TASK_STATUSES }).notNull().default("todo"),
+    /** The key of a row in task_statuses. */
+    status: text("status")
+      .notNull()
+      .default("todo")
+      .references(() => taskStatuses.key),
     priority: text("priority", { enum: TASK_PRIORITIES }).notNull().default("none"),
 
     clientId: integer("client_id").references(() => clients.id, { onDelete: "set null" }),
@@ -169,12 +200,15 @@ export const tasks = sqliteTable(
     /** Manual sort order inside a list. A number between two neighbours, so moving one task never renumbers the rest. */
     position: real("position").notNull().default(0),
 
+    /** Marked as work an AI agent may do (through the API). */
+    agentAllowed: integer("agent_allowed", { mode: "boolean" }).notNull().default(false),
+
     ...timestamps(),
     /** When the status last changed. Used to spot tasks that are stuck. */
     statusChangedAt: text("status_changed_at").notNull().default(now),
-    /** First time the task moved to "in_progress". */
+    /** First time the task moved to a status in the in_progress category. */
     startedAt: text("started_at"),
-    /** When the task moved to "done" or "cancelled". Cleared if it's reopened. */
+    /** When the task moved to a closed status (done or cancelled categories). Cleared if it's reopened. */
     endedAt: text("ended_at"),
   },
   (table) => [
@@ -183,7 +217,6 @@ export const tasks = sqliteTable(
     index("tasks_project_id_idx").on(table.projectId),
     index("tasks_parent_id_idx").on(table.parentId),
     index("tasks_due_date_idx").on(table.dueDate),
-    check("tasks_status_valid", sql`${table.status} IN ${sqlList(TASK_STATUSES)}`),
     check("tasks_priority_valid", sql`${table.priority} IN ${sqlList(TASK_PRIORITIES)}`),
     check(
       "tasks_due_date_format",
@@ -205,8 +238,9 @@ export const taskEvents = sqliteTable(
       .references(() => tasks.id, { onDelete: "cascade" }),
     type: text("type", { enum: TASK_EVENT_TYPES }).notNull(),
     // For "created" and "status_changed".
-    fromStatus: text("from_status", { enum: TASK_STATUSES }),
-    toStatus: text("to_status", { enum: TASK_STATUSES }),
+    // Status keys. A status retired later keeps its row, so the history can still name it.
+    fromStatus: text("from_status"),
+    toStatus: text("to_status"),
     // For "date_changed": which date, and its value before and after (ISO 8601 UTC, or null).
     field: text("field", { enum: TASK_DATE_FIELDS }),
     fromValue: text("from_value"),

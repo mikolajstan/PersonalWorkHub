@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
-import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { afterEach, describe, expect, it } from "vitest";
+import { migrateDatabase } from "../src/db";
 
 const MIGRATIONS_DIR = path.resolve(import.meta.dirname, "../drizzle");
 
@@ -27,11 +27,10 @@ function migratedUpTo(tag: string) {
   );
 
   const sqlite = new Database(":memory:");
-  sqlite.pragma("foreign_keys = ON");
   cleanups.push(() => sqlite.close());
   const db = drizzle(sqlite);
-  migrate(db, { migrationsFolder: earlier });
-  return { sqlite, runTheRest: () => migrate(db, { migrationsFolder: MIGRATIONS_DIR }) };
+  migrateDatabase(sqlite, db, earlier);
+  return { sqlite, runTheRest: () => migrateDatabase(sqlite, db, MIGRATIONS_DIR) };
 }
 
 const cleanups: (() => void)[] = [];
@@ -148,5 +147,63 @@ describe("migration 0008: notifications", () => {
         readAt: passed,
       },
     ]);
+  });
+});
+
+describe("migration 0009: task statuses", () => {
+  it("rebuilds the tasks table without losing a task or anything that points at one", () => {
+    const { sqlite, runTheRest } = migratedUpTo("0009_statuses_and_agent_flag");
+    sqlite.exec(`
+      INSERT INTO tasks (title, status, started_at) VALUES ('Parent', 'in_progress', '2026-12-01T10:00:00.000Z');
+      INSERT INTO tasks (title, status, parent_id) VALUES ('Child', 'done', 1);
+      INSERT INTO task_events (task_id, type, to_status) VALUES (1, 'created', 'todo'), (2, 'created', 'todo');
+      INSERT INTO checklist_items (task_id, text) VALUES (1, 'Step');
+      INSERT INTO task_notes (task_id, label) VALUES (1, 'Findings');
+      INSERT INTO tags (name) VALUES ('urgent');
+      INSERT INTO task_tags (task_id, tag_id) VALUES (1, 1);
+    `);
+
+    runTheRest();
+
+    const count = (table: string) =>
+      sqlite.prepare(`SELECT count(*) FROM ${table}`).pluck().get() as number;
+    expect(count("tasks")).toBe(2);
+    expect(count("task_events")).toBe(2);
+    expect(count("checklist_items")).toBe(1);
+    expect(count("task_notes")).toBe(1);
+    expect(count("task_tags")).toBe(1);
+    expect(
+      sqlite
+        .prepare(
+          "SELECT id, status, parent_id AS parentId, agent_allowed AS agentAllowed, started_at AS startedAt FROM tasks ORDER BY id",
+        )
+        .all(),
+    ).toEqual([
+      {
+        id: 1,
+        status: "in_progress",
+        parentId: null,
+        agentAllowed: 0,
+        startedAt: "2026-12-01T10:00:00.000Z",
+      },
+      { id: 2, status: "done", parentId: 1, agentAllowed: 0, startedAt: null },
+    ]);
+    expect(
+      sqlite
+        .prepare(
+          "SELECT key, category, is_default AS isDefault, counts_for_stuck AS stuck FROM task_statuses ORDER BY position",
+        )
+        .all(),
+    ).toEqual([
+      { key: "todo", category: "todo", isDefault: 1, stuck: 0 },
+      { key: "in_progress", category: "in_progress", isDefault: 1, stuck: 1 },
+      { key: "waiting", category: "waiting", isDefault: 1, stuck: 1 },
+      { key: "done", category: "done", isDefault: 1, stuck: 0 },
+      { key: "cancelled", category: "cancelled", isDefault: 1, stuck: 0 },
+    ]);
+    // Foreign keys are back on, and still cascade from the rebuilt table.
+    sqlite.exec("DELETE FROM tasks WHERE id = 1");
+    expect(count("tasks")).toBe(0);
+    expect(count("task_events")).toBe(0);
   });
 });

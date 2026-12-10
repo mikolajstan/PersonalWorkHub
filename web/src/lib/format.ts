@@ -1,18 +1,10 @@
-import type { TaskPriority, TaskStatus } from "@workhub/shared";
+import type { TaskPriority } from "@workhub/shared";
 import dayjs from "dayjs";
 import relativeTime from "dayjs/plugin/relativeTime";
 
 dayjs.extend(relativeTime);
 
 /** Mantine colour for each status, used by badges and buttons. */
-export const STATUS_COLORS: Record<TaskStatus, string> = {
-  todo: "gray",
-  in_progress: "blue",
-  waiting: "yellow",
-  done: "green",
-  cancelled: "dark",
-};
-
 export const PRIORITY_COLORS: Record<TaskPriority, string> = {
   none: "gray",
   low: "teal",

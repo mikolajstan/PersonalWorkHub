@@ -10,6 +10,25 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 0.7.0 (2026-12-10)
+
+Task statuses of your own (issue #18), and a flag for tasks an AI agent may do (issue #19).
+
+### Added
+
+- **Task statuses in Settings**: add statuses such as "In review" or "Invoiced", rename and recolour them, change their order, and delete the ones you don't need. Each status has a kind (To do, In progress, Waiting, Done or Cancelled), and the app goes by the kind: a task moved to "In review" (kind In progress) gets its start date, one moved to "Invoiced" (kind Done) is closed and counts as done on the dashboard.
+- **A default status for each kind** (the star in Settings). The done circle uses the default Done status, _Reopen_ the default To do status, _Cancel task_ the default Cancelled status, and a new task starts in the default To do status.
+- **Which statuses count as stuck** (the hourglass in Settings): In progress and Waiting, unless you change it. The Stuck view, the dashboard's stuck number and the "Stuck" mark on a row follow it.
+- **Deleting a status that tasks have** asks where to move them first. Each moved task gets a history entry. A deleted status can be brought back with Undo, and history keeps its name.
+- **"An agent can do this"**: a switch in the New task panel and in a task's panel. Rows show an _Agent_ mark. The API has `agentAllowed` on tasks, and `GET /api/tasks?agentAllowed=true&view=open` lists what an agent can pick up.
+- The API: `GET`, `POST`, `PATCH` and `DELETE` on `/api/task-statuses`, and `POST /api/task-statuses/{id}/restore`. Every task carries `statusCategory` (its status's kind) besides `status`.
+
+### Changed
+
+- A task's `status` is now a status's key, checked against `task_statuses`, instead of one of five fixed words. The five built-in keys stay the same, so existing tasks and integrations keep working.
+- Grouping the Tasks list by status orders the sections by kind (In progress, Waiting, To do, Done, Cancelled) and then by the order in Settings, in each status's colour.
+- The database migration rebuilds the `tasks` table. It turns foreign key checks off while migrating and checks every reference before turning them back on, so no row can be lost or left pointing nowhere.
+
 ## 0.6.0 (2026-12-10)
 
 The server log gets levels, a debug switch in Settings and daily log files (issue #4).

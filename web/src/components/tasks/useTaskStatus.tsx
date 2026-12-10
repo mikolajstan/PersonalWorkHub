@@ -1,7 +1,8 @@
 import { Button, Group, Modal, Text } from "@mantine/core";
-import { CLOSED_TASK_STATUSES, type Task, type TaskStatus } from "@workhub/shared";
+import { isClosedCategory, type Task, type TaskStatus } from "@workhub/shared";
 import { useState } from "react";
 import { useUpdateTask } from "../../api/tasks";
+import { useStatuses } from "../../api/taskStatuses";
 
 /**
  * Changes a task's status. Closing a task that still has open subtasks first asks whether to
@@ -11,13 +12,15 @@ import { useUpdateTask } from "../../api/tasks";
  */
 export function useTaskStatus(task: Pick<Task, "id" | "title" | "subtaskProgress">) {
   const updateTask = useUpdateTask();
+  const statuses = useStatuses();
   // The closing status waiting for an answer, or null when nothing is being asked.
   const [asking, setAsking] = useState<TaskStatus | null>(null);
   // Done counts done and cancelled subtasks, so the rest are open.
   const openSubtasks = task.subtaskProgress.total - task.subtaskProgress.done;
 
   const setStatus = (status: TaskStatus) => {
-    if (CLOSED_TASK_STATUSES.includes(status) && openSubtasks > 0) setAsking(status);
+    const category = statuses.category(status);
+    if (category && isClosedCategory(category) && openSubtasks > 0) setAsking(status);
     else updateTask.mutate({ id: task.id, status });
   };
   const answer = (closeOpenSubtasks: boolean) => {
@@ -25,7 +28,7 @@ export function useTaskStatus(task: Pick<Task, "id" | "title" | "subtaskProgress
     setAsking(null);
   };
 
-  const cancelling = asking === "cancelled";
+  const cancelling = asking !== null && statuses.category(asking) === "cancelled";
   const subtasks = openSubtasks === 1 ? "subtask" : "subtasks";
   const dialog = (
     <Modal

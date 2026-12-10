@@ -14,8 +14,7 @@ import { IconPlus, IconSquare, IconX } from "@tabler/icons-react";
 import {
   TASK_PRIORITIES,
   TASK_PRIORITY_LABELS,
-  TASK_STATUSES,
-  TASK_STATUS_LABELS,
+  isClosedCategory,
   type TaskCreate,
   type TaskPriority,
   type TaskStatus,
@@ -24,6 +23,8 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { useProjects } from "../../api/clients";
 import { useTags } from "../../api/tags";
 import { useCreateTask } from "../../api/tasks";
+import { useStatuses } from "../../api/taskStatuses";
+import { AgentField } from "./AgentField";
 import { AlertField } from "./AlertField";
 import { ClientProjectPicker } from "./ClientProjectPicker";
 import { DueDateField } from "./DueDateField";
@@ -70,7 +71,8 @@ export function NewTaskButton({
 /** Everything the New task panel can fill in before the task exists. */
 interface Draft {
   title: string;
-  status: TaskStatus;
+  /** Null until picked: the default To do status. */
+  status: TaskStatus | null;
   priority: TaskPriority;
   clientId: number | null;
   projectId: number | null;
@@ -78,6 +80,7 @@ interface Draft {
   remindAt: string | null;
   tags: string[];
   externalUrl: string;
+  agentAllowed: boolean;
   checklist: string[];
 }
 
@@ -90,7 +93,7 @@ export function NewTaskForm() {
     const defaults = getNewTaskDefaults();
     return {
       title: "",
-      status: "todo",
+      status: null,
       priority: "none",
       clientId: defaults.clientId ?? null,
       projectId: defaults.projectId ?? null,
@@ -98,6 +101,7 @@ export function NewTaskForm() {
       remindAt: null,
       tags: [],
       externalUrl: "",
+      agentAllowed: false,
       checklist: [],
     };
   });
@@ -106,6 +110,9 @@ export function NewTaskForm() {
   const { openTask } = useOpenTask();
   const projects = useProjects();
   const tags = useTags();
+  const statuses = useStatuses();
+  const status = draft.status ?? statuses.defaultKey("todo");
+  const statusCategory = statuses.category(status);
 
   // A project belongs to one client: when only the project is known (on a project's page, or
   // after picking a project first), its client is shown too, as the API will fill it in.
@@ -118,7 +125,7 @@ export function NewTaskForm() {
     if (!title || createTask.isPending) return;
     const body: TaskCreate = {
       title,
-      status: draft.status,
+      status,
       priority: draft.priority,
       clientId,
       projectId: draft.projectId,
@@ -126,6 +133,7 @@ export function NewTaskForm() {
       remindAt: draft.remindAt,
       tags: draft.tags,
       externalUrl: draft.externalUrl.trim() || null,
+      agentAllowed: draft.agentAllowed,
       checklist: draft.checklist,
     };
     createTask
@@ -150,9 +158,9 @@ export function NewTaskForm() {
           />
           <Select
             label="Status"
-            data={TASK_STATUSES.map((value) => ({ value, label: TASK_STATUS_LABELS[value] }))}
-            value={draft.status}
-            onChange={(value) => value && change({ status: value as TaskStatus })}
+            data={statuses.active.map((option) => ({ value: option.key, label: option.label }))}
+            value={status}
+            onChange={(value) => value && change({ status: value })}
             allowDeselect={false}
           />
         </Stack>
@@ -182,7 +190,7 @@ export function NewTaskForm() {
 
         <AlertField
           remindAt={draft.remindAt}
-          status={draft.status}
+          closed={statusCategory !== undefined && isClosedCategory(statusCategory)}
           onChange={(remindAt) => change({ remindAt })}
         />
 
@@ -201,6 +209,12 @@ export function NewTaskForm() {
           type="url"
           value={draft.externalUrl}
           onChange={(event) => change({ externalUrl: event.currentTarget.value })}
+        />
+
+        <AgentField
+          checked={draft.agentAllowed}
+          isSubtask={false}
+          onChange={(agentAllowed) => change({ agentAllowed })}
         />
 
         <Section title="Checklist">

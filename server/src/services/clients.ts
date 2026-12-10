@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
-  OPEN_TASK_STATUSES,
+  OPEN_STATUS_CATEGORIES,
   type Client,
   type ClientCreate,
   type ClientUpdate,
@@ -12,6 +12,7 @@ import { nowIso } from "../lib/time";
 import { badRequest, notFound } from "./errors";
 import { requireActiveGroup } from "./groups";
 import { loadPassportFields, replacePassportFields } from "./passport";
+import { statusIn } from "./task-statuses";
 
 // Counts computed by SQLite for each client row ("correlated subqueries").
 // The conditions are built with and(eq(...)) rather than written out in the sql`` text on
@@ -25,7 +26,7 @@ const projectCount = sql<number>`(select count(*) from ${projects} where ${and(
 const openTaskCount = sql<number>`(select count(*) from ${tasks} where ${and(
   eq(tasks.clientId, clients.id),
   isNull(tasks.parentId),
-  inArray(tasks.status, [...OPEN_TASK_STATUSES]),
+  statusIn(OPEN_STATUS_CATEGORIES),
 )})`;
 
 function selectClients(db: DbOrTx) {
