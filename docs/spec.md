@@ -110,7 +110,8 @@ Rules the API enforces:
 
 ## 6. Screens
 
-- **Tasks** (home): quick-add bar at the top; list filtered by status, group, client, project, tag, priority and due date; views for _Open_, _Today_ (due today or overdue), _Next 7 days_, _Stuck_, _Done_ (latest first) and _All_. Clicking a task opens a side panel with its dates (which can be corrected), notes, checklist, subtasks, tags, CRM link and history.
+- **Tasks** (home): a _New task_ button (a floating + on phones) and a quick-add bar at the top; list filtered by status, group, client, project, tag, priority and due date; views for _Open_, _Today_ (due today or overdue), _Next 7 days_, _Stuck_, _Done_ (latest first) and _All_. Each task takes two lines: its title, then its client and project, due date, alert time, checklist and subtask progress, and tags. The list is split into sections by priority (the default), due date, client, project or status, or not at all (_Group by_, remembered by the browser), and each section's header folds it away. A task with subtasks has an arrow that shows them under it, in the panel's order. A parent sorts with its most urgent open subtask, and says so ("Subtask: High"). Clicking a task opens a side panel with its dates (which can be corrected), notes, checklist, subtasks, tags, CRM link and history.
+- **New task**: the side panel with a title (required), a status (To do unless changed), client and project, priority, due date, alert, tags, CRM link and checklist. Nothing is saved until _Add task_; then the panel shows the new task, where notes and subtasks can be added. Adding a subtask from a task's panel still uses the one-line field (issue #15). On a client's or project's page the new task belongs to it, and on the Tasks page it takes the client and project picked in the filters.
 - **Clients**: clients grouped by group, each group's built-in client first. Buttons for a new client and a new group (name and colour), and a link to Settings to rename, reorder or delete groups. The New client form can also create a group on the way ("+ New group" in its group list). A client page shows its passport, its projects and its tasks; a built-in client's name and group can't be edited there. A project page shows the project's passport, its client's passport, and its tasks.
 - **Dashboard**: see section 9.
 - **Settings**: groups and tags, the number of days before a task counts as stuck (14 unless changed), and notifications (turn them on, send a test one). A group's or tag's colour is picked from the ready-made swatches, or with a colour picker or a hex code under them.
@@ -129,6 +130,7 @@ Everything the web app does goes through the API, so any other tool can do the s
 - `GET /api/notifications` lists what the bell shows, with the unread count. `POST /api/notifications/{id}/pop-up` claims an alert's pop-up, `PATCH /api/notifications/{id}` marks one read or unread, and `POST /api/notifications/read-all` marks them up to an id.
 - `GET /api/dashboard?weeks=12&timeZone=Europe/Warsaw` answers every number on the dashboard in one go, counted in the given time zone.
 - Lists answer `{ "items": [...], "total": 42 }`.
+- `GET /api/tasks` sorts by priority first, and a task counts as urgent as its most urgent open subtask (`effectivePriority` on each task). `?parentId=12&sort=position` lists one task's subtasks in the panel's order, and a subtask carries its parent's title (`parentTitle`).
 
 ### Deleting
 

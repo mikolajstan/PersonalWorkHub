@@ -39,6 +39,10 @@ export const TaskSchema = z
     title: z.string(),
     status: TaskStatusSchema,
     priority: TaskPrioritySchema,
+    effectivePriority: TaskPrioritySchema.meta({
+      description:
+        "The most urgent of the task's own priority and the priorities of its open subtasks. Lists sort by it.",
+    }),
 
     clientId: IdSchema.nullable(),
     clientName: z.string().nullable(),
@@ -46,6 +50,10 @@ export const TaskSchema = z
     projectId: IdSchema.nullable(),
     projectName: z.string().nullable(),
     parentId: IdSchema.nullable().meta({ description: "Set when this is a subtask." }),
+    parentTitle: z
+      .string()
+      .nullable()
+      .meta({ description: "The parent task's title, for a subtask." }),
 
     dueDate: DateSchema.nullable(),
     remindAt: TimestampSchema.nullable().meta({ description: "When to show an alert." }),
@@ -244,6 +252,7 @@ export type TaskView = (typeof TASK_VIEWS)[number];
 
 export const TASK_SORTS = [
   "smart",
+  "position",
   "due",
   "created",
   "updated",
@@ -266,6 +275,9 @@ export const TaskListQuerySchema = z.object({
   groupId: IdQuerySchema.optional(),
   clientId: IdQuerySchema.optional(),
   projectId: IdQuerySchema.optional(),
+  parentId: IdQuerySchema.optional().meta({
+    description: "Only the subtasks of this task. They're listed without includeSubtasks.",
+  }),
   tagId: IdQuerySchema.optional(),
   q: z
     .string()
@@ -286,7 +298,7 @@ export const TaskListQuerySchema = z.object({
   }),
   sort: z.enum(TASK_SORTS).optional().meta({
     description:
-      "smart (default): priority, then due date, then newest. due: due date first. created, updated, ended: newest first. alert: earliest alert first. status_changed: longest without a status change first. The closed view sorts by end time unless set.",
+      "smart (default): priority, then due date, then newest; a task counts as urgent as its most urgent open subtask (effectivePriority). position: the order subtasks have in the task panel. due: due date first. created, updated, ended: newest first. alert: earliest alert first. status_changed: longest without a status change first. The closed view sorts by end time unless set.",
   }),
   limit: z.coerce.number().int().min(1).max(1000).optional().meta({ description: "Default 500." }),
   offset: z.coerce.number().int().min(0).optional(),

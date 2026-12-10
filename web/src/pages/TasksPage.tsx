@@ -4,23 +4,28 @@ import {
   SegmentedControl,
   Select,
   Stack,
+  Text,
   TextInput,
   Title,
 } from "@mantine/core";
-import { useDebouncedValue, useMediaQuery } from "@mantine/hooks";
+import { useDebouncedValue, useLocalStorage, useMediaQuery } from "@mantine/hooks";
 import { IconSearch } from "@tabler/icons-react";
 import {
+  TASK_GROUPING_LABELS,
+  TASK_GROUPINGS,
   TASK_PRIORITIES,
   TASK_PRIORITY_LABELS,
+  type TaskGrouping,
   type TaskListQuery,
   type TaskPriority,
   type TaskView,
 } from "@workhub/shared";
 import { useState } from "react";
 import { useSearchParams } from "react-router";
-import { useClients } from "../api/clients";
+import { useClients, useProjects } from "../api/clients";
 import { useGroups } from "../api/groups";
 import { useTags } from "../api/tags";
+import { NewTaskButton } from "../components/tasks/NewTask";
 import { QuickAddTask } from "../components/tasks/QuickAddTask";
 import { TaskList } from "../components/tasks/TaskList";
 import { todayDate } from "../lib/format";
@@ -57,43 +62,85 @@ export function TasksPage() {
     );
   const [groupId, setGroupId] = useState<string | null>(null);
   const [clientId, setClientId] = useState<string | null>(null);
+  const [projectId, setProjectId] = useState<string | null>(null);
   const [tagId, setTagId] = useState<string | null>(null);
   const [priority, setPriority] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   // Wait until typing pauses before searching, instead of on every key.
   const [debouncedSearch] = useDebouncedValue(search, 250);
+  // How the list is split into sections. It's a habit rather than a filter, so this browser
+  // remembers it.
+  const [storedGrouping, setGrouping] = useLocalStorage<TaskGrouping>({
+    key: "workhub.tasks.groupBy",
+    defaultValue: "priority",
+  });
+  const groupBy = TASK_GROUPINGS.includes(storedGrouping) ? storedGrouping : "priority";
 
   const groups = useGroups();
   const clients = useClients();
+  const projects = useProjects();
   const tags = useTags();
   const isPhone = useMediaQuery("(max-width: 36em)");
+
+  const clientNames = new Map((clients.data ?? []).map((c) => [c.id, c.name]));
+  // With a client picked, only its projects; otherwise all of them, named with their client.
+  const projectOptions = (projects.data ?? [])
+    .filter((p) => !clientId || p.clientId === Number(clientId))
+    .map((p) => ({
+      value: String(p.id),
+      label: clientId ? p.name : `${clientNames.get(p.clientId) ?? "?"} · ${p.name}`,
+    }));
 
   const query: TaskListQuery = {
     view,
     groupId: groupId ? Number(groupId) : undefined,
     clientId: clientId ? Number(clientId) : undefined,
+    projectId: projectId ? Number(projectId) : undefined,
     tagId: tagId ? Number(tagId) : undefined,
     priority: (priority as TaskPriority | null) ?? undefined,
     q: debouncedSearch.trim() || undefined,
     includeSubtasks: VIEWS_WITH_SUBTASKS.includes(view) ? "true" : undefined,
     today: todayDate(),
   };
+  const newTaskDefaults = {
+    clientId: clientId ? Number(clientId) : undefined,
+    projectId: projectId ? Number(projectId) : undefined,
+  };
 
   return (
     <Stack maw={960}>
-      <Title order={2}>Tasks</Title>
-      <QuickAddTask defaults={{ clientId: clientId ? Number(clientId) : undefined }} />
+      <Group justify="space-between">
+        <Title order={2}>Tasks</Title>
+        <NewTaskButton defaults={newTaskDefaults} />
+      </Group>
+      <QuickAddTask defaults={newTaskDefaults} />
 
-      {/* On a phone the views get smaller so all six fit; on a very narrow screen they scroll. */}
-      <ScrollArea type="never">
-        <SegmentedControl
-          data={VIEWS.map(({ value, label }) => ({ value, label }))}
-          value={view}
-          onChange={(value) => setView(value as TaskView)}
-          size={isPhone ? "xs" : "sm"}
-          fullWidth={isPhone}
-        />
-      </ScrollArea>
+      <Group justify="space-between" gap="sm" wrap="wrap">
+        {/* On a phone the views get smaller so all six fit; on a very narrow screen they scroll. */}
+        <ScrollArea type="never" maw="100%">
+          <SegmentedControl
+            data={VIEWS.map(({ value, label }) => ({ value, label }))}
+            value={view}
+            onChange={(value) => setView(value as TaskView)}
+            size={isPhone ? "xs" : "sm"}
+            fullWidth={isPhone}
+          />
+        </ScrollArea>
+        <Group gap="xs" wrap="nowrap">
+          <Text size="sm" c="dimmed" component="label" htmlFor="task-group-by">
+            Group by
+          </Text>
+          <Select
+            id="task-group-by"
+            data={TASK_GROUPINGS.map((value) => ({ value, label: TASK_GROUPING_LABELS[value] }))}
+            value={groupBy}
+            onChange={(value) => value && setGrouping(value as TaskGrouping)}
+            allowDeselect={false}
+            w={130}
+            size={isPhone ? "xs" : "sm"}
+          />
+        </Group>
+      </Group>
 
       <Group gap="xs" grow preventGrowOverflow={false} wrap="wrap">
         <TextInput
@@ -115,10 +162,25 @@ export function TasksPage() {
           placeholder="All clients"
           data={(clients.data ?? []).map((c) => ({ value: String(c.id), label: c.name }))}
           value={clientId}
-          onChange={setClientId}
+          onChange={(value) => {
+            setClientId(value);
+            // A project of another client would leave the list empty.
+            const project = projects.data?.find((p) => String(p.id) === projectId);
+            if (value && project && project.clientId !== Number(value)) setProjectId(null);
+          }}
           searchable
           clearable
           miw={140}
+        />
+        <Select
+          placeholder="All projects"
+          data={projectOptions}
+          value={projectId}
+          onChange={setProjectId}
+          searchable
+          clearable
+          miw={140}
+          nothingFoundMessage="No projects"
         />
         <Select
           placeholder="All tags"
@@ -142,7 +204,11 @@ export function TasksPage() {
         />
       </Group>
 
-      <TaskList query={query} emptyText={VIEWS.find((v) => v.value === view)!.empty} />
+      <TaskList
+        query={query}
+        groupBy={groupBy}
+        emptyText={VIEWS.find((v) => v.value === view)!.empty}
+      />
     </Stack>
   );
 }

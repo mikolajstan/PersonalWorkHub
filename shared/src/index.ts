@@ -12,6 +12,7 @@ export * from "./groups";
 export * from "./clients";
 export * from "./tags";
 export * from "./tasks";
+export * from "./task-sections";
 export * from "./settings";
 export * from "./dashboard";
 export * from "./notifications";

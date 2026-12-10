@@ -1,7 +1,7 @@
 import { Anchor, Button, Group, Stack, Text } from "@mantine/core";
 import { DateTimePicker } from "@mantine/dates";
 import { IconBell } from "@tabler/icons-react";
-import { CLOSED_TASK_STATUSES, type Task } from "@workhub/shared";
+import { CLOSED_TASK_STATUSES, type TaskStatus } from "@workhub/shared";
 import dayjs from "dayjs";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
@@ -28,20 +28,23 @@ const earliestAlert = () => dayjs().add(1, "minute").startOf("minute");
  * the next minute. An alert that has already passed stays as it is until you change it.
  */
 export function AlertField({
-  task,
+  remindAt,
+  status,
   onChange,
 }: {
-  task: Task;
+  remindAt: string | null;
+  /** The task's status: the snooze buttons are only for open tasks. */
+  status: TaskStatus;
   onChange: (remindAt: string | null) => void;
 }) {
   const { state } = useNotificationPermission();
   const now = useNow(30_000);
-  const passed = task.remindAt !== null && new Date(task.remindAt) <= now;
-  const open = !CLOSED_TASK_STATUSES.includes(task.status);
+  const passed = remindAt !== null && new Date(remindAt) <= now;
+  const open = !CLOSED_TASK_STATUSES.includes(status);
   const snooze = (later: dayjs.Dayjs) => onChange(later.second(0).millisecond(0).toISOString());
 
   const { pickerProps, submitButtonProps } = usePickerDraft({
-    saved: task.remindAt ? dayjs(task.remindAt).format(PICKER_FORMAT) : null,
+    saved: remindAt ? dayjs(remindAt).format(PICKER_FORMAT) : null,
     suggest: () => dayjs().add(1, "hour").startOf("hour").format(PICKER_FORMAT),
     onSave: (value) => {
       if (!value) return onChange(null);

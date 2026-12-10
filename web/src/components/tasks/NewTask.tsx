@@ -1,0 +1,286 @@
+import {
+  ActionIcon,
+  Affix,
+  Button,
+  Group,
+  Select,
+  Stack,
+  TagsInput,
+  Text,
+  TextInput,
+  Title,
+} from "@mantine/core";
+import { IconPlus, IconSquare, IconX } from "@tabler/icons-react";
+import {
+  TASK_PRIORITIES,
+  TASK_PRIORITY_LABELS,
+  TASK_STATUSES,
+  TASK_STATUS_LABELS,
+  type TaskCreate,
+  type TaskPriority,
+  type TaskStatus,
+} from "@workhub/shared";
+import { useState, type FormEvent, type ReactNode } from "react";
+import { useProjects } from "../../api/clients";
+import { useTags } from "../../api/tags";
+import { useCreateTask } from "../../api/tasks";
+import { AlertField } from "./AlertField";
+import { ClientProjectPicker } from "./ClientProjectPicker";
+import { DueDateField } from "./DueDateField";
+import { getNewTaskDefaults, useOpenTask, type NewTaskDefaults } from "./useOpenTask";
+
+/**
+ * "New task": a button that opens the task panel for a new task. On a phone it's a round +
+ * floating at the bottom right instead, where a thumb reaches it.
+ */
+export function NewTaskButton({
+  defaults,
+  size = "sm",
+}: {
+  /** What the new task starts with, e.g. the client whose page you're on. */
+  defaults?: NewTaskDefaults;
+  size?: "xs" | "sm";
+}) {
+  const { openNewTask, openTaskId, isNewTask } = useOpenTask();
+  const open = () => openNewTask(defaults);
+
+  return (
+    <>
+      <Button size={size} leftSection={<IconPlus size={16} />} onClick={open} visibleFrom="sm">
+        New task
+      </Button>
+      {/* Hidden while the panel is open: it would sit on top of the panel's own buttons. */}
+      {openTaskId === null && !isNewTask && (
+        <Affix position={{ bottom: 20, right: 20 }} hiddenFrom="sm">
+          <ActionIcon
+            size={56}
+            radius="xl"
+            onClick={open}
+            aria-label="New task"
+            style={{ boxShadow: "var(--mantine-shadow-md)" }}
+          >
+            <IconPlus size={26} />
+          </ActionIcon>
+        </Affix>
+      )}
+    </>
+  );
+}
+
+/** Everything the New task panel can fill in before the task exists. */
+interface Draft {
+  title: string;
+  status: TaskStatus;
+  priority: TaskPriority;
+  clientId: number | null;
+  projectId: number | null;
+  dueDate: string | null;
+  remindAt: string | null;
+  tags: string[];
+  externalUrl: string;
+  checklist: string[];
+}
+
+/**
+ * The New task panel: the same fields as a task's panel, but nothing is saved until "Add task".
+ * The panel then turns into the new task's own panel, for notes and subtasks.
+ */
+export function NewTaskForm() {
+  const [draft, setDraft] = useState<Draft>(() => {
+    const defaults = getNewTaskDefaults();
+    return {
+      title: "",
+      status: "todo",
+      priority: "none",
+      clientId: defaults.clientId ?? null,
+      projectId: defaults.projectId ?? null,
+      dueDate: null,
+      remindAt: null,
+      tags: [],
+      externalUrl: "",
+      checklist: [],
+    };
+  });
+  const change = (changes: Partial<Draft>) => setDraft((current) => ({ ...current, ...changes }));
+  const createTask = useCreateTask();
+  const { openTask } = useOpenTask();
+  const projects = useProjects();
+  const tags = useTags();
+
+  // A project belongs to one client: when only the project is known (on a project's page, or
+  // after picking a project first), its client is shown too, as the API will fill it in.
+  const project = projects.data?.find((p) => p.id === draft.projectId);
+  const clientId = draft.clientId ?? project?.clientId ?? null;
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    const title = draft.title.trim();
+    if (!title || createTask.isPending) return;
+    const body: TaskCreate = {
+      title,
+      status: draft.status,
+      priority: draft.priority,
+      clientId,
+      projectId: draft.projectId,
+      dueDate: draft.dueDate,
+      remindAt: draft.remindAt,
+      tags: draft.tags,
+      externalUrl: draft.externalUrl.trim() || null,
+      checklist: draft.checklist,
+    };
+    createTask
+      .mutateAsync(body)
+      // Replace the address, so Back closes the panel instead of going back to an empty form.
+      .then((task) => openTask(task.id, { replace: true }))
+      // The reason is already shown as a notification; the form keeps what was filled in.
+      .catch(() => {});
+  }
+
+  return (
+    <form onSubmit={submit}>
+      <Stack gap="lg">
+        <Stack gap="sm">
+          <TextInput
+            label="Title"
+            placeholder="What needs doing?"
+            required
+            data-autofocus
+            value={draft.title}
+            onChange={(event) => change({ title: event.currentTarget.value })}
+          />
+          <Select
+            label="Status"
+            data={TASK_STATUSES.map((value) => ({ value, label: TASK_STATUS_LABELS[value] }))}
+            value={draft.status}
+            onChange={(value) => value && change({ status: value as TaskStatus })}
+            allowDeselect={false}
+          />
+        </Stack>
+
+        <ClientProjectPicker
+          clientId={clientId}
+          clientName={null}
+          projectId={draft.projectId}
+          projectName={null}
+          onChange={(changes) => {
+            // Picking a project fills in its client, as the API would.
+            const picked = projects.data?.find((p) => p.id === changes.projectId);
+            change({ ...changes, ...(picked ? { clientId: picked.clientId } : {}) });
+          }}
+        />
+
+        <Group grow align="flex-start">
+          <Select
+            label="Priority"
+            data={TASK_PRIORITIES.map((p) => ({ value: p, label: TASK_PRIORITY_LABELS[p] }))}
+            value={draft.priority}
+            onChange={(value) => value && change({ priority: value as TaskPriority })}
+            allowDeselect={false}
+          />
+          <DueDateField dueDate={draft.dueDate} onChange={(dueDate) => change({ dueDate })} />
+        </Group>
+
+        <AlertField
+          remindAt={draft.remindAt}
+          status={draft.status}
+          onChange={(remindAt) => change({ remindAt })}
+        />
+
+        <TagsInput
+          label="Tags"
+          placeholder="Add a tag and press Enter"
+          data={(tags.data ?? []).map((tag) => tag.name)}
+          value={draft.tags}
+          onChange={(names) => change({ tags: names })}
+          clearable
+        />
+
+        <TextInput
+          label="Link to the task in the CRM"
+          placeholder="https://…"
+          type="url"
+          value={draft.externalUrl}
+          onChange={(event) => change({ externalUrl: event.currentTarget.value })}
+        />
+
+        <Section title="Checklist">
+          <DraftChecklist lines={draft.checklist} onChange={(checklist) => change({ checklist })} />
+        </Section>
+
+        <Text size="sm" c="dimmed">
+          Nothing is saved until you add the task. Notes and subtasks can be added right after.
+        </Text>
+        <Group>
+          <Button type="submit" disabled={!draft.title.trim()} loading={createTask.isPending}>
+            Add task
+          </Button>
+        </Group>
+      </Stack>
+    </form>
+  );
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <Stack gap="xs">
+      <Title order={6} c="dimmed" tt="uppercase" fz="xs">
+        {title}
+      </Title>
+      {children}
+    </Stack>
+  );
+}
+
+/** Checklist lines for a task that doesn't exist yet: they're sent with it. */
+function DraftChecklist({
+  lines,
+  onChange,
+}: {
+  lines: string[];
+  onChange: (lines: string[]) => void;
+}) {
+  const [text, setText] = useState("");
+  const add = () => {
+    const line = text.trim();
+    if (!line) return;
+    onChange([...lines, line]);
+    setText("");
+  };
+
+  return (
+    <Stack gap={4}>
+      {lines.map((line, index) => (
+        <Group key={index} gap="xs" wrap="nowrap">
+          <IconSquare size={16} color="var(--mantine-color-dimmed)" style={{ flexShrink: 0 }} />
+          <Text size="sm" style={{ flex: 1, overflowWrap: "anywhere" }}>
+            {line}
+          </Text>
+          <ActionIcon
+            variant="subtle"
+            color="gray"
+            size="sm"
+            onClick={() => onChange(lines.filter((_, i) => i !== index))}
+            aria-label={`Remove "${line}"`}
+          >
+            <IconX size={14} />
+          </ActionIcon>
+        </Group>
+      ))}
+      <TextInput
+        size="xs"
+        placeholder="Add a step and press Enter"
+        aria-label="New checklist step"
+        value={text}
+        onChange={(event) => setText(event.currentTarget.value)}
+        onKeyDown={(event) => {
+          // Enter adds the step here, instead of adding the whole task.
+          if (event.key === "Enter") {
+            event.preventDefault();
+            add();
+          }
+        }}
+        onBlur={add}
+      />
+    </Stack>
+  );
+}
