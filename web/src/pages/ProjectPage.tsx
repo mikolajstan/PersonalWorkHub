@@ -19,7 +19,6 @@ import { PassportCard } from "../components/clients/PassportCard";
 import { DeletedNotice } from "../components/DeletedNotice";
 import { EditableText } from "../components/EditableText";
 import { NewTaskButton } from "../components/tasks/NewTask";
-import { QuickAddTask } from "../components/tasks/QuickAddTask";
 import { TaskList } from "../components/tasks/TaskList";
 
 export function ProjectPage() {
@@ -101,12 +100,6 @@ export function ProjectPage() {
                 onChange={(value) => setView(value as TaskView)}
               />
             </Group>
-            {!deleted && (
-              <QuickAddTask
-                defaults={{ projectId: p.id }}
-                placeholder={`Add a task for ${p.name}…`}
-              />
-            )}
             <TaskList query={{ projectId: p.id, view }} hideClient hideProject />
           </Stack>
         </Grid.Col>

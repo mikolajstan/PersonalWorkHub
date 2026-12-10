@@ -20,9 +20,10 @@ import {
   type TaskStatus,
 } from "@workhub/shared";
 import { useState, type FormEvent, type ReactNode } from "react";
+import { useNavigate } from "react-router";
 import { useProjects } from "../../api/clients";
 import { useTags } from "../../api/tags";
-import { useCreateTask } from "../../api/tasks";
+import { useCreateTask, useTask } from "../../api/tasks";
 import { useStatuses } from "../../api/taskStatuses";
 import { AgentField } from "./AgentField";
 import { AlertField } from "./AlertField";
@@ -87,10 +88,17 @@ interface Draft {
 /**
  * The New task panel: the same fields as a task's panel, but nothing is saved until "Add task".
  * The panel then turns into the new task's own panel, for notes and subtasks.
+ *
+ * Opened from a task's Subtasks section, it adds a subtask: it starts with the parent's client
+ * and project, and after "Add subtask" it goes back to the parent's panel, which lists it.
  */
 export function NewTaskForm() {
+  // Read once: the defaults belong to the moment the panel was opened.
+  const [defaults] = useState(getNewTaskDefaults);
+  const parentId = defaults.parentId ?? null;
+  const parent = useTask(parentId);
+  const navigate = useNavigate();
   const [draft, setDraft] = useState<Draft>(() => {
-    const defaults = getNewTaskDefaults();
     return {
       title: "",
       status: null,
@@ -123,12 +131,18 @@ export function NewTaskForm() {
     event.preventDefault();
     const title = draft.title.trim();
     if (!title || createTask.isPending) return;
+    // A subtask left with its parent's client and project lets the API copy them, which also
+    // works when that client or project has been deleted since.
+    const keepsParentAssignment =
+      parentId !== null &&
+      clientId === (defaults.clientId ?? null) &&
+      draft.projectId === (defaults.projectId ?? null);
     const body: TaskCreate = {
       title,
       status,
       priority: draft.priority,
-      clientId,
-      projectId: draft.projectId,
+      ...(keepsParentAssignment ? {} : { clientId, projectId: draft.projectId }),
+      parentId,
       dueDate: draft.dueDate,
       remindAt: draft.remindAt,
       tags: draft.tags,
@@ -138,8 +152,13 @@ export function NewTaskForm() {
     };
     createTask
       .mutateAsync(body)
-      // Replace the address, so Back closes the panel instead of going back to an empty form.
-      .then((task) => openTask(task.id, { replace: true }))
+      .then((task) =>
+        parentId !== null
+          ? // The subtask panel was opened from the parent's panel: going back returns there.
+            navigate(-1)
+          : // Replace the address, so Back closes the panel instead of going back to an empty form.
+            openTask(task.id, { replace: true }),
+      )
       // The reason is already shown as a notification; the form keeps what was filled in.
       .catch(() => {});
   }
@@ -147,6 +166,14 @@ export function NewTaskForm() {
   return (
     <form onSubmit={submit}>
       <Stack gap="lg">
+        {parentId !== null && (
+          <Text size="sm" c="dimmed">
+            Subtask of{" "}
+            <Text span fw={600} c="var(--mantine-color-text)">
+              {parent.data?.title ?? `task #${parentId}`}
+            </Text>
+          </Text>
+        )}
         <Stack gap="sm">
           <TextInput
             label="Title"
@@ -213,7 +240,7 @@ export function NewTaskForm() {
 
         <AgentField
           checked={draft.agentAllowed}
-          isSubtask={false}
+          isSubtask={parentId !== null}
           onChange={(agentAllowed) => change({ agentAllowed })}
         />
 
@@ -222,11 +249,13 @@ export function NewTaskForm() {
         </Section>
 
         <Text size="sm" c="dimmed">
-          Nothing is saved until you add the task. Notes and subtasks can be added right after.
+          {parentId !== null
+            ? "Nothing is saved until you add the subtask. Then you're back in its parent task."
+            : "Nothing is saved until you add the task. Notes and subtasks can be added right after."}
         </Text>
         <Group>
           <Button type="submit" disabled={!draft.title.trim()} loading={createTask.isPending}>
-            Add task
+            {parentId !== null ? "Add subtask" : "Add task"}
           </Button>
         </Group>
       </Stack>

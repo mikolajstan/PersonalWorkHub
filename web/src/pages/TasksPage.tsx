@@ -26,12 +26,11 @@ import { useClients, useProjects } from "../api/clients";
 import { useGroups } from "../api/groups";
 import { useTags } from "../api/tags";
 import { NewTaskButton } from "../components/tasks/NewTask";
-import { QuickAddTask } from "../components/tasks/QuickAddTask";
 import { TaskList } from "../components/tasks/TaskList";
 import { todayDate } from "../lib/format";
 
 const VIEWS: { value: TaskView; label: string; empty: string }[] = [
-  { value: "open", label: "Open", empty: "Nothing to do. Add a task above." },
+  { value: "open", label: "Open", empty: "Nothing to do." },
   { value: "today", label: "Today", empty: "Nothing due today or overdue." },
   { value: "upcoming", label: "Next 7 days", empty: "Nothing due in the next 7 days." },
   { value: "stuck", label: "Stuck", empty: "No stuck tasks. Nice." },
@@ -113,7 +112,6 @@ export function TasksPage() {
         <Title order={2}>Tasks</Title>
         <NewTaskButton defaults={newTaskDefaults} />
       </Group>
-      <QuickAddTask defaults={newTaskDefaults} />
 
       <Group justify="space-between" gap="sm" wrap="wrap">
         {/* On a phone the views get smaller so all six fit; on a very narrow screen they scroll. */}
