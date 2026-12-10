@@ -149,13 +149,26 @@ export const TaskNoteSchema = z
   .meta({ id: "TaskNote", description: "A named note with its own dated entries." });
 export type TaskNote = z.infer<typeof TaskNoteSchema>;
 
+export const TaskNoteListSchema = listOf(TaskNoteSchema, "TaskNoteList");
+export type TaskNoteList = z.infer<typeof TaskNoteListSchema>;
+
+const taskNotesField = z
+  .array(TaskNoteSchema)
+  .meta({ description: "In their order. Notes marked as deleted are left out." });
+
+export const SubtaskSchema = TaskSchema.extend({ notes: taskNotesField }).meta({
+  id: "Subtask",
+  description: "A subtask as its parent's details list it: the task with its notes.",
+});
+export type Subtask = z.infer<typeof SubtaskSchema>;
+
 export const TaskDetailSchema = TaskSchema.extend({
   parent: z.object({ id: IdSchema, title: z.string() }).nullable(),
-  notes: z
-    .array(TaskNoteSchema)
-    .meta({ description: "In their order. Notes marked as deleted are left out." }),
+  notes: taskNotesField,
   checklist: z.array(ChecklistItemSchema),
-  subtasks: z.array(TaskSchema),
+  subtasks: z
+    .array(SubtaskSchema)
+    .meta({ description: "In the task panel's order, each with its notes." }),
   events: z.array(TaskEventSchema).meta({ description: "History, oldest first." }),
 }).meta({ id: "TaskDetail" });
 export type TaskDetail = z.infer<typeof TaskDetailSchema>;

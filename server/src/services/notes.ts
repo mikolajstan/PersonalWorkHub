@@ -5,6 +5,7 @@ import type {
   TaskNoteEntry,
   TaskNoteEntryCreate,
   TaskNoteEntryUpdate,
+  TaskNoteList,
   TaskNoteUpdate,
 } from "@workhub/shared";
 import type { Db, DbOrTx } from "../db";
@@ -20,17 +21,44 @@ type NoteRow = typeof taskNotes.$inferSelect;
 
 /** The task's notes that aren't deleted, in order, each with its entries that aren't deleted. */
 export function loadTaskNotes(db: DbOrTx, taskId: number): TaskNote[] {
+  return loadNotesOfTasks(db, [taskId]).get(taskId) ?? [];
+}
+
+/**
+ * The notes of several tasks at once (two queries in all), by task id. Notes and entries marked
+ * as deleted are left out unless includeDeleted is set.
+ */
+export function loadNotesOfTasks(
+  db: DbOrTx,
+  taskIds: number[],
+  { includeDeleted = false } = {},
+): Map<number, TaskNote[]> {
+  const byTask = new Map<number, TaskNote[]>(taskIds.map((id) => [id, []]));
+  if (taskIds.length === 0) return byTask;
   const notes = db
     .select()
     .from(taskNotes)
-    .where(and(eq(taskNotes.taskId, taskId), isNull(taskNotes.deletedAt)))
+    .where(
+      and(
+        inArray(taskNotes.taskId, taskIds),
+        includeDeleted ? undefined : isNull(taskNotes.deletedAt),
+      ),
+    )
     .orderBy(asc(taskNotes.position), asc(taskNotes.id))
     .all();
-  return withEntries(db, notes);
+  for (const note of withEntries(db, notes, includeDeleted)) byTask.get(note.taskId)!.push(note);
+  return byTask;
 }
 
-/** Adds each note's entries (not deleted), newest first, with one query for all the notes. */
-function withEntries(db: DbOrTx, notes: NoteRow[]): TaskNote[] {
+/** GET /tasks/:id/notes: one task's notes, with the deleted ones on request. */
+export function listTaskNotes(db: DbOrTx, taskId: number, includeDeleted: boolean): TaskNoteList {
+  requireTaskRow(db, taskId);
+  const items = loadNotesOfTasks(db, [taskId], { includeDeleted }).get(taskId)!;
+  return { items, total: items.length };
+}
+
+/** Adds each note's entries, newest first, with one query for all the notes. */
+function withEntries(db: DbOrTx, notes: NoteRow[], includeDeleted = false): TaskNote[] {
   if (notes.length === 0) return [];
   const entries = db
     .select()
@@ -41,7 +69,7 @@ function withEntries(db: DbOrTx, notes: NoteRow[]): TaskNote[] {
           taskNoteEntries.noteId,
           notes.map((note) => note.id),
         ),
-        isNull(taskNoteEntries.deletedAt),
+        includeDeleted ? undefined : isNull(taskNoteEntries.deletedAt),
       ),
     )
     .orderBy(desc(taskNoteEntries.createdAt), desc(taskNoteEntries.id))
@@ -63,7 +91,8 @@ export function noteTaskId(db: DbOrTx, noteId: number): number {
   return requireNote(db, noteId).taskId;
 }
 
-function getNote(db: DbOrTx, id: number): TaskNote {
+/** One note with its entries that aren't deleted. A deleted note is still returned, with deletedAt. */
+export function getNote(db: DbOrTx, id: number): TaskNote {
   return withEntries(db, [requireNote(db, id)])[0]!;
 }
 
