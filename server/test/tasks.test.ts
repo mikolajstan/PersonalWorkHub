@@ -245,6 +245,73 @@ describe("subtasks", () => {
     expect(list.map((t: { title: string }) => t.title)).toEqual(["Medium task", "Parent"]);
     expect(list[1]).toMatchObject({ priority: "low", effectivePriority: "low" });
   });
+
+  it("stay open when their task closes, and are then listed on their own in Open", async () => {
+    const parent = await createTask({ title: "Launch" });
+    await createTask({ title: "Write copy", parentId: parent.id });
+    await createTask({ title: "Other task" });
+    const titles = (body: { items: { title: string }[] }) => body.items.map((t) => t.title);
+
+    expect(titles((await api().get("/api/tasks")).body)).toEqual(["Other task", "Launch"]);
+
+    await setStatus(parent.id, "done");
+    const open = (await api().get("/api/tasks")).body;
+    expect(titles(open)).toEqual(["Other task", "Write copy"]);
+    expect(open.items[1].parentTitle).toBe("Launch");
+    // Other views still show it only under its parent.
+    expect(titles((await api().get("/api/tasks?view=all")).body)).toEqual(["Other task", "Launch"]);
+  });
+
+  it("can be closed together with their task", async () => {
+    const parent = await createTask({ title: "Launch" });
+    const open = await createTask({ title: "Write copy", parentId: parent.id });
+    const started = await createTask({ title: "Design", parentId: parent.id });
+    await setStatus(started.id, "in_progress");
+    const cancelled = await createTask({ title: "Video", parentId: parent.id });
+    await setStatus(cancelled.id, "cancelled");
+
+    const res = await api()
+      .patch(`/api/tasks/${parent.id}`)
+      .send({ status: "done", closeOpenSubtasks: true })
+      .expect(200);
+    expect(res.body.subtaskProgress).toEqual({ done: 3, total: 3 });
+    const statuses = Object.fromEntries(
+      res.body.subtasks.map((t: { title: string; status: string }) => [t.title, t.status]),
+    );
+    // Already closed subtasks keep their status.
+    expect(statuses).toEqual({ "Write copy": "done", Design: "done", Video: "cancelled" });
+
+    const subtask = (await api().get(`/api/tasks/${open.id}`)).body;
+    expect(subtask.endedAt).not.toBeNull();
+    expect(subtask.events.at(-1)).toMatchObject({
+      type: "status_changed",
+      fromStatus: "todo",
+      toStatus: "done",
+    });
+  });
+
+  it("close with the task's status, also when it was closed earlier", async () => {
+    const parent = await createTask({ title: "Launch" });
+    const child = await createTask({ title: "Write copy", parentId: parent.id });
+    await setStatus(parent.id, "cancelled");
+
+    await api().patch(`/api/tasks/${parent.id}`).send({ closeOpenSubtasks: true }).expect(200);
+    expect((await api().get(`/api/tasks/${child.id}`)).body.status).toBe("cancelled");
+  });
+
+  it("can't be closed through a task that stays open", async () => {
+    const parent = await createTask({ title: "Launch" });
+    const child = await createTask({ title: "Write copy", parentId: parent.id });
+
+    const res = await api()
+      .patch(`/api/tasks/${parent.id}`)
+      .send({ status: "in_progress", closeOpenSubtasks: true })
+      .expect(400);
+    expect(res.body.error.code).toBe("subtasks_need_closed_task");
+    // Nothing changed, not even the task's own status.
+    expect((await api().get(`/api/tasks/${parent.id}`)).body.status).toBe("todo");
+    expect((await api().get(`/api/tasks/${child.id}`)).body.status).toBe("todo");
+  });
 });
 
 describe("tags", () => {

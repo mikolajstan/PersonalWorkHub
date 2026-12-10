@@ -48,6 +48,7 @@ import listClasses from "./TaskList.module.css";
 import { TaskNotes } from "./TaskNotes";
 import { TaskRow } from "./TaskRow";
 import { useOpenTask } from "./useOpenTask";
+import { useTaskStatus } from "./useTaskStatus";
 
 /**
  * Everything about one task, editable in place. Each change is saved as soon as you make it
@@ -56,6 +57,7 @@ import { useOpenTask } from "./useOpenTask";
 export function TaskEditor({ task }: { task: TaskDetail }) {
   const updateTask = useUpdateTask();
   const save = (changes: TaskUpdate) => updateTask.mutate({ id: task.id, ...changes });
+  const { setStatus, dialog } = useTaskStatus(task);
   const { openTask } = useOpenTask();
   const tags = useTags();
   const closed = CLOSED_TASK_STATUSES.includes(task.status);
@@ -78,7 +80,7 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
           aria-label="Task title"
         />
         <Group gap="xs">
-          <StatusMenu status={task.status} onChange={(status) => save({ status })} />
+          <StatusMenu status={task.status} onChange={setStatus} />
           {task.isStuck && (
             <Badge color="red" variant="light" leftSection={<IconAlertTriangle size={12} />}>
               Stuck since {formatDateTime(task.statusChangedAt)}
@@ -143,7 +145,7 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
                 style={{ overflow: "hidden" }}
               >
                 {task.subtasks.map((subtask) => (
-                  <TaskRow key={subtask.id} task={subtask} hideClient hideProject />
+                  <TaskRow key={subtask.id} task={subtask} hideClient hideProject hideParent />
                 ))}
               </Paper>
             )}
@@ -174,12 +176,13 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
             variant="default"
             color="red"
             leftSection={<IconX size={16} />}
-            onClick={() => save({ status: "cancelled" })}
+            onClick={() => setStatus("cancelled")}
           >
             Cancel task
           </Button>
         )}
       </Group>
+      {dialog}
     </Stack>
   );
 }

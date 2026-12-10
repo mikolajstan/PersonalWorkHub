@@ -170,6 +170,12 @@ const rankOf = (column: string) =>
   `case ${column} when 'high' then 0 when 'medium' then 1 when 'low' then 2 else 3 end`;
 const priorityRank = sql.raw(rankOf(`"priority"`));
 const openStatuses = OPEN_TASK_STATUSES.map((status) => `'${status}'`).join(", ");
+const closedStatuses = CLOSED_TASK_STATUSES.map((status) => `'${status}'`).join(", ");
+
+/** Whether a task's parent is done or cancelled. Raw SQL for the same reason as effectiveRank. */
+const parentIsClosed = sql.raw(
+  `exists (select 1 from "tasks" p where p.id = "tasks"."parent_id" and p.status in (${closedStatuses}))`,
+);
 
 /**
  * The rank of a task's effective priority: its own, or its most urgent open subtask's when that
@@ -268,7 +274,11 @@ export function listTasks(db: DbOrTx, filters: TaskListFilters): { items: Task[]
   if (filters.hasAlert === "true") conditions.push(isNotNull(tasks.remindAt));
   if (filters.hasAlert === "false") conditions.push(isNull(tasks.remindAt));
   if (filters.includeSubtasks !== "true" && !filters.parentId) {
-    conditions.push(isNull(tasks.parentId));
+    // Subtasks are shown under their parent. An open subtask of a closed parent has no open
+    // parent to be shown under, so the open view lists it on its own instead of losing it.
+    conditions.push(
+      view === "open" ? or(isNull(tasks.parentId), parentIsClosed) : isNull(tasks.parentId),
+    );
   }
 
   const where = and(...conditions);
@@ -661,8 +671,42 @@ export function updateTask(db: Db, id: number, input: TaskUpdate): TaskDetail {
         .run();
     }
     if (input.tags !== undefined) setTaskTags(tx, id, input.tags);
+    if (input.closeOpenSubtasks) closeOpenSubtasks(tx, id, dates.status, now);
   });
   return getTask(db, id);
+}
+
+/**
+ * Gives a closed task's open subtasks its status (done or cancelled), each with a history
+ * entry, so closing a task can close the work under it in one go.
+ */
+function closeOpenSubtasks(tx: DbOrTx, parentId: number, status: TaskStatus, now: string): void {
+  if (!CLOSED_TASK_STATUSES.includes(status)) {
+    badRequest(
+      "subtasks_need_closed_task",
+      "Subtasks can only be closed with their task. Send status done or cancelled with closeOpenSubtasks.",
+    );
+  }
+  const open = tx
+    .select()
+    .from(tasks)
+    .where(and(eq(tasks.parentId, parentId), inArray(tasks.status, [...OPEN_TASK_STATUSES])))
+    .all();
+  for (const subtask of open) {
+    tx.update(tasks)
+      .set({ ...statusFields(subtask.status, status, subtask, now), updatedAt: now })
+      .where(eq(tasks.id, subtask.id))
+      .run();
+    tx.insert(taskEvents)
+      .values({
+        taskId: subtask.id,
+        type: "status_changed",
+        fromStatus: subtask.status,
+        toStatus: status,
+        createdAt: now,
+      })
+      .run();
+  }
 }
 
 /** Records that a task changed without touching its fields, e.g. when its checklist changes. */
