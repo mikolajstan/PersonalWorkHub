@@ -10,6 +10,34 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 0.4.0 (2026-12-06)
+
+Notifications: the fourth batch from the first round of feedback.
+
+### Added
+
+- **A bell at the far right of the top bar** lists your notifications, newest first, with the number of unread ones on it. It keeps:
+  - **alerts**, with Open and, while the task's alert is still that time, In 10 min and In 1 hour;
+  - **things you deleted**, with Undo, so a deleted note or group can still be brought back after its pop-up is gone. After an Undo, the list says when it was restored;
+  - **changes that didn't work**, with what went wrong, and a link to the task when there is one.
+- Closing the list marks what you saw as read. An alert is also read once you act on its pop-up or close it.
+- The API: `GET /api/notifications`, `POST /api/notifications/{id}/pop-up`, `PATCH /api/notifications/{id}` and `POST /api/notifications/read-all` (see the Notifications section at `/api/docs`). Deletes and refused changes made through the API by other tools are listed too.
+
+### Changed
+
+- **Pop-ups appear at the top right, just below the top bar**, instead of the bottom right where they covered the task panel. They still show over the panel when it's open.
+- **The API remembers which alerts popped up**, instead of each browser. An alert pops up once, in one tab, even when you change the address by hand, reload, or use another browser or address (localhost:5310 and localhost:4310 used to remember separately). An alert missed by more than 12 hours waits in the bell's list instead of popping up.
+- The app asks for new alerts every 15 seconds (it looked at the clock every 20 seconds before).
+
+### Fixed
+
+- The Undo pop-up after deleting a note or an entry sometimes didn't appear: the note's row was gone before the delete finished, and the pop-up went with it.
+- In the Undo pop-up, a long name could squeeze the Undo button until it was cut off.
+
+### Updating
+
+- The first start after updating lists the alerts that had already passed on open tasks as popped up and read, since the app showed them before, so they don't pop up again.
+
 ## 0.3.0 (2026-12-06)
 
 The task panel's dates and notes: the third batch from the first round of feedback.

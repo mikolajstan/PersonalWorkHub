@@ -24,6 +24,7 @@ import {
 } from "drizzle-orm/sqlite-core";
 import {
   DEFAULT_STUCK_AFTER_DAYS,
+  NOTIFICATION_KINDS,
   STUCK_AFTER_DAYS_MAX,
   STUCK_AFTER_DAYS_MIN,
   TASK_DATE_FIELDS,
@@ -317,5 +318,42 @@ export const settings = sqliteTable(
       "settings_stuck_after_days_range",
       sql`${table.stuckAfterDays} BETWEEN ${sql.raw(String(STUCK_AFTER_DAYS_MIN))} AND ${sql.raw(String(STUCK_AFTER_DAYS_MAX))}`,
     ),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// Notifications
+// ---------------------------------------------------------------------------
+
+/**
+ * What the bell in the top bar lists: alerts that came, things that were deleted, and changes
+ * the API refused. A log of what happened, so its rows are only added and marked (popped up,
+ * read, undone), and they don't follow the soft-delete rule of the other tables.
+ */
+export const notifications = sqliteTable(
+  "notifications",
+  {
+    id: id(),
+    kind: text("kind", { enum: NOTIFICATION_KINDS }).notNull(),
+    title: text("title").notNull(),
+    message: text("message"),
+    taskId: integer("task_id").references(() => tasks.id, { onDelete: "cascade" }),
+    /** For an alert: the alert time it was for. A snoozed alert gets a new time, so a new row. */
+    remindAt: text("remind_at"),
+    /** For something deleted: the API path that restores it. */
+    undoPath: text("undo_path"),
+    createdAt: text("created_at").notNull().default(now),
+    poppedUpAt: text("popped_up_at"),
+    readAt: text("read_at"),
+    undoneAt: text("undone_at"),
+  },
+  (table) => [
+    check("notifications_kind", sql`${table.kind} IN ${sqlList(NOTIFICATION_KINDS)}`),
+    index("notifications_created_at_idx").on(table.createdAt),
+    index("notifications_undo_path_idx").on(table.undoPath),
+    // One alert per task and alert time, even if two requests record it at the same moment.
+    uniqueIndex("notifications_alert_idx")
+      .on(table.taskId, table.remindAt)
+      .where(sql`${table.kind} = 'alert'`),
   ],
 );

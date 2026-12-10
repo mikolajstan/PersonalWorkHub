@@ -1,0 +1,9 @@
+/*
+ * Pop-ups appear at the top right, just below the top bar, so they don't hide the bar's buttons.
+ * AppShell puts the bar's height in --app-shell-header-height. Mantine's own rule for this
+ * position is written with :where(), which has no specificity, so this one wins.
+ */
+.root[data-position="top-right"] {
+  top: calc(var(--app-shell-header-height, 56px) + var(--mantine-spacing-xs));
+  right: var(--mantine-spacing-xs);
+}

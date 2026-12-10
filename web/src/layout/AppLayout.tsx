@@ -13,6 +13,7 @@ import { AlertWatcher } from "../alerts/AlertWatcher";
 import { TaskDrawer } from "../components/tasks/TaskDrawer";
 import { ApiStatus } from "./ApiStatus";
 import { ColorSchemeToggle } from "./ColorSchemeToggle";
+import { NotificationBell } from "./NotificationBell";
 
 interface NavItem {
   to: string;
@@ -57,6 +58,7 @@ export function AppLayout() {
           <Group gap="sm">
             <ApiStatus />
             <ColorSchemeToggle />
+            <NotificationBell />
           </Group>
         </Group>
       </AppShell.Header>
@@ -100,7 +102,7 @@ export function AppLayout() {
 
       {/* The task side panel. It opens on any page when the address has ?task=12. */}
       <TaskDrawer />
-      {/* Shows alerts when their time comes, and the number of tasks due in the tab title. */}
+      {/* Pops up alerts when their time comes, and puts the number of tasks due in the tab title. */}
       <AlertWatcher />
     </AppShell>
   );

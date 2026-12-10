@@ -64,11 +64,13 @@ export function tagRoutes(api: ApiContext, { db }: { db: Db }): void {
   );
 
   softDeleteRoutes(api, {
+    db,
     path: "/tags",
     tag,
     noun: "tag",
     schema: TagSchema,
     setDeleted: (id, deleted) => setTagDeleted(db, id, deleted),
+    describe: (tag) => ({ name: `Tag "${tag.name}"` }),
     whatHappens: "It disappears from tasks until it's restored.",
   });
 }

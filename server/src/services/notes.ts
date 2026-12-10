@@ -58,6 +58,11 @@ function requireNote(db: DbOrTx, id: number): NoteRow {
   return row;
 }
 
+/** The task a note belongs to. */
+export function noteTaskId(db: DbOrTx, noteId: number): number {
+  return requireNote(db, noteId).taskId;
+}
+
 function getNote(db: DbOrTx, id: number): TaskNote {
   return withEntries(db, [requireNote(db, id)])[0]!;
 }

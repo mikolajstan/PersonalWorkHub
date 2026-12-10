@@ -65,11 +65,13 @@ export function groupRoutes(api: ApiContext, { db }: { db: Db }): void {
   );
 
   softDeleteRoutes(api, {
+    db,
     path: "/groups",
     tag,
     noun: "group",
     schema: GroupSchema,
     setDeleted: (id, deleted) => setGroupDeleted(db, id, deleted),
+    describe: (group) => ({ name: `Group "${group.name}"` }),
     whatHappens:
       "Its built-in client is deleted with it. Its other clients keep it, and show as ungrouped until it's restored.",
   });

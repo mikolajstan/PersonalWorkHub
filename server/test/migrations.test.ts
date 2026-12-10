@@ -113,3 +113,40 @@ describe("migration 0007: named notes", () => {
     expect(columns).not.toContain("notes");
   });
 });
+
+describe("migration 0008: notifications", () => {
+  it("lists alerts that already passed on open tasks as shown and read", () => {
+    const { sqlite, runTheRest } = migratedUpTo("0008_notifications");
+    sqlite.exec(`
+      INSERT INTO clients (name) VALUES ('Acme');
+      INSERT INTO tasks (title, client_id, status, remind_at) VALUES
+        ('Passed', (SELECT id FROM clients WHERE name = 'Acme'), 'todo', '2026-12-01T09:00:00.000Z'),
+        ('Coming', NULL, 'todo', '2099-12-01T09:00:00.000Z'),
+        ('Done', NULL, 'done', '2026-12-01T09:00:00.000Z'),
+        ('No alert', NULL, 'todo', NULL);
+    `);
+
+    runTheRest();
+
+    const rows = sqlite
+      .prepare(
+        `SELECT kind, title, message, task_id AS taskId, remind_at AS remindAt,
+                created_at AS createdAt, popped_up_at AS poppedUpAt, read_at AS readAt
+         FROM notifications`,
+      )
+      .all();
+    const passed = "2026-12-01T09:00:00.000Z";
+    expect(rows).toEqual([
+      {
+        kind: "alert",
+        title: "Passed",
+        message: "Acme",
+        taskId: 1,
+        remindAt: passed,
+        createdAt: passed,
+        poppedUpAt: passed,
+        readAt: passed,
+      },
+    ]);
+  });
+});

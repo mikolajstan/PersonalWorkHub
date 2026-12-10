@@ -10,7 +10,7 @@ import {
   Tooltip,
 } from "@mantine/core";
 import { IconPencil, IconPlus, IconTrash } from "@tabler/icons-react";
-import type { TaskNote, TaskNoteEntry } from "@workhub/shared";
+import { entryLabel, type TaskNote, type TaskNoteEntry } from "@workhub/shared";
 import { useState, type KeyboardEvent } from "react";
 import {
   useAddNoteEntry,
@@ -20,6 +20,7 @@ import {
   useUpdateNote,
   useUpdateNoteEntry,
 } from "../../api/tasks";
+import { undoDelete } from "../../api/notifications";
 import { formatDateTime, fromNow } from "../../lib/format";
 import { EditableText } from "../EditableText";
 import { Markdown } from "../Markdown";
@@ -133,11 +134,16 @@ function NoteCard({ note }: { note: TaskNote }) {
   }
 
   function remove() {
-    const restore = () => setDeleted.mutate({ id: note.id, deleted: false });
-    setDeleted.mutate(
-      { id: note.id, deleted: true },
-      { onSuccess: () => notifyDeleted(`The note "${note.label}"`, restore) },
-    );
+    // mutateAsync rather than mutate's onSuccess: the note's card is gone by the time the
+    // delete is done, and a gone component's callbacks are skipped.
+    void setDeleted
+      .mutateAsync({ id: note.id, deleted: true })
+      .then(() =>
+        notifyDeleted(`Note "${note.label}"`, () =>
+          undoDelete(`/api/task-notes/${note.id}/restore`),
+        ),
+      )
+      .catch(() => {}); // useApiMutation already showed what went wrong
   }
 
   return (
@@ -215,11 +221,14 @@ function Entry({ entry }: { entry: TaskNoteEntry }) {
   }
 
   function remove() {
-    const restore = () => setDeleted.mutate({ id: entry.id, deleted: false });
-    setDeleted.mutate(
-      { id: entry.id, deleted: true },
-      { onSuccess: () => notifyDeleted("The entry", restore) },
-    );
+    void setDeleted
+      .mutateAsync({ id: entry.id, deleted: true })
+      .then(() =>
+        notifyDeleted(entryLabel(entry.body), () =>
+          undoDelete(`/api/task-note-entries/${entry.id}/restore`),
+        ),
+      )
+      .catch(() => {}); // useApiMutation already showed what went wrong
   }
 
   return (

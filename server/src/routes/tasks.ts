@@ -2,6 +2,7 @@ import {
   ChecklistItemCreateSchema,
   ChecklistItemSchema,
   ChecklistItemUpdateSchema,
+  entryLabel,
   IdParamsSchema,
   TaskCreateSchema,
   TaskDetailSchema,
@@ -21,6 +22,7 @@ import { addChecklistItem, deleteChecklistItem, updateChecklistItem } from "../s
 import {
   addNoteEntry,
   createNote,
+  noteTaskId,
   setNoteDeleted,
   setNoteEntryDeleted,
   updateNote,
@@ -181,11 +183,13 @@ export function taskRoutes(api: ApiContext, { db }: { db: Db }): void {
   );
 
   softDeleteRoutes(api, {
+    db,
     path: "/task-notes",
     tag: "Notes",
     noun: "note",
     schema: TaskNoteSchema,
     setDeleted: (id, deleted) => setNoteDeleted(db, id, deleted),
+    describe: (note) => ({ name: `Note "${note.label}"`, taskId: note.taskId }),
     whatHappens: "Its entries are hidden with it.",
   });
 
@@ -226,11 +230,13 @@ export function taskRoutes(api: ApiContext, { db }: { db: Db }): void {
   );
 
   softDeleteRoutes(api, {
+    db,
     path: "/task-note-entries",
     tag: "Notes",
     noun: "note entry",
     schema: TaskNoteEntrySchema,
     setDeleted: (id, deleted) => setNoteEntryDeleted(db, id, deleted),
+    describe: (entry) => ({ name: entryLabel(entry.body), taskId: noteTaskId(db, entry.noteId) }),
     whatHappens: "It disappears from its note.",
   });
 }
