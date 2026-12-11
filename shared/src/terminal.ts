@@ -21,7 +21,8 @@ export const TerminalStatusSchema = z
     }),
     running: z.number().int().meta({ description: "How many terminals are running right now." }),
     folder: z.string().meta({
-      description: "The folder terminals start in (TERMINAL_FOLDER in .env).",
+      description:
+        "The folder terminals start in unless you pick another (TERMINAL_FOLDER in .env).",
       example: "/Users/me/PersonalWorkHub",
     }),
     command: z.string().meta({
@@ -52,6 +53,14 @@ export type TerminalChat = z.infer<typeof TerminalChatSchema>;
 export const TerminalChatListSchema = z
   .object({ items: z.array(TerminalChatSchema) })
   .meta({ id: "TerminalChatList" });
+
+export const TerminalChatQuerySchema = z.object({
+  folder: z.string().max(4096).optional().meta({
+    description:
+      "The folder whose chats to list, absolute or starting with ~. Without it, the terminal's usual folder.",
+    example: "~/work/website",
+  }),
+});
 export type TerminalChatList = z.infer<typeof TerminalChatListSchema>;
 
 /** One open terminal. */
@@ -59,6 +68,10 @@ export interface TerminalSessionInfo {
   id: string;
   /** The claude chat it runs, when the command is claude. */
   chatId: string | null;
+  /** The folder it runs in. */
+  folder: string;
+  /** Other folders claude was given (--add-dir). */
+  addDirs: string[];
   running: boolean;
   /** The shell's exit code once it ended (null while running, or when it was stopped). */
   exitCode: number | null;
@@ -72,10 +85,15 @@ export const TERMINAL_MAX_SESSIONS = 8;
 const cols = z.number().int().min(2).max(1000);
 const rows = z.number().int().min(2).max(500);
 const sessionId = z.string().min(1).max(100);
+/** A folder on this computer: absolute, or starting with ~. The server checks that it exists. */
+const folderPath = z.string().trim().min(1).max(4096);
 
 /** What the browser sends over the WebSocket. */
 export const TerminalClientMessageSchema = z.discriminatedUnion("type", [
-  /** Open a new terminal: a new claude chat, or `resume` an earlier one. */
+  /**
+   * Open a new terminal: a new claude chat, or `resume` an earlier one. It runs in `folder`, or the
+   * terminal's usual folder. A new claude chat may also reach the folders in `addDirs`.
+   */
   z.object({
     type: z.literal("open"),
     cols,
@@ -84,6 +102,8 @@ export const TerminalClientMessageSchema = z.discriminatedUnion("type", [
       .string()
       .regex(/^[\w-]{1,100}$/)
       .optional(),
+    folder: folderPath.optional(),
+    addDirs: z.array(folderPath).max(20).optional(),
   }),
   /** Keys you typed or text you pasted. */
   z.object({ type: z.literal("input"), sessionId, data: z.string().max(1_000_000) }),

@@ -11,6 +11,8 @@ export interface StartOptions {
   shell: string;
   args: string[];
   cwd: string;
+  /** The extra folders claude gets, already in `command`. Kept to show them. */
+  addDirs: string[];
   env: Record<string, string>;
   /** Typed into the shell once it's up, e.g. "claude --resume 3f2c…". Empty: nothing. */
   command: string;

@@ -10,6 +10,24 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 0.10.0 (2026-12-11)
+
+The terminal asks where to start a chat, and follows the window's size.
+
+### Added
+
+- **A start panel instead of a chat that opens by itself.** When the terminal opens with nothing running, and behind the **New chat** button, it asks:
+  - **Folder**: where the chat starts. The app's folder, a folder used before, or any path (`~` and paths relative to the app's folder work). A folder that doesn't exist is refused with a message.
+  - **Also give it access to**: other folders claude may read and change, passed as `--add-dir`.
+  - Or **resume an earlier chat in this folder**, from the latest claude chats there.
+- **Each terminal keeps its folder.** The window's top bar shows the folder of the terminal on screen, the list shows it under chats outside the app's folder, and resuming (from the list, or after a chat ended) happens in the chat's own folder, where claude keeps it.
+- Folders a chat really started in are suggested next time (kept in this browser).
+- `GET /api/terminal/chats?folder=` lists the chats of another folder; the WebSocket's `open` message takes `folder` and `addDirs`.
+
+### Fixed
+
+- Resizing the terminal window didn't resize the terminal in it, and the window's new size wasn't kept. The window is drawn through a portal that renders nothing at first, so the code that watches its size never started.
+
 ## 0.9.1 (2026-12-10)
 
 ### Fixed

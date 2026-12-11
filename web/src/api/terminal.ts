@@ -11,11 +11,15 @@ export function useTerminalStatus() {
   });
 }
 
-/** The latest claude chats in the terminal's folder, while the terminal window is open. */
-export function useTerminalChats(enabled: boolean) {
+/**
+ * The latest claude chats in a folder (the terminal's usual one when none is given), while the
+ * terminal window is open.
+ */
+export function useTerminalChats(enabled: boolean, folder?: string) {
+  const query = folder ? `?folder=${encodeURIComponent(folder)}` : "";
   return useQuery({
-    queryKey: ["terminal", "chats"],
-    queryFn: () => api.get<TerminalChatList>("/terminal/chats"),
+    queryKey: ["terminal", "chats", folder ?? ""],
+    queryFn: () => api.get<TerminalChatList>(`/terminal/chats${query}`),
     enabled,
     refetchInterval: enabled ? 10_000 : false,
   });

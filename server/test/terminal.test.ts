@@ -1,7 +1,16 @@
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import type { IncomingMessage, Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import request from "supertest";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -11,6 +20,7 @@ import { createApp, createTerminalManager } from "../src/app";
 import { loadConfig } from "../src/config";
 import { openDatabase } from "../src/db";
 import { claudeChatsDir, listClaudeChats } from "../src/terminal/chats";
+import { resolveFolder, shellArg } from "../src/terminal/folders";
 import { attachTerminalSocket, checkTerminalRequest } from "../src/terminal/socket";
 import { createTestApp } from "./helpers";
 
@@ -19,8 +29,9 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
+/** A temporary folder, as its real path (on macOS the temporary folder is a symbolic link). */
 function tempDir(): string {
-  const dir = mkdtempSync(path.join(tmpdir(), "workhub-terminal-test-"));
+  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), "workhub-terminal-test-")));
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
   return dir;
 }
@@ -92,6 +103,67 @@ describe("GET /api/terminal and the module switch", () => {
     expect((await request(app).get("/api/settings")).body.terminalEnabled).toBe(false);
     expect((await request(app).get("/api/terminal")).body.enabled).toBe(false);
     expect((await request(app).get("/api/terminal/chats")).body).toEqual({ items: [] });
+  });
+});
+
+describe("the folder a terminal runs in", () => {
+  it("is the usual one unless you give another, absolute, relative, or from ~", () => {
+    const base = tempDir();
+    mkdirSync(path.join(base, "site"));
+    expect(resolveFolder(undefined, base)).toEqual({ folder: base, error: null });
+    expect(resolveFolder("  ", base)).toEqual({ folder: base, error: null });
+    expect(resolveFolder("site", base).folder).toBe(path.join(base, "site"));
+    expect(resolveFolder(path.join(base, "site"), "/").folder).toBe(path.join(base, "site"));
+    expect(resolveFolder("~", base).folder).toBe(realpathSync(homedir()));
+  });
+
+  it("is the real path behind a symbolic link, the way claude keeps its chats", () => {
+    const base = tempDir();
+    mkdirSync(path.join(base, "real"));
+    symlinkSync(path.join(base, "real"), path.join(base, "link"));
+    expect(resolveFolder("link", base).folder).toBe(path.join(base, "real"));
+  });
+
+  it("must exist and be a folder", () => {
+    const base = tempDir();
+    writeFileSync(path.join(base, "file.txt"), "");
+    expect(resolveFolder("missing", base)).toEqual({
+      folder: null,
+      error: "The folder missing doesn't exist.",
+    });
+    expect(resolveFolder("file.txt", base).error).toBe("file.txt is a file, not a folder.");
+  });
+
+  it("is quoted for the shell only when it needs to be", () => {
+    expect(shellArg("/Users/me/work/site-1", false)).toBe("/Users/me/work/site-1");
+    expect(shellArg("/Users/me/My Site", false)).toBe("'/Users/me/My Site'");
+    expect(shellArg("/tmp/it's; rm -rf ~", false)).toBe("'/tmp/it'\\''s; rm -rf ~'");
+    expect(shellArg("C:\\Users\\me\\it's", true)).toBe("'C:\\Users\\me\\it''s'");
+  });
+
+  it("chooses whose chats GET /api/terminal/chats lists", async () => {
+    const claudeConfig = tempDir();
+    vi.stubEnv("CLAUDE_CONFIG_DIR", claudeConfig);
+    cleanups.push(() => void vi.unstubAllEnvs());
+    const usual = tempDir();
+    const other = tempDir();
+    for (const [folder, title] of [
+      [usual, "In the app"],
+      [other, "On the website"],
+    ]) {
+      const dir = claudeChatsDir(folder!);
+      mkdirSync(dir, { recursive: true });
+      const line = { type: "user", message: { role: "user", content: title } };
+      writeFileSync(path.join(dir, `${path.basename(folder!)}.jsonl`), JSON.stringify(line));
+    }
+    const { app } = createTestApp({ TERMINAL_FOLDER: usual });
+    const titles = async (query: string) =>
+      (await request(app).get(`/api/terminal/chats${query}`).expect(200)).body.items.map(
+        (chat: { title: string }) => chat.title,
+      );
+    expect(await titles("")).toEqual(["In the app"]);
+    expect(await titles(`?folder=${encodeURIComponent(other)}`)).toEqual(["On the website"]);
+    expect(await titles(`?folder=${encodeURIComponent(path.join(other, "nope"))}`)).toEqual([]);
   });
 });
 
@@ -272,6 +344,65 @@ describe.skipIf(process.platform === "win32")("terminals over the WebSocket", ()
     });
     again.ws.close();
     await second.stop();
+  }, 30_000);
+
+  it("opens a claude chat in the folder you choose, with the extra folders", async () => {
+    vi.stubEnv("WORKHUB_TERMINAL_IDLE_MS", "1500");
+    cleanups.push(() => void vi.unstubAllEnvs());
+    const dir = tempDir();
+    const project = path.join(dir, "my project");
+    const extra = path.join(dir, "it's shared");
+    mkdirSync(project);
+    mkdirSync(extra);
+    // A stand-in for claude, which prints what it was started with and where.
+    const bin = path.join(dir, "bin");
+    mkdirSync(bin);
+    writeFileSync(path.join(bin, "claude"), '#!/bin/sh\necho "in:$(pwd)"\necho "args:$*"\n');
+    chmodSync(path.join(bin, "claude"), 0o755);
+    const config = loadConfig({
+      DATABASE_PATH: ":memory:",
+      TERMINAL_COMMAND: path.join(bin, "claude"),
+    });
+    const server = await startServer(dir, config);
+    cleanups.push(server.stop);
+    const page = await connect(server.port);
+    cleanups.push(() => void page.ws.close());
+
+    page.ws.send(JSON.stringify({ type: "open", cols: 200, rows: 24, folder: "nowhere" }));
+    const refused = await page.waitFor(
+      (m): m is Extract<TerminalServerMessage, { type: "error" }> => m.type === "error",
+    );
+    expect(refused.message).toBe("The folder nowhere doesn't exist.");
+
+    page.ws.send(
+      JSON.stringify({ type: "open", cols: 200, rows: 24, folder: project, addDirs: [extra] }),
+    );
+    const { sessionId } = await page.waitFor(
+      (m): m is Extract<TerminalServerMessage, { type: "opened" }> => m.type === "opened",
+    );
+    const session = (
+      page.messages.findLast((m) => m.type === "sessions") as Extract<
+        TerminalServerMessage,
+        { type: "sessions" }
+      >
+    ).sessions.find((s) => s.id === sessionId);
+    expect(session).toMatchObject({
+      folder: project,
+      addDirs: [extra],
+      chatId: expect.any(String),
+    });
+    await vi.waitFor(
+      () => {
+        const text = output(page.messages, sessionId);
+        expect(text).toContain(`in:${project}`);
+        expect(text).toContain(`args:--session-id ${session!.chatId} --add-dir ${extra}`);
+      },
+      { timeout: 10_000 },
+    );
+    page.ws.send(JSON.stringify({ type: "close", sessionId }));
+    await vi.waitFor(() => expect(server.terminal.status(true).running).toBe(0), {
+      timeout: 5_000,
+    });
   }, 30_000);
 
   it("refuses a page from another site", async () => {
