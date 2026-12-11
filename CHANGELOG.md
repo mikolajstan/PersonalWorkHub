@@ -10,6 +10,12 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 0.17.0 (2026-12-11)
+
+### Added
+
+- **Drag to reorder tasks.** Each task in a list has a handle on its left (shown when the pointer is over the row, always on a phone): drag it, or focus it and use Space and the arrow keys. The list still sorts by priority, then due date, so a task only moves among the tasks with the same priority and due date. Dropped above a more urgent task or one due sooner, it stops just below it, and says why. The order is kept for every list, and a list showing only some tasks (one client's) doesn't move the others. A new task starts at the top of its place, as before. Not in _Done_ and _Cancelled_, which are latest first, and subtasks keep their parent's order. The API: `POST /api/tasks/order` (#64).
+
 ## 0.16.0 (2026-12-11)
 
 ### Added

@@ -15,6 +15,7 @@ export * from "./task-statuses";
 export * from "./tasks";
 export * from "./task-history";
 export * from "./task-sections";
+export * from "./task-order";
 export * from "./settings";
 export * from "./dashboard";
 export * from "./notifications";

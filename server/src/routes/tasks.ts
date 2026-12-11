@@ -17,6 +17,7 @@ import {
   TaskNoteListSchema,
   TaskNoteSchema,
   TaskNoteUpdateSchema,
+  TaskOrderSchema,
   TaskUpdateSchema,
 } from "@workhub/shared";
 import type { Db } from "../db";
@@ -41,6 +42,7 @@ import {
   deleteTaskPermanently,
   getTask,
   listTasks,
+  orderTasks,
   updateTask,
 } from "../services/tasks";
 import { softDeleteRoutes } from "./soft-delete";
@@ -81,6 +83,24 @@ export function taskRoutes(api: ApiContext, { db }: { db: Db }): void {
       errors: bodyErrors,
     },
     ({ body }) => createTask(db, body),
+  );
+
+  defineRoute(
+    api,
+    {
+      method: "post",
+      path: "/tasks/order",
+      tag,
+      summary: "Reorder tasks",
+      description:
+        "Puts top-level tasks in the given order among themselves: the order set by dragging in the app. Lists sort by priority, then due date, then this order, then newest first, so it only changes the order of tasks with the same priority and due date. Tasks not sent keep their places. Not recorded in the history.",
+      body: TaskOrderSchema,
+      errors: {
+        400: "Invalid input, or one of the tasks is a subtask (subtask_not_ordered).",
+        404: "One of the tasks does not exist.",
+      },
+    },
+    ({ body }) => orderTasks(db, body),
   );
 
   defineRoute(

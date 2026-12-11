@@ -69,6 +69,10 @@ export const useUpdateTask = () =>
     api.patch<TaskDetail>(`/tasks/${id}`, body),
   );
 
+/** The order set by dragging: these top-level tasks in this order among themselves. */
+export const useOrderTasks = () =>
+  useApiMutation((ids: number[]) => api.post<void>("/tasks/order", { ids }));
+
 export const useAddChecklistItem = () =>
   useApiMutation(({ taskId, text }: { taskId: number; text: string }) =>
     api.post<ChecklistItem>(`/tasks/${taskId}/checklist`, { text }),
