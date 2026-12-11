@@ -32,7 +32,7 @@ const server = app.listen(config.port, config.host, (error) => {
     logError(
       "server",
       inUse
-        ? `Port ${config.port} is already in use. Stop the other program, or pick another port with PORT in .env.`
+        ? `Port ${config.port} is already in use. Stop the other program, or pick another port with ${config.database === "dev" ? "DEV_PORT" : "PORT"} in .env.`
         : `The server could not start: ${error.message}`,
     );
     process.exit(1);
