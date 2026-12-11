@@ -11,7 +11,7 @@ import {
 } from "@mantine/core";
 import { IconPencil, IconPlus, IconTrash } from "@tabler/icons-react";
 import { entryLabel, type TaskNote, type TaskNoteEntry } from "@workhub/shared";
-import { useState, type KeyboardEvent } from "react";
+import { useState, type KeyboardEvent, type ReactNode } from "react";
 import {
   useAddNoteEntry,
   useCreateNote,
@@ -87,26 +87,16 @@ function NewNoteForm({ taskId, onDone }: { taskId: number; onDone: () => void })
   return (
     <Paper withBorder p="sm">
       <Stack gap="xs">
-        <TextInput
-          label="Label"
-          placeholder="Findings, Access, What the client said…"
-          value={label}
-          onChange={(event) => setLabel(event.currentTarget.value)}
+        <NoteFields
+          label={label}
+          body={body}
+          onChange={(changes) => {
+            if (changes.label !== undefined) setLabel(changes.label);
+            if (changes.body !== undefined) setBody(changes.body);
+          }}
           onKeyDown={editKeys(save, onDone)}
           autoFocus
           required
-          {...KEEP_PANEL_ON_ESCAPE}
-        />
-        <Textarea
-          label="First entry"
-          description={MARKDOWN_HINT}
-          autosize
-          minRows={3}
-          value={body}
-          onChange={(event) => setBody(event.currentTarget.value)}
-          onKeyDown={editKeys(save, onDone)}
-          required
-          {...KEEP_PANEL_ON_ESCAPE}
         />
         <Group justify="flex-end" gap="xs">
           <Button variant="default" size="xs" onClick={onDone}>
@@ -118,6 +108,66 @@ function NewNoteForm({ taskId, onDone }: { taskId: number; onDone: () => void })
         </Group>
       </Stack>
     </Paper>
+  );
+}
+
+/**
+ * A new note's label and first entry. The task panel's "Add a note" and the New task panel's
+ * notes use the same fields, so both look the same (#77).
+ */
+export function NoteFields({
+  label,
+  body,
+  onChange,
+  onKeyDown,
+  labelPlaceholder = "Findings, Access, What the client said…",
+  bodyPlaceholder,
+  hint = MARKDOWN_HINT,
+  autoFocus,
+  required,
+  rightSection,
+}: {
+  label: string;
+  body: string;
+  onChange: (changes: { label?: string; body?: string }) => void;
+  onKeyDown?: (event: KeyboardEvent) => void;
+  labelPlaceholder?: string;
+  bodyPlaceholder?: string;
+  hint?: string;
+  autoFocus?: boolean;
+  required?: boolean;
+  /** Beside the label field, e.g. a button that removes the note. */
+  rightSection?: ReactNode;
+}) {
+  return (
+    <>
+      <Group gap="xs" wrap="nowrap" align="flex-end">
+        <TextInput
+          label="Label"
+          placeholder={labelPlaceholder}
+          value={label}
+          onChange={(event) => onChange({ label: event.currentTarget.value })}
+          onKeyDown={onKeyDown}
+          autoFocus={autoFocus}
+          required={required}
+          style={{ flex: 1 }}
+          {...KEEP_PANEL_ON_ESCAPE}
+        />
+        {rightSection}
+      </Group>
+      <Textarea
+        label="First entry"
+        description={hint}
+        placeholder={bodyPlaceholder}
+        autosize
+        minRows={3}
+        value={body}
+        onChange={(event) => onChange({ body: event.currentTarget.value })}
+        onKeyDown={onKeyDown}
+        required={required}
+        {...KEEP_PANEL_ON_ESCAPE}
+      />
+    </>
   );
 }
 

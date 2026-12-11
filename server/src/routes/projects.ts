@@ -112,6 +112,7 @@ export function projectRoutes(api: ApiContext, { db }: { db: Db }): void {
     tag,
     noun: "project",
     schema: ProjectSchema,
+    get: (id) => getProject(db, id),
     setDeleted: (id, deleted) => setProjectDeleted(db, id, deleted),
     describe: (project) => ({ name: `Project "${project.name}"` }),
     whatHappens: "Its tasks keep it.",

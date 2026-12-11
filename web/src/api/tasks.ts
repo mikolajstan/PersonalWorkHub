@@ -1,4 +1,10 @@
-import { keepPreviousData, queryOptions, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  queryOptions,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+} from "@tanstack/react-query";
 import type {
   ChecklistItem,
   ChecklistItemUpdate,
@@ -15,7 +21,7 @@ import type {
 } from "@workhub/shared";
 import { queryString } from "../lib/query-string";
 import { api } from "./client";
-import { useApiMutation } from "./mutation";
+import { showApiError, useApiMutation } from "./mutation";
 
 /** How to load a list of tasks, for useQuery. Shared by useTasks and the alert watcher. */
 export const tasksQuery = (query: TaskListQuery) =>
@@ -111,3 +117,13 @@ export const useSetNoteEntryDeleted = () =>
       ? api.delete<TaskNoteEntry>(`/task-note-entries/${id}`)
       : api.post<TaskNoteEntry>(`/task-note-entries/${id}/restore`, {}),
   );
+
+/**
+ * Deletes a cancelled task for good. Nothing is reloaded here: the task's panel has to close
+ * first, or it would ask for the task again and find it gone. The caller reloads afterwards.
+ */
+export const useDeleteTaskPermanently = () =>
+  useMutation({
+    mutationFn: (id: number) => api.delete(`/tasks/${id}/permanently`),
+    onError: showApiError,
+  });

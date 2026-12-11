@@ -10,6 +10,29 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 0.14.0 (2026-12-11)
+
+A cancelled task, a deleted note or a deleted entry can be deleted permanently, cancelled tasks no longer count as done, and the page says when the server needs a restart.
+
+### Added
+
+- **Delete permanently.** Nothing was ever deleted; now what should never have been there, such as a test, can go for good. A **cancelled** task has _Delete permanently_ next to _Reopen_ (it asks first), and goes with its notes, checklist, history and subtasks, which must be cancelled too. A deleted note or entry has _Delete permanently_ next to _Undo_ in the bell. A deleted subtask leaves a line in its parent's history, a note or entry in its task's, and each is in the log with who did it. The API: `DELETE /api/tasks/{id}/permanently`, `DELETE /api/task-notes/{id}/permanently` and `DELETE /api/task-note-entries/{id}/permanently`; a notification gives the last two as `purgePath`, and `purgedAt` once it's done (#76).
+- **Cancelled**, a view of its own on the Tasks page and on client and project pages (`view=cancelled`) (#69).
+- **Restart the server**: a red badge in the top bar when the page and the server are different versions. After an update, `npm start` builds the page anew, but a server still running keeps its old code and quietly drops what it doesn't know, such as the notes of a new task (#77).
+
+### Changed
+
+- **Cancelled isn't done** (#69):
+  - The _Done_ view (`view=done`) lists only done tasks. `view=closed` still lists both.
+  - A task's subtask count (`2/3 subtasks`) leaves cancelled subtasks out: they aren't done, and aren't left to do either. `subtaskProgress` in the API has `cancelled` next to `done` and `total`, and `done` counts only done subtasks.
+  - _Done this week_ on the dashboard opens the _Done_ view.
+- **The New task panel's notes** look like _Add a note_ on a task: the same fields, the same size (#77).
+
+### Fixed
+
+- Restoring something that wasn't deleted could still log "Restored", and deleting something already deleted "Deleted" (with a notification in the bell), when the change before was in the same millisecond. Whether it changed is now read before the change, instead of comparing times. Restoring a group or tag by creating one with its name is logged as "Restored" the same way (#74).
+- **Notes written in the New task panel weren't saved, and changes in the log didn't say who made them** (#77, #78): the server kept running 0.12.0 after 0.13.0 was built, so it didn't know either. Restarting it is the fix; the new badge says when it's needed.
+
 ## 0.13.0 (2026-12-11)
 
 Each change in the log says who made it, agents name themselves and their task, tasks show their number, and a new task can start with notes.

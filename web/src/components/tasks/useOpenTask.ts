@@ -51,7 +51,7 @@ export function useOpenTask() {
     [show],
   );
 
-  const closeTask = useCallback(() => show(null), [show]);
+  const closeTask = useCallback((options?: { replace?: boolean }) => show(null, options), [show]);
 
   return { openTaskId, isNewTask, openTask, openNewTask, closeTask };
 }

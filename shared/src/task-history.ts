@@ -99,6 +99,8 @@ export function describeTaskEvent(event: TaskEvent, options: DescribeTaskEventOp
       return `Tag ${quote(event.fromValue)} removed`;
     case "subtask_added":
       return `Subtask ${quote(event.toValue)} added`;
+    case "subtask_deleted":
+      return `Subtask ${quote(event.fromValue)} deleted permanently`;
     case "note_added":
       return `Note ${quote(event.toValue)} added`;
     case "note_renamed":
@@ -107,6 +109,8 @@ export function describeTaskEvent(event: TaskEvent, options: DescribeTaskEventOp
       return `Note ${quote(event.fromValue)} deleted`;
     case "note_restored":
       return `Note ${quote(event.toValue)} restored`;
+    case "note_purged":
+      return `Note ${quote(event.fromValue)} deleted permanently`;
     case "entry_added":
       return `Entry added to the note ${quote(event.toValue)}`;
     case "entry_edited":
@@ -115,6 +119,8 @@ export function describeTaskEvent(event: TaskEvent, options: DescribeTaskEventOp
       return `Entry deleted from the note ${quote(event.toValue)}`;
     case "entry_restored":
       return `Entry restored in the note ${quote(event.toValue)}`;
+    case "entry_purged":
+      return `Entry deleted permanently from the note ${quote(event.toValue)}`;
     case "checklist_added":
       return `Checklist step ${quote(event.toValue)} added`;
     case "checklist_edited":

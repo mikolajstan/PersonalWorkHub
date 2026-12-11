@@ -15,8 +15,8 @@ export function useTaskStatus(task: Pick<Task, "id" | "title" | "subtaskProgress
   const statuses = useStatuses();
   // The closing status waiting for an answer, or null when nothing is being asked.
   const [asking, setAsking] = useState<TaskStatus | null>(null);
-  // Done counts done and cancelled subtasks, so the rest are open.
-  const openSubtasks = task.subtaskProgress.total - task.subtaskProgress.done;
+  const { done, cancelled, total } = task.subtaskProgress;
+  const openSubtasks = total - done - cancelled;
 
   const setStatus = (status: TaskStatus) => {
     const category = statuses.category(status);

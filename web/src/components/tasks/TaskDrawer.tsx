@@ -17,7 +17,7 @@ export function TaskDrawer() {
   return (
     <Drawer
       opened={openTaskId !== null || isNewTask}
-      onClose={closeTask}
+      onClose={() => closeTask()}
       position="right"
       size={isPhone ? "100%" : 600}
       title={

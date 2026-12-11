@@ -11,7 +11,6 @@ import {
 } from "@workhub/shared";
 import type { Db } from "../db";
 import { defineRoute, type ApiContext } from "../http/route";
-import { nowIso } from "../lib/time";
 import { logChangeOf, logUpdate, named, type LoggedField } from "../services/change-log";
 import { markUndone, recordDeleted } from "../services/notifications";
 import {
@@ -116,9 +115,9 @@ export function taskStatusRoutes(api: ApiContext, { db }: { db: Db }): void {
       },
     },
     ({ params, query }) => {
-      const before = nowIso();
+      const changed = !getTaskStatus(db, params.id).deletedAt;
       const status = retireTaskStatus(db, params.id, query.moveTasksTo, moveTaskToStatus);
-      if (status.deletedAt && status.deletedAt >= before) {
+      if (changed) {
         recordDeleted(db, {
           title: `Status "${status.label}" was retired`,
           undoPath: `/api/task-statuses/${params.id}/restore`,
@@ -143,10 +142,10 @@ export function taskStatusRoutes(api: ApiContext, { db }: { db: Db }): void {
       errors: { 404: "The status does not exist.", 409: "An active status has its label." },
     },
     ({ params }) => {
-      const before = nowIso();
+      const changed = Boolean(getTaskStatus(db, params.id).deletedAt);
       const status = restoreTaskStatus(db, params.id);
       markUndone(db, `/api/task-statuses/${params.id}/restore`);
-      if (status.updatedAt >= before) logChangeOf("status", subject(status), "Restored");
+      if (changed) logChangeOf("status", subject(status), "Restored");
       return status;
     },
   );

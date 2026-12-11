@@ -108,16 +108,20 @@ export const TASK_EVENT_TYPES = [
   "field_changed",
   "tag_added",
   "tag_removed",
-  // On the parent, when a subtask is added to it.
+  // On the parent, when a subtask is added to it, or deleted permanently.
   "subtask_added",
+  "subtask_deleted",
   "note_added",
   "note_renamed",
   "note_deleted",
   "note_restored",
+  // A deleted note or entry, deleted permanently.
+  "note_purged",
   "entry_added",
   "entry_edited",
   "entry_deleted",
   "entry_restored",
+  "entry_purged",
   "checklist_added",
   "checklist_edited",
   "checklist_checked",

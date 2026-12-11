@@ -12,13 +12,13 @@ import type { Db } from "../db";
 import { defineRoute, type ApiContext } from "../http/route";
 import {
   createGroup,
+  findGroupByName,
   getGroup,
   listGroups,
   setGroupDeleted,
   updateGroup,
 } from "../services/groups";
 import { logChangeOf, logUpdate, named, type LoggedField } from "../services/change-log";
-import { nowIso } from "../lib/time";
 import { softDeleteRoutes } from "./soft-delete";
 
 export function groupRoutes(api: ApiContext, { db }: { db: Db }): void {
@@ -59,14 +59,10 @@ export function groupRoutes(api: ApiContext, { db }: { db: Db }): void {
       errors: { 409: "A group with this name already exists." },
     },
     ({ body }) => {
-      const before = nowIso();
-      const group = createGroup(db, body);
       // A deleted group with the same name comes back instead of a new one.
-      logChangeOf(
-        "group",
-        named(group.id, group.name),
-        group.createdAt >= before ? "Added" : "Restored",
-      );
+      const restored = findGroupByName(db, body.name) !== undefined;
+      const group = createGroup(db, body);
+      logChangeOf("group", named(group.id, group.name), restored ? "Restored" : "Added");
       return group;
     },
   );
@@ -98,6 +94,7 @@ export function groupRoutes(api: ApiContext, { db }: { db: Db }): void {
     tag,
     noun: "group",
     schema: GroupSchema,
+    get: (id) => getGroup(db, id),
     setDeleted: (id, deleted) => setGroupDeleted(db, id, deleted),
     describe: (group) => ({ name: `Group "${group.name}"` }),
     whatHappens:

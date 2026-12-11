@@ -12,11 +12,13 @@ import type { Db, DbOrTx } from "../db";
 import { taskNoteEntries, taskNotes } from "../db/schema";
 import { nowIso } from "../lib/time";
 import { badRequest, notFound } from "./errors";
+import { markPurged } from "./notifications";
 import { recordTaskEvent } from "./task-events";
 import { requireTaskRow, touchTask } from "./tasks";
 
 // A task's notes: each has a label and its own dated entries, newest first. Notes and entries
-// are marked as deleted rather than removed, so a deleted one can be brought back.
+// are marked as deleted rather than removed, so a deleted one can be brought back. Only one
+// already deleted can then be deleted permanently (#76).
 
 type NoteRow = typeof taskNotes.$inferSelect;
 
@@ -95,6 +97,11 @@ export function noteTaskId(db: DbOrTx, noteId: number): number {
 /** One note with its entries that aren't deleted. A deleted note is still returned, with deletedAt. */
 export function getNote(db: DbOrTx, id: number): TaskNote {
   return withEntries(db, [requireNote(db, id)])[0]!;
+}
+
+/** One entry, deleted or not. */
+export function getNoteEntry(db: DbOrTx, id: number): TaskNoteEntry {
+  return requireEntry(db, id);
 }
 
 function requireEntry(db: DbOrTx, id: number): TaskNoteEntry {
@@ -245,5 +252,60 @@ export function setNoteEntryDeleted(db: Db, id: number, deleted: boolean): TaskN
       createdAt: now,
     });
     return row;
+  });
+}
+
+const noteRestorePath = (id: number) => `/api/task-notes/${id}/restore`;
+const entryRestorePath = (id: number) => `/api/task-note-entries/${id}/restore`;
+
+/** Removes a deleted note for good, with its entries. */
+export function deleteNotePermanently(db: Db, id: number): void {
+  db.transaction((tx) => {
+    const note = requireNote(tx, id);
+    if (!note.deletedAt) {
+      badRequest(
+        "note_not_deleted",
+        `The note "${note.label}" isn't deleted. Only a deleted note can be deleted permanently.`,
+      );
+    }
+    const entryIds = tx
+      .select({ id: taskNoteEntries.id })
+      .from(taskNoteEntries)
+      .where(eq(taskNoteEntries.noteId, id))
+      .all()
+      .map((entry) => entry.id);
+    tx.delete(taskNotes).where(eq(taskNotes.id, id)).run(); // its entries go with it
+    // The bell stops offering to restore the note, or one of its entries.
+    markPurged(tx, [noteRestorePath(id), ...entryIds.map(entryRestorePath)]);
+    touchTask(tx, note.taskId);
+    recordTaskEvent(tx, {
+      taskId: note.taskId,
+      type: "note_purged",
+      fromValue: note.label,
+      createdAt: nowIso(),
+    });
+  });
+}
+
+/** Removes a deleted entry for good. */
+export function deleteNoteEntryPermanently(db: Db, id: number): void {
+  db.transaction((tx) => {
+    const entry = requireEntry(tx, id);
+    if (!entry.deletedAt) {
+      badRequest(
+        "entry_not_deleted",
+        "The entry isn't deleted. Only a deleted entry can be deleted permanently.",
+      );
+    }
+    const note = requireNote(tx, entry.noteId);
+    tx.delete(taskNoteEntries).where(eq(taskNoteEntries.id, id)).run();
+    markPurged(tx, [entryRestorePath(id)]);
+    touchTask(tx, note.taskId);
+    recordTaskEvent(tx, {
+      taskId: note.taskId,
+      type: "entry_purged",
+      toValue: note.label,
+      createdAt: nowIso(),
+    });
   });
 }

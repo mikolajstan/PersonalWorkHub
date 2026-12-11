@@ -35,6 +35,7 @@ import {
   formatDate,
   formatDateTime,
   PRIORITY_COLORS,
+  subtaskCount,
   taskLabel,
 } from "../../lib/format";
 import { StatusMenu } from "./StatusMenu";
@@ -141,9 +142,7 @@ export function TaskRow({
     hasSubtasks && (
       <Group key="subtasks" gap={2} c="dimmed" wrap="nowrap">
         <IconSubtask size={12} />
-        <Text size="xs">
-          {task.subtaskProgress.done}/{task.subtaskProgress.total} subtasks
-        </Text>
+        <Text size="xs">{subtaskCount(task.subtaskProgress)} subtasks</Text>
       </Group>
     ),
     task.agentAllowed && (
