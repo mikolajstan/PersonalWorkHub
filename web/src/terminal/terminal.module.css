@@ -18,6 +18,15 @@
   border-radius: 0;
 }
 
+/* In a window of its own (the /terminal page), it is the whole page. */
+.popout {
+  inset: 0;
+  min-width: 0;
+  min-height: 0;
+  resize: none;
+  border-radius: 0;
+}
+
 .header {
   display: flex;
   align-items: center;
@@ -33,7 +42,8 @@
   cursor: grabbing;
 }
 
-.phone .header {
+.phone .header,
+.popout .header {
   cursor: default;
 }
 
