@@ -73,6 +73,7 @@ The terminal button in the top bar (between the colour scheme switch and the bel
 
 - Each chat gets its own terminal. The list beside it shows the open ones and your earlier claude chats in this folder (read from `~/.claude/projects`); pick one to resume it, or start a **New chat**.
 - The window can leave the browser tab: its **pop-out** button (top right) opens the terminal in a window of its own, which you can put anywhere, such as on another screen. The terminal button in the app then brings that window to the front, and the window's own button puts the terminal back into the app. The terminals keep running through all of it. If nothing opens, allow pop-ups for the app's page.
+- Drag the window by its top bar to move it, and by any edge or corner to resize it.
 - Hiding the window keeps everything running, and so does a server restart: the terminals live in a small process of their own (the terminal host), which `npm run dev`'s restarts don't touch. Stopping the app with `Ctrl+C` closes them.
 - claude in the terminal gets `WORKHUB_API_URL` (this app's API) and `WORKHUB_DATABASE` (`live` or `dev`), and [CLAUDE.md](CLAUDE.md) tells it how to add and update tasks. When something other than the app changes data through the API, the open pages reload it at once.
 - In `.env`, `TERMINAL_FOLDER` sets the folder it starts in and `TERMINAL_COMMAND` what it runs (empty for just the shell).

@@ -16,6 +16,10 @@ How a release is made:
 
 - **The search finds more.** Besides titles and notes, it looks at the task's number (`42` or `#42`), client, project, tags, status, priority, CRM link and external id, due date and alert. Dates work as stored (`2026-12-15`, `12-15`) or as you'd write them (`15.12`, `15.12.2026`, `15 Dec`, `15 Dec 2026`). Every word has to match somewhere, so `garett waiting` finds Garett's waiting tasks; a search that found a task before still does. The search box's tooltip says what it looks in (#83).
 
+### Changed
+
+- **The terminal window resizes from any edge or corner**, not only the bottom-right one. Dragging the left or top edge moves that edge and keeps the opposite one in place. It stays at least 360×240, no bigger than the browser window, with its top bar on screen, and keeps its size and place as before (#84).
+
 ## 0.17.0 (2026-12-11)
 
 ### Added

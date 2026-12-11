@@ -84,9 +84,8 @@ export default function TerminalWindow({
   const [popoutBlocked, setPopoutBlocked] = useState(false);
   const [rect, setRect] = useState<Rect>(initialRect);
   const [sidebar, setSidebar] = useState(() => window.innerWidth >= 768);
-  // The elements themselves, not refs: the portal draws them only after the first render, and
-  // the effects that watch their size have to run again once they're there.
-  const [windowElement, setWindowElement] = useState<HTMLDivElement | null>(null);
+  // The element itself, not a ref: the portal draws it only after the first render, and the
+  // terminals that watch its size have to start again once it's there.
   const [screenElement, setScreenElement] = useState<HTMLDivElement | null>(null);
   const [starting, setStarting] = useState(false);
   const terminals = useTerminals(screenElement, { visible: opened });
@@ -108,24 +107,27 @@ export default function TerminalWindow({
 
   useEffect(() => onRunningChange(running), [running, onRunningChange]);
 
-  // Resizing with the corner handle: keep the new size, so the next render doesn't undo it.
-  useEffect(() => {
-    const element = windowElement;
-    if (!element || fixed) return;
-    const observer = new ResizeObserver(() => {
-      const w = Math.round(element.offsetWidth);
-      const h = Math.round(element.offsetHeight);
-      if (!w || !h) return; // hidden
-      setRect((current) => {
-        if (Math.abs(current.w - w) < 2 && Math.abs(current.h - h) < 2) return current;
-        const next = { ...current, w, h };
-        saveRect(next);
-        return next;
-      });
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [fixed, windowElement]);
+  // The latest place, for saving it when a drag or resize ends.
+  const rectRef = useRef(rect);
+  rectRef.current = rect;
+
+  // Resizing from an edge or a corner (the handles along the window's border).
+  const resizing = useRef<{ edge: Edge; x: number; y: number; start: Rect } | null>(null);
+  function startResize(edge: Edge, event: PointerEvent<HTMLDivElement>) {
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    resizing.current = { edge, x: event.clientX, y: event.clientY, start: rect };
+  }
+  function moveResize(event: PointerEvent<HTMLDivElement>) {
+    if (!resizing.current) return;
+    const { edge, x, y, start } = resizing.current;
+    setRect(resizeRect(start, edge, event.clientX - x, event.clientY - y));
+  }
+  function endResize() {
+    if (!resizing.current) return;
+    resizing.current = null;
+    saveRect(rectRef.current);
+  }
 
   const drag = useRef<{ dx: number; dy: number } | null>(null);
   function startDrag(event: PointerEvent<HTMLDivElement>) {
@@ -141,7 +143,7 @@ export default function TerminalWindow({
   function endDrag() {
     if (!drag.current) return;
     drag.current = null;
-    saveRect(rect);
+    saveRect(rectRef.current);
   }
 
   const titles = new Map((chats.data?.items ?? []).map((chat) => [chat.id, chat.title]));
@@ -167,7 +169,6 @@ export default function TerminalWindow({
   return (
     <Portal>
       <Paper
-        ref={setWindowElement}
         className={[classes.window, phone && classes.phone, popout && classes.popout]
           .filter(Boolean)
           .join(" ")}
@@ -182,6 +183,19 @@ export default function TerminalWindow({
         role="dialog"
         aria-label="Terminal"
       >
+        {!fixed &&
+          EDGES.map((edge) => (
+            <div
+              key={edge}
+              className={classes.edge}
+              data-edge={edge}
+              onPointerDown={(event) => startResize(edge, event)}
+              onPointerMove={moveResize}
+              onPointerUp={endResize}
+              onPointerCancel={endResize}
+              aria-hidden
+            />
+          ))}
         <div
           className={classes.header}
           onPointerDown={startDrag}
@@ -532,6 +546,36 @@ function initialRect(): Rect {
     // No saved place, or the browser keeps no storage here.
   }
   return fallback;
+}
+
+/** The window's edges and corners, by compass point: each can be dragged to resize it. */
+const EDGES = ["n", "e", "s", "w", "ne", "se", "sw", "nw"] as const;
+type Edge = (typeof EDGES)[number];
+
+/** The smallest the window gets, as in terminal.module.css. */
+const MIN_W = 360;
+const MIN_H = 240;
+
+/**
+ * The window's place after dragging an edge or corner by dx, dy from `start`. The opposite edge
+ * stays where it was. It stays at least MIN_W × MIN_H, at most the browser window's size, and
+ * its top never goes above the top of the page, where its bar couldn't be reached.
+ */
+function resizeRect(start: Rect, edge: Edge, dx: number, dy: number): Rect {
+  const between = (value: number, min: number, max: number) =>
+    Math.min(Math.max(value, min), Math.max(min, max));
+  let { x, y, w, h } = start;
+  if (edge.includes("e")) w = between(start.w + dx, MIN_W, window.innerWidth);
+  if (edge.includes("w")) {
+    w = between(start.w - dx, MIN_W, window.innerWidth);
+    x = start.x + start.w - w;
+  }
+  if (edge.includes("s")) h = between(start.h + dy, MIN_H, window.innerHeight);
+  if (edge.includes("n")) {
+    h = between(start.h - dy, MIN_H, Math.min(window.innerHeight, start.y + start.h));
+    y = start.y + start.h - h;
+  }
+  return { x, y, w, h };
 }
 
 /** Keeps the window's top bar on screen, so it can always be dragged back. */

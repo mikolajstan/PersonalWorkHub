@@ -7,14 +7,84 @@
   overflow: hidden;
   min-width: 360px;
   min-height: 240px;
-  resize: both;
+}
+
+/* The handles along the window's border that resize it: 6px wide edges, 14px corners, above
+   everything in the window. The phone and popout layouts don't draw them. */
+.edge {
+  position: absolute;
+  z-index: 10;
+  touch-action: none;
+}
+
+.edge[data-edge="n"],
+.edge[data-edge="s"] {
+  left: 14px;
+  right: 14px;
+  height: 6px;
+  cursor: ns-resize;
+}
+
+.edge[data-edge="e"],
+.edge[data-edge="w"] {
+  top: 14px;
+  bottom: 14px;
+  width: 6px;
+  cursor: ew-resize;
+}
+
+.edge[data-edge="n"] {
+  top: 0;
+}
+
+.edge[data-edge="s"] {
+  bottom: 0;
+}
+
+.edge[data-edge="e"] {
+  right: 0;
+}
+
+.edge[data-edge="w"] {
+  left: 0;
+}
+
+.edge[data-edge="ne"],
+.edge[data-edge="se"],
+.edge[data-edge="sw"],
+.edge[data-edge="nw"] {
+  width: 14px;
+  height: 14px;
+}
+
+.edge[data-edge="ne"] {
+  top: 0;
+  right: 0;
+  cursor: nesw-resize;
+}
+
+.edge[data-edge="sw"] {
+  bottom: 0;
+  left: 0;
+  cursor: nesw-resize;
+}
+
+.edge[data-edge="nw"] {
+  top: 0;
+  left: 0;
+  cursor: nwse-resize;
+}
+
+.edge[data-edge="se"] {
+  right: 0;
+  bottom: 0;
+  cursor: nwse-resize;
 }
 
 .phone {
   z-index: 201; /* over the New task button, which a phone shows in the corner */
   inset: 0;
   min-width: 0;
-  resize: none;
   border-radius: 0;
 }
 
@@ -23,7 +93,6 @@
   inset: 0;
   min-width: 0;
   min-height: 0;
-  resize: none;
   border-radius: 0;
 }
 
