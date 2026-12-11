@@ -17,7 +17,15 @@ import {
   Tooltip,
 } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
-import { IconLayoutSidebar, IconMinus, IconPlus, IconTerminal2, IconX } from "@tabler/icons-react";
+import {
+  IconExternalLink,
+  IconLayoutSidebar,
+  IconMinus,
+  IconPictureInPictureOff,
+  IconPlus,
+  IconTerminal2,
+  IconX,
+} from "@tabler/icons-react";
 import type { TerminalChat, TerminalSessionInfo, TerminalStatus } from "@workhub/shared";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { useHealth } from "../api/health";
@@ -25,12 +33,20 @@ import { useTerminalChats } from "../api/terminal";
 import { fromNow } from "../lib/format";
 import { rememberFolders } from "./folders";
 import { NewChat } from "./NewChat";
+import { openPopout } from "./popout";
 import classes from "./terminal.module.css";
 import { useTerminals } from "./useTerminals";
 
 interface Props {
   opened: boolean;
+  /**
+   * In the app: hide the window. In its own window (`popout`): put the terminal back into the app.
+   */
   onHide: () => void;
+  /** The terminal is the whole page: /terminal, open in a window of its own (popout.ts). */
+  popout?: boolean;
+  /** In the app: the terminal opened in a window of its own, so this one can go. */
+  onPoppedOut?: () => void;
   status: TerminalStatus;
   /** How many terminals run, for the dot on the top bar's button. */
   onRunningChange: (running: number) => void;
@@ -51,9 +67,21 @@ const RECT_KEY = "workhub.terminalWindow";
  * works. On the left, the open terminals and the earlier claude chats in the folder; pick one to
  * switch to it or resume it. A new chat starts from a panel that asks where (NewChat), which is
  * also what the window shows when no terminal is open. Hiding the window keeps everything running.
+ * It can also go into a window of its own, outside the browser tab (`popout`), where it fills the
+ * whole page.
  */
-export default function TerminalWindow({ opened, onHide, status, onRunningChange }: Props) {
+export default function TerminalWindow({
+  opened,
+  onHide,
+  popout = false,
+  onPoppedOut,
+  status,
+  onRunningChange,
+}: Props) {
   const phone = useMediaQuery("(max-width: 47.99em)") ?? false;
+  // Filling the page, on a phone or in its own window: it can't be moved or resized in the page.
+  const fixed = phone || popout;
+  const [popoutBlocked, setPopoutBlocked] = useState(false);
   const [rect, setRect] = useState<Rect>(initialRect);
   const [sidebar, setSidebar] = useState(() => window.innerWidth >= 768);
   // The elements themselves, not refs: the portal draws them only after the first render, and
@@ -83,7 +111,7 @@ export default function TerminalWindow({ opened, onHide, status, onRunningChange
   // Resizing with the corner handle: keep the new size, so the next render doesn't undo it.
   useEffect(() => {
     const element = windowElement;
-    if (!element || phone) return;
+    if (!element || fixed) return;
     const observer = new ResizeObserver(() => {
       const w = Math.round(element.offsetWidth);
       const h = Math.round(element.offsetHeight);
@@ -97,11 +125,11 @@ export default function TerminalWindow({ opened, onHide, status, onRunningChange
     });
     observer.observe(element);
     return () => observer.disconnect();
-  }, [phone, windowElement]);
+  }, [fixed, windowElement]);
 
   const drag = useRef<{ dx: number; dy: number } | null>(null);
   function startDrag(event: PointerEvent<HTMLDivElement>) {
-    if (phone || (event.target as HTMLElement).closest("button")) return;
+    if (fixed || (event.target as HTMLElement).closest("button")) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     drag.current = { dx: event.clientX - rect.x, dy: event.clientY - rect.y };
   }
@@ -126,6 +154,11 @@ export default function TerminalWindow({ opened, onHide, status, onRunningChange
     setStarting(false);
     if (phone) setSidebar(false);
   };
+  const popOut = () => {
+    if (!openPopout(rect)) return setPopoutBlocked(true);
+    setPopoutBlocked(false);
+    onPoppedOut?.();
+  };
   const newChat = () => {
     setStarting(true);
     if (phone) setSidebar(false);
@@ -135,13 +168,15 @@ export default function TerminalWindow({ opened, onHide, status, onRunningChange
     <Portal>
       <Paper
         ref={setWindowElement}
-        className={phone ? `${classes.window} ${classes.phone}` : classes.window}
+        className={[classes.window, phone && classes.phone, popout && classes.popout]
+          .filter(Boolean)
+          .join(" ")}
         style={{
           display: opened ? "flex" : "none",
-          ...(phone ? {} : { left: rect.x, top: rect.y, width: rect.w, height: rect.h }),
+          ...(fixed ? {} : { left: rect.x, top: rect.y, width: rect.w, height: rect.h }),
         }}
-        shadow="xl"
-        withBorder
+        shadow={popout ? undefined : "xl"}
+        withBorder={!popout}
         // Keys typed in the terminal (Esc above all) are claude's, not the app's shortcuts.
         onKeyDown={(event) => event.stopPropagation()}
         role="dialog"
@@ -185,16 +220,43 @@ export default function TerminalWindow({ opened, onHide, status, onRunningChange
             </Tooltip>
           )}
           <Box style={{ flex: 1 }} />
-          <Tooltip label="Hide. The terminals keep running.">
-            <ActionIcon
-              variant="subtle"
-              color="gray"
-              onClick={onHide}
-              aria-label="Hide the terminal"
-            >
-              {phone ? <IconX size={18} /> : <IconMinus size={18} />}
-            </ActionIcon>
-          </Tooltip>
+          {popout ? (
+            <Tooltip label="Put it back into the app. The terminals keep running.">
+              <ActionIcon
+                variant="subtle"
+                color="gray"
+                onClick={onHide}
+                aria-label="Put the terminal back into the app"
+              >
+                <IconPictureInPictureOff size={18} />
+              </ActionIcon>
+            </Tooltip>
+          ) : (
+            <>
+              {!phone && (
+                <Tooltip label="Open in a window of its own, to put anywhere">
+                  <ActionIcon
+                    variant="subtle"
+                    color="gray"
+                    onClick={popOut}
+                    aria-label="Open the terminal in a window of its own"
+                  >
+                    <IconExternalLink size={18} />
+                  </ActionIcon>
+                </Tooltip>
+              )}
+              <Tooltip label="Hide. The terminals keep running.">
+                <ActionIcon
+                  variant="subtle"
+                  color="gray"
+                  onClick={onHide}
+                  aria-label="Hide the terminal"
+                >
+                  {phone ? <IconX size={18} /> : <IconMinus size={18} />}
+                </ActionIcon>
+              </Tooltip>
+            </>
+          )}
         </div>
 
         <div className={classes.body}>
@@ -277,6 +339,17 @@ export default function TerminalWindow({ opened, onHide, status, onRunningChange
                   {terminals.connection === "connecting" ? "Connecting…" : "Reconnecting…"}
                 </Text>
               </Group>
+            )}
+            {popoutBlocked && (
+              <Alert
+                className={classes.notice}
+                color="yellow"
+                variant="filled"
+                withCloseButton
+                onClose={() => setPopoutBlocked(false)}
+              >
+                The browser blocked the new window. Allow pop-ups for this page, then try again.
+              </Alert>
             )}
             {terminals.error && (
               <Alert

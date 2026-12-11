@@ -10,6 +10,12 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 0.16.0 (2026-12-11)
+
+### Added
+
+- **The terminal in a window of its own.** A pop-out button in the terminal window's top bar opens the terminal outside the browser tab, in a separate window (the `/terminal` page) that can go anywhere, such as on another screen. While it's out, the terminal button in the app brings it to the front, and its green dot still counts the running terminals; the window's own button puts the terminal back into the app. The terminals keep running throughout, and the app finds the window again after a reload (#71).
+
 ## 0.15.1 (2026-12-11)
 
 ### Changed
