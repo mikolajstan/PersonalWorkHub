@@ -9,8 +9,9 @@ import { copyLiveIntoDev } from "../db/copy";
 loadEnvFile();
 const config = loadConfig();
 
-// A dev server would carry on with the old file, so ask it to stop first.
-const running = await fetch(`http://localhost:${config.port}/api/health`)
+// A dev server would carry on with the old file, so ask it to stop first. It has a port of its own.
+const devPort = loadConfig({ ...process.env, npm_lifecycle_event: "dev" }).port;
+const running = await fetch(`http://localhost:${devPort}/api/health`)
   .then((response) => response.json() as Promise<Health>)
   .catch(() => null);
 if (running?.database === "dev") {

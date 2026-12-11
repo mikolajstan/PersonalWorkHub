@@ -10,6 +10,12 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 0.15.0 (2026-12-11)
+
+### Changed
+
+- **`npm run dev` and `npm start` run at the same time.** The dev API server has a port of its own, 4320 (`DEV_PORT` in `.env`), so it no longer competes with `npm start` for 4310. The dev app is still on 5310, which forwards to it. `PORT` now only sets the live server's port, and the two can't be the same.
+
 ## 0.14.1 (2026-12-11)
 
 ### Fixed

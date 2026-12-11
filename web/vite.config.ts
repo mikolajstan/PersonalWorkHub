@@ -10,9 +10,9 @@ const { version } = JSON.parse(readFileSync(`${repoRoot}/package.json`, "utf8"))
 };
 
 export default defineConfig(({ mode }) => {
-  // Read the same .env file as the API server, so a custom PORT works for both.
+  // Read the same .env file as the API server, so a custom DEV_PORT works for both.
   const env = loadEnv(mode, repoRoot, "");
-  const apiPort = env.PORT || "4310";
+  const apiPort = env.DEV_PORT || "4320";
 
   return {
     plugins: [react()],
@@ -27,7 +27,7 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 5310,
       // In development the page comes from Vite (port 5310) and the data from the API server
-      // (port 4310). Vite forwards every /api request to the API server, so the browser only
+      // (port 4320, so it can run next to npm start on 4310). Vite forwards every /api request to the API server, so the browser only
       // ever talks to one address, exactly like in production. That includes the terminal's
       // WebSocket (/api/terminal), hence ws.
       proxy: {

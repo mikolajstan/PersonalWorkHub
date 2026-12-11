@@ -82,7 +82,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       `DEV_DATABASE_PATH and DATABASE_PATH are the same file (${liveDatabasePath}). The dev database must be a separate file, so development never changes the live data.`,
     );
   }
-  const port = parsePort(env.PORT, 4310);
+  // Dev has a port of its own, so it runs next to npm start without either taking the other's.
+  const livePort = parsePort("PORT", env.PORT, 4310);
+  const port = development ? parsePort("DEV_PORT", env.DEV_PORT, 4320) : livePort;
+  if (development && port === livePort) {
+    throw new Error(
+      `DEV_PORT and PORT are the same port (${port}). npm run dev needs a port of its own, so it can run next to npm start.`,
+    );
+  }
   return {
     host: env.HOST ?? "127.0.0.1",
     port,
@@ -124,11 +131,11 @@ function terminalConfig(env: NodeJS.ProcessEnv, database: DatabaseName, port: nu
   };
 }
 
-function parsePort(value: string | undefined, fallback: number): number {
+function parsePort(name: string, value: string | undefined, fallback: number): number {
   if (value === undefined || value === "") return fallback;
   const port = Number(value);
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    throw new Error(`PORT must be a number between 1 and 65535, got "${value}"`);
+    throw new Error(`${name} must be a number between 1 and 65535, got "${value}"`);
   }
   return port;
 }

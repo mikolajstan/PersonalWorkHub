@@ -28,6 +28,23 @@ describe("which database", () => {
   });
 });
 
+describe("which port", () => {
+  const dev = { npm_lifecycle_event: "dev" };
+
+  it("is 4320 under npm run dev and 4310 otherwise, so both can run at once", () => {
+    expect(loadConfig({ npm_lifecycle_event: "start" }).port).toBe(4310);
+    expect(loadConfig(dev).port).toBe(4320);
+  });
+
+  it("is set with PORT for npm start and DEV_PORT for npm run dev, never the same", () => {
+    expect(loadConfig({ PORT: "5000" }).port).toBe(5000);
+    expect(loadConfig({ ...dev, PORT: "5000" }).port).toBe(4320);
+    expect(loadConfig({ ...dev, DEV_PORT: "5001" }).port).toBe(5001);
+    expect(() => loadConfig({ ...dev, DEV_PORT: "4310" })).toThrow(/same port/);
+    expect(() => loadConfig({ ...dev, DEV_PORT: "nope" })).toThrow(/DEV_PORT must be a number/);
+  });
+});
+
 describe("copyDatabase", () => {
   let dir: string;
   beforeEach(() => {

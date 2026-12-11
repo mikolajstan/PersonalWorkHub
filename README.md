@@ -17,7 +17,7 @@ npm install
 npm run dev
 ```
 
-Then open **http://localhost:5310**. The API documentation is at **http://localhost:5310/api/docs**. A tab still open on port 4310 (from `npm start`) is sent to 5310, so it never shows an older build.
+Then open **http://localhost:5310**. The API documentation is at **http://localhost:5310/api/docs**. The API server runs on port 4320, so `npm run dev` and `npm start` (on 4310) can run at the same time: the dev app on 5310, your real data on 4310.
 
 `npm run dev` starts two programs side by side, and their output is labelled `[api]` and `[web]`. Saving a file reloads the page or restarts the API on its own. Stop both with `Ctrl+C`.
 
@@ -39,7 +39,7 @@ Alerts only come while the app is open in a browser tab, so keep it open while y
 
 | Command                | What it does                                                                                                                                             |
 | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run dev`          | Development mode: API on port 4310, web app with live reload on port 5310, on the dev database. `--db=prod` first makes it a fresh copy of the live one. |
+| `npm run dev`          | Development mode: API on port 4320, web app with live reload on port 5310, on the dev database. `--db=prod` first makes it a fresh copy of the live one. |
 | `npm start`            | Builds the web app, then serves the app and the API on port 4310, on the live database.                                                                  |
 | `npm run db:copy-live` | Makes the dev database a fresh copy of the live one. The old copy is kept as `data/workhub-dev.previous.sqlite`.                                         |
 | `npm test`             | Runs the automated tests.                                                                                                                                |
@@ -112,7 +112,7 @@ The repository is split into three packages (npm "workspaces"), each with its ow
   - `src/components/` has the pieces pages share. `components/tasks/` holds the task list, the task side panel and its editors.
   - `src/lib/` has helpers with no screen of their own, such as date formatting.
 
-In development, Vite serves the web app on port 5310 and forwards every `/api` request to the API server on port 4310. With `npm start`, the API server serves the built web app itself, so there is only one port.
+In development, Vite serves the web app on port 5310 and forwards every `/api` request to the API server on port 4320. With `npm start`, the API server serves the built web app itself, so there is only one port.
 
 ### Branches and versions
 
