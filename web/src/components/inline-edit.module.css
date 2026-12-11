@@ -1,0 +1,44 @@
+/*
+ * Text that can be edited in place (EditableText, a checklist step): a Mantine input in its
+ * "unstyled" variant, which looks like plain text. So that it reads as a field, it shows a light
+ * box when the pointer is over it, and an outline in the app's colour while you type in it. A
+ * screen without a pointer that hovers (a phone) shows the light box all the time.
+ *
+ * Put the class on the input's wrapper (classNames={{ wrapper: classes.inline }}). Mantine sets
+ * these variables on the same element, hence the longer selectors that win over its own.
+ */
+
+.inline.inline[data-variant="unstyled"] {
+  /* Room inside the box, taken back outside it, so the text stays where it was. */
+  --input-padding-inline-start: 6px;
+  --input-padding-inline-end: 6px;
+  margin-inline: -7px;
+}
+
+.inline.inline[data-variant="unstyled"] :is(input, textarea) {
+  border-radius: var(--mantine-radius-sm);
+  cursor: text;
+  transition:
+    border-color 100ms ease,
+    background-color 100ms ease;
+}
+
+[data-mantine-color-scheme] .inline.inline[data-variant="unstyled"] {
+  --input-bd-focus: var(--mantine-primary-color-filled);
+}
+
+[data-mantine-color-scheme] .inline.inline[data-variant="unstyled"]:hover {
+  --input-bd: var(--mantine-color-default-border);
+  --input-bg: var(--mantine-color-default-hover);
+}
+
+/* While typing, a plain field: no hover tint behind the text. */
+[data-mantine-color-scheme] .inline.inline[data-variant="unstyled"]:focus-within {
+  --input-bg: var(--mantine-color-body);
+}
+
+@media (hover: none) {
+  [data-mantine-color-scheme] .inline.inline[data-variant="unstyled"] {
+    --input-bd: var(--mantine-color-default-border);
+  }
+}

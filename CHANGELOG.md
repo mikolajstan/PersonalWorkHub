@@ -10,6 +10,12 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 0.15.1 (2026-12-11)
+
+### Changed
+
+- **Text you can edit in place looks like a field when it matters.** A task's title, a note's label, a client's or project's name, the names in Settings and checklist steps used to look like plain text. Now the pointer over one shows a light box around it, and while you type it has an outline in the app's colour. On a phone, which has no pointer, the light box is always there. The text itself doesn't move (#82).
+
 ## 0.15.0 (2026-12-11)
 
 ### Changed
