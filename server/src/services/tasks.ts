@@ -193,10 +193,24 @@ const rankOf = (column: string) =>
   `case ${column} when 'high' then 0 when 'medium' then 1 when 'low' then 2 else 3 end`;
 const priorityRank = sql.raw(rankOf(`"priority"`));
 
-/** Whether a task's parent is done or cancelled. Raw SQL for the same reason as effectiveRank. */
-const parentIsClosed = sql.raw(
-  `exists (select 1 from "tasks" p where p.id = "tasks"."parent_id" and ${statusInSql(CLOSED_STATUS_CATEGORIES, "p.status")})`,
-);
+/**
+ * The status categories a view lists. A subtask is shown under its parent, unless the parent isn't
+ * in the view: then it's listed on its own, so it can't get lost. An open subtask of a closed task
+ * is in Open, a done subtask of a task still open is in Done.
+ */
+const VIEW_CATEGORIES: Partial<Record<TaskView, readonly StatusCategory[]>> = {
+  open: OPEN_STATUS_CATEGORIES,
+  done: ["done"],
+  cancelled: ["cancelled"],
+  closed: CLOSED_STATUS_CATEGORIES,
+};
+
+/** A task without a parent, or whose parent isn't in these status categories. Raw SQL for the
+ * same reason as effectiveRank. */
+const parentNotIn = (categories: readonly StatusCategory[]) =>
+  sql.raw(
+    `not exists (select 1 from "tasks" p where p.id = "tasks"."parent_id" and ${statusInSql(categories, "p.status")})`,
+  );
 
 /**
  * The rank of a task's effective priority: its own, or its most urgent open subtask's when that
@@ -306,11 +320,9 @@ export function listTasks(db: DbOrTx, filters: TaskListFilters): { items: Task[]
   if (filters.hasAlert === "true") conditions.push(isNotNull(tasks.remindAt));
   if (filters.hasAlert === "false") conditions.push(isNull(tasks.remindAt));
   if (filters.includeSubtasks !== "true" && !filters.parentId) {
-    // Subtasks are shown under their parent. An open subtask of a closed parent has no open
-    // parent to be shown under, so the open view lists it on its own instead of losing it.
-    conditions.push(
-      view === "open" ? or(isNull(tasks.parentId), parentIsClosed) : isNull(tasks.parentId),
-    );
+    // Subtasks are shown under their parent, or on their own when it isn't in the view.
+    const categories = VIEW_CATEGORIES[view];
+    conditions.push(categories ? parentNotIn(categories) : isNull(tasks.parentId));
   }
 
   const where = and(...conditions);

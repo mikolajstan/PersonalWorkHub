@@ -426,6 +426,35 @@ describe("listing tasks", () => {
     ]);
   });
 
+  it("lists a subtask on its own when its parent isn't in the view", async () => {
+    const open = await createTask({ title: "Open parent" });
+    await createTask({ title: "Done under open", parentId: open.id, status: "done" });
+    await createTask({ title: "Dropped under open", parentId: open.id, status: "cancelled" });
+    const done = await createTask({ title: "Done parent", status: "done" });
+    await createTask({ title: "Done under done", parentId: done.id, status: "done" });
+    await createTask({ title: "Open under done", parentId: done.id });
+
+    // Under a parent in the view, a subtask is shown with it, not as a row of its own.
+    expect(titles(await api().get("/api/tasks?view=open")).sort()).toEqual([
+      "Open parent",
+      "Open under done",
+    ]);
+    expect(titles(await api().get("/api/tasks?view=done")).sort()).toEqual([
+      "Done parent",
+      "Done under open",
+    ]);
+    expect(titles(await api().get("/api/tasks?view=cancelled"))).toEqual(["Dropped under open"]);
+    expect(titles(await api().get("/api/tasks?view=closed")).sort()).toEqual([
+      "Done parent",
+      "Done under open",
+      "Dropped under open",
+    ]);
+    expect(titles(await api().get("/api/tasks?view=all")).sort()).toEqual([
+      "Done parent",
+      "Open parent",
+    ]);
+  });
+
   it("has today and upcoming views based on the due date", async () => {
     await createTask({ title: "Overdue", dueDate: addDays(today, -2) });
     await createTask({ title: "Today", dueDate: today });
