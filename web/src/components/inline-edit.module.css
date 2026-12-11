@@ -1,18 +1,17 @@
 /*
  * Text that can be edited in place (EditableText, a checklist step): a Mantine input in its
- * "unstyled" variant, which looks like plain text. So that it reads as a field, it shows a light
- * box when the pointer is over it, and an outline in the app's colour while you type in it. A
- * screen without a pointer that hovers (a phone) shows the light box all the time.
+ * "unstyled" variant, which would look like plain text. So that it reads as a field, it has a thin,
+ * light, slightly rounded border all the time, a light background when the pointer is over it,
+ * and an outline in the app's colour while you type in it.
  *
  * Put the class on the input's wrapper (classNames={{ wrapper: classes.inline }}). Mantine sets
  * these variables on the same element, hence the longer selectors that win over its own.
  */
 
 .inline.inline[data-variant="unstyled"] {
-  /* Room inside the box, taken back outside it, so the text stays where it was. */
+  /* Room between the border and the text. The border lines up with the fields around it. */
   --input-padding-inline-start: 6px;
   --input-padding-inline-end: 6px;
-  margin-inline: -7px;
 }
 
 .inline.inline[data-variant="unstyled"] :is(input, textarea) {
@@ -21,6 +20,14 @@
   transition:
     border-color 100ms ease,
     background-color 100ms ease;
+}
+
+[data-mantine-color-scheme="light"] .inline.inline[data-variant="unstyled"] {
+  --input-bd: var(--mantine-color-gray-3);
+}
+
+[data-mantine-color-scheme="dark"] .inline.inline[data-variant="unstyled"] {
+  --input-bd: var(--mantine-color-dark-4);
 }
 
 [data-mantine-color-scheme] .inline.inline[data-variant="unstyled"] {
@@ -35,10 +42,4 @@
 /* While typing, a plain field: no hover tint behind the text. */
 [data-mantine-color-scheme] .inline.inline[data-variant="unstyled"]:focus-within {
   --input-bg: var(--mantine-color-body);
-}
-
-@media (hover: none) {
-  [data-mantine-color-scheme] .inline.inline[data-variant="unstyled"] {
-    --input-bd: var(--mantine-color-default-border);
-  }
 }

@@ -18,7 +18,7 @@ interface EditableTextProps extends Omit<TextareaProps, "value" | "onChange" | "
  *
  * It's a one-line text that wraps when it's too long, rather than an input that cuts it off,
  * so long titles stay readable on a phone. Line breaks aren't allowed: Enter saves instead.
- * A light box when the pointer is over it, and an outline while editing, show it's a field.
+ * A thin, light border shows it's a field; it's outlined in the app's colour while editing.
  */
 export function EditableText({ value, onSave, fontSize, ...props }: EditableTextProps) {
   const [draft, setDraft] = useDraft(value);
