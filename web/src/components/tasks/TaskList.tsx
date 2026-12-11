@@ -11,6 +11,7 @@ import {
 import { useLocalStorage } from "@mantine/hooks";
 import { IconChevronRight } from "@tabler/icons-react";
 import {
+  defaultTaskSort,
   groupTasks,
   type Color,
   type Task,
@@ -19,11 +20,13 @@ import {
   type TaskSection,
 } from "@workhub/shared";
 import { useGroups } from "../../api/groups";
-import { useTasks } from "../../api/tasks";
+import { useQueryClient } from "@tanstack/react-query";
+import { tasksQuery, useOrderTasks, useTasks } from "../../api/tasks";
 import { colorCss } from "../../lib/colors";
 import { useStatuses } from "../../api/taskStatuses";
 import { PRIORITY_COLORS, todayDate } from "../../lib/format";
 import classes from "./TaskList.module.css";
+import { SortableRows } from "./SortableRows";
 import { TaskRow } from "./TaskRow";
 
 interface TaskListProps {
@@ -35,7 +38,10 @@ interface TaskListProps {
   emptyText?: string;
 }
 
-/** Loads tasks matching `query` from the API and shows them as rows, in sections if asked. */
+/**
+ * Loads tasks matching `query` from the API and shows them as rows, in sections if asked. In the
+ * usual order (priority, then due date), rows can be dragged to reorder them (SortableRows).
+ */
 export function TaskList({
   query,
   groupBy = "none",
@@ -46,6 +52,8 @@ export function TaskList({
   const tasks = useTasks(query);
   const groups = useGroups();
   const statuses = useStatuses();
+  const queryClient = useQueryClient();
+  const orderTasks = useOrderTasks();
   // Folded sections are remembered in this browser, e.g. "priority:none" or "client:12".
   const [folded, setFolded] = useLocalStorage<string[]>({
     key: "workhub.tasks.foldedSections",
@@ -82,6 +90,27 @@ export function TaskList({
     groupOrder: (groups.data ?? []).map((group) => group.id),
     statuses: statuses.all,
   });
+  // Dragging follows the sort: only in the usual one, not in a list of finished tasks.
+  const sortable = (query.sort ?? defaultTaskSort(query.view)) === "smart";
+  const rowProps = (task: Task) => ({
+    hideClient,
+    hideProject,
+    groupColor: task.groupId === null ? undefined : groupColors.get(task.groupId),
+  });
+  // Shown in the new order at once, and saved; the list reloads after either way.
+  function move(sectionTasks: Task[], ids: number[]) {
+    const { queryKey } = tasksQuery(query);
+    const moved = new Set(sectionTasks.map((task) => task.id));
+    queryClient.setQueryData(queryKey, (list) => {
+      if (!list) return list;
+      const next = sectionTasks[Symbol.iterator]();
+      return {
+        ...list,
+        items: list.items.map((task) => (moved.has(task.id) ? next.next().value! : task)),
+      };
+    });
+    orderTasks.mutate(ids, { onError: () => void queryClient.invalidateQueries({ queryKey }) });
+  }
   const toggle = (key: string) =>
     setFolded((current) =>
       current.includes(key) ? current.filter((k) => k !== key) : [...current, key],
@@ -103,15 +132,13 @@ export function TaskList({
             )}
             {open && (
               <Paper withBorder radius="md" className={classes.rows} style={{ overflow: "hidden" }}>
-                {section.tasks.map((task) => (
-                  <TaskRow
-                    key={task.id}
-                    task={task}
-                    hideClient={hideClient}
-                    hideProject={hideProject}
-                    groupColor={task.groupId === null ? undefined : groupColors.get(task.groupId)}
-                  />
-                ))}
+                {sortable ? (
+                  <SortableRows tasks={section.tasks} rowProps={rowProps} onMove={move} />
+                ) : (
+                  section.tasks.map((task) => (
+                    <TaskRow key={task.id} task={task} {...rowProps(task)} />
+                  ))
+                )}
               </Paper>
             )}
           </Stack>

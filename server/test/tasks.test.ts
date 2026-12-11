@@ -649,3 +649,78 @@ describe("deleting a task permanently (#76)", () => {
     expect(detail.events.at(-1)).toMatchObject({ type: "subtask_deleted", fromValue: "Typo" });
   });
 });
+
+describe("reordering tasks", () => {
+  const titles = async (query = "") =>
+    (await api().get(`/api/tasks${query}`).expect(200)).body.items.map(
+      (task: { title: string }) => task.title,
+    );
+  const order = (ids: number[]) => api().post("/api/tasks/order").send({ ids });
+
+  it("puts tasks with the same priority and due date in the order given", async () => {
+    const a = await createTask({ title: "A" });
+    const b = await createTask({ title: "B" });
+    const c = await createTask({ title: "C" });
+    expect(await titles()).toEqual(["C", "B", "A"]); // newest first until something is dragged
+
+    await order([a.id, c.id, b.id]).expect(204);
+    expect(await titles()).toEqual(["A", "C", "B"]);
+  });
+
+  it("never puts a task above a more urgent one or one due sooner", async () => {
+    const high = await createTask({ title: "High", priority: "high" });
+    const soon = await createTask({ title: "Soon", dueDate: addDays(localDate(), 1) });
+    const later = await createTask({ title: "Later", dueDate: addDays(localDate(), 5) });
+    const low = await createTask({ title: "Low" });
+
+    await order([low.id, later.id, soon.id, high.id]).expect(204);
+    expect(await titles()).toEqual(["High", "Soon", "Later", "Low"]);
+  });
+
+  it("leaves the tasks that weren't sent where they were", async () => {
+    const a = await createTask({ title: "A" });
+    const b = await createTask({ title: "B" });
+    const c = await createTask({ title: "C" });
+    const d = await createTask({ title: "D" });
+    expect(await titles()).toEqual(["D", "C", "B", "A"]);
+
+    // As a list showing only A and C would: they swap, B and D stay put.
+    await order([a.id, c.id]).expect(204);
+    expect(await titles()).toEqual(["D", "A", "B", "C"]);
+    await order([b.id, d.id]).expect(204);
+    expect(await titles()).toEqual(["B", "A", "D", "C"]);
+  });
+
+  it("puts a new task at the top of its place", async () => {
+    const a = await createTask({ title: "A" });
+    const b = await createTask({ title: "B" });
+    await order([a.id, b.id]).expect(204);
+    await createTask({ title: "New" });
+    expect(await titles()).toEqual(["New", "A", "B"]);
+  });
+
+  it("doesn't change the order of subtasks in their parent, and refuses to reorder them", async () => {
+    const parent = await createTask({ title: "Parent" });
+    const first = await createTask({ title: "First", parentId: parent.id });
+    await createTask({ title: "Second", parentId: parent.id });
+    const other = await createTask({ title: "Other" });
+
+    await order([parent.id, other.id]).expect(204);
+    const subtasks = (await api().get(`/api/tasks/${parent.id}`).expect(200)).body.subtasks;
+    expect(subtasks.map((task: { title: string }) => task.title)).toEqual(["First", "Second"]);
+
+    const refused = await order([first.id, other.id]).expect(400);
+    expect(refused.body.error.code).toBe("subtask_not_ordered");
+  });
+
+  it("refuses unknown and repeated tasks, and isn't recorded in the history", async () => {
+    const a = await createTask({ title: "A" });
+    await order([a.id, 999]).expect(404);
+    await order([a.id, a.id]).expect(400);
+
+    const b = await createTask({ title: "B" });
+    await order([a.id, b.id]).expect(204);
+    const events = (await api().get(`/api/tasks/${a.id}`).expect(200)).body.events;
+    expect(events.map((event: { type: string }) => event.type)).toEqual(["created"]);
+  });
+});

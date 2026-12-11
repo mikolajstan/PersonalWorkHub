@@ -16,6 +16,7 @@ import {
 } from "drizzle-orm";
 import {
   CLOSED_STATUS_CATEGORIES,
+  defaultTaskSort,
   isClosedCategory,
   OPEN_STATUS_CATEGORIES,
   TASK_DATE_FIELDS,
@@ -29,6 +30,7 @@ import {
   type TaskDateField,
   type TaskDetail,
   type TaskListFilters,
+  type TaskOrder,
   type TaskView,
   type TaskPriority,
   type TaskSort,
@@ -222,19 +224,34 @@ const effectiveRank = sql.raw(
 );
 const noDueDateLast = sql`${tasks.dueDate} is null`;
 
+/**
+ * How lists are sorted. `position` is the order set by dragging (orderTasks): in smart and due it
+ * only orders tasks that are equal on everything before it. For a subtask it is its place in its
+ * parent's panel (sort=position).
+ */
 const SORTS: Record<TaskSort, SQL[]> = {
-  smart: [effectiveRank, noDueDateLast, asc(tasks.dueDate), desc(tasks.createdAt), desc(tasks.id)],
+  smart: [
+    effectiveRank,
+    noDueDateLast,
+    asc(tasks.dueDate),
+    asc(tasks.position),
+    desc(tasks.createdAt),
+    desc(tasks.id),
+  ],
   position: [asc(tasks.position), asc(tasks.createdAt), asc(tasks.id)],
-  due: [noDueDateLast, asc(tasks.dueDate), effectiveRank, desc(tasks.createdAt)],
+  due: [
+    noDueDateLast,
+    asc(tasks.dueDate),
+    effectiveRank,
+    asc(tasks.position),
+    desc(tasks.createdAt),
+  ],
   created: [desc(tasks.createdAt), desc(tasks.id)],
   updated: [desc(tasks.updatedAt), desc(tasks.id)],
   ended: [sql`${tasks.endedAt} is null`, desc(tasks.endedAt), desc(tasks.id)],
   alert: [sql`${tasks.remindAt} is null`, asc(tasks.remindAt), asc(tasks.id)],
   status_changed: [asc(tasks.statusChangedAt), asc(tasks.id)],
 };
-
-/** Views of finished tasks, latest first unless asked otherwise. */
-const ENDED_VIEWS: readonly TaskView[] = ["done", "cancelled", "closed"];
 
 /** Lists tasks matching the filters. See TaskListQuerySchema for what each filter means. */
 export function listTasks(db: DbOrTx, filters: TaskListFilters): { items: Task[]; total: number } {
@@ -326,7 +343,8 @@ export function listTasks(db: DbOrTx, filters: TaskListFilters): { items: Task[]
   }
 
   const where = and(...conditions);
-  const sort = filters.sort ?? (ENDED_VIEWS.includes(view) ? "ended" : "smart");
+  // Views of finished tasks are latest first unless asked otherwise.
+  const sort = filters.sort ?? defaultTaskSort(view);
   const rows = selectTasks(db)
     .where(where)
     .orderBy(...SORTS[sort])
@@ -341,6 +359,74 @@ export function listTasks(db: DbOrTx, filters: TaskListFilters): { items: Task[]
     .get()!;
 
   return { items: toTasks(db, rows), total };
+}
+
+/**
+ * The order set by dragging: puts these top-level tasks in this order among themselves, by handing
+ * their positions out again in the new order. Tasks that weren't sent keep theirs, so a list that
+ * shows only some tasks (one client's) doesn't move the others.
+ *
+ * Tasks start at position 0, and a new task gets 0 (the top of its place, as the newest). Shared
+ * positions can't be handed out in an order, so the first time one of these tasks shares its
+ * position, all top-level tasks are numbered 1, 2, 3… in the order they're listed in now (smart),
+ * which moves nothing. Subtasks are left out: their position is their place in their parent's
+ * panel. Not recorded in the history, like other reordering.
+ */
+export function orderTasks(db: Db, { ids }: TaskOrder): void {
+  db.transaction((tx) => {
+    const positionsOf = () =>
+      new Map(
+        tx
+          .select({ id: tasks.id, position: tasks.position })
+          .from(tasks)
+          .where(inArray(tasks.id, ids))
+          .all()
+          .map((row) => [row.id, row.position]),
+      );
+    const rows = tx
+      .select({ id: tasks.id, parentId: tasks.parentId })
+      .from(tasks)
+      .where(inArray(tasks.id, ids))
+      .all();
+    const missing = ids.find((id) => !rows.some((row) => row.id === id));
+    if (missing !== undefined) notFound("task", missing);
+    const subtask = rows.find((row) => row.parentId !== null);
+    if (subtask) {
+      badRequest(
+        "subtask_not_ordered",
+        `Task ${subtask.id} is a subtask. Subtasks keep their parent's order; only top-level tasks can be reordered.`,
+      );
+    }
+
+    let positions = positionsOf();
+    const shared = tx
+      .select({ count: sql<number>`count(*)` })
+      .from(tasks)
+      .where(and(isNull(tasks.parentId), inArray(tasks.position, [...positions.values()])))
+      .get()!.count;
+    // Shared among these tasks, or with others.
+    if (new Set(positions.values()).size < ids.length || shared > ids.length) {
+      const all = tx
+        .select({ id: tasks.id })
+        .from(tasks)
+        .where(isNull(tasks.parentId))
+        .orderBy(...SORTS.smart)
+        .all();
+      all.forEach(({ id }, index) =>
+        tx
+          .update(tasks)
+          .set({ position: index + 1 })
+          .where(eq(tasks.id, id))
+          .run(),
+      );
+      positions = positionsOf();
+    }
+
+    const free = [...positions.values()].sort((a, b) => a - b);
+    ids.forEach((id, index) =>
+      tx.update(tasks).set({ position: free[index] }).where(eq(tasks.id, id)).run(),
+    );
+  });
 }
 
 /** One task with everything the task panel shows: checklist, subtasks and history. */

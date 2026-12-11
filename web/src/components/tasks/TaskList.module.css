@@ -29,3 +29,51 @@
 .chevron[data-open] {
   transform: rotate(90deg);
 }
+
+/* The handle a row is dragged by, where the list can be reordered (SortableRows). It shows when
+   the pointer is over the row, and always on a screen without one, such as a phone. */
+.handle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 18px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--mantine-radius-sm);
+  background: none;
+  color: var(--mantine-color-dimmed);
+  cursor: grab;
+  touch-action: none;
+  opacity: 0;
+  transition: opacity 100ms ease;
+}
+
+.row:hover .handle,
+.handle:focus-visible,
+.dragging .handle {
+  opacity: 1;
+}
+
+.handle:hover {
+  background-color: var(--mantine-color-default-hover);
+}
+
+@media (hover: none) {
+  .handle {
+    opacity: 0.6;
+  }
+}
+
+/* The row being dragged: above the others, on the page's background, with a shadow. */
+.dragging {
+  position: relative;
+  z-index: 2;
+  background-color: var(--mantine-color-body);
+  box-shadow: var(--mantine-shadow-md);
+}
+
+.dragging .handle {
+  cursor: grabbing;
+}

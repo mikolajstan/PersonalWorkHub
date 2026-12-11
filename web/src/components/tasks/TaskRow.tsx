@@ -25,7 +25,7 @@ import {
 } from "@tabler/icons-react";
 import { isClosedCategory, TASK_PRIORITY_LABELS, type Color, type Task } from "@workhub/shared";
 import dayjs from "dayjs";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useTasks } from "../../api/tasks";
 import { useStatuses } from "../../api/taskStatuses";
 import { colorCss } from "../../lib/colors";
@@ -43,6 +43,10 @@ import classes from "./TaskList.module.css";
 import { useOpenTask } from "./useOpenTask";
 import { useTaskStatus } from "./useTaskStatus";
 
+/** How far a subtask under its parent is indented, and how wide a drag handle is (SortableRows). */
+const NESTED_INDENT = 44;
+export const HANDLE_WIDTH = 18;
+
 interface TaskRowProps {
   task: Task;
   /** Leave out the client's name, e.g. on that client's own page. */
@@ -55,6 +59,10 @@ interface TaskRowProps {
   nested?: boolean;
   /** The colour of the client's group, for the dot before the client's name. */
   groupColor?: Color;
+  /** At the start of the row, where the list can be reordered by dragging (TaskList). */
+  dragHandle?: ReactNode;
+  /** A nested row's indent, deeper under a parent with a drag handle. */
+  indent?: number;
 }
 
 /**
@@ -68,6 +76,8 @@ export function TaskRow({
   hideParent = false,
   nested = false,
   groupColor,
+  dragHandle,
+  indent = NESTED_INDENT,
 }: TaskRowProps) {
   const { setStatus, dialog } = useTaskStatus(task);
   const { openTask, openTaskId } = useOpenTask();
@@ -167,9 +177,10 @@ export function TaskRow({
         data-active={openTaskId === task.id || undefined}
         py={nested ? 6 : 10}
         pr="sm"
-        pl={nested ? 44 : 6}
+        pl={nested ? indent : dragHandle ? 0 : 6}
       >
         <Group wrap="nowrap" gap={6} align="flex-start">
+          {dragHandle}
           {!nested && (
             <Box w={24} pt={4} style={{ flexShrink: 0 }}>
               {hasSubtasks && (
@@ -279,20 +290,27 @@ export function TaskRow({
         </Group>
       </Box>
 
-      {expanded && <Subtasks parentId={task.id} />}
+      {expanded && (
+        <Subtasks
+          parentId={task.id}
+          indent={dragHandle ? NESTED_INDENT + HANDLE_WIDTH : NESTED_INDENT}
+        />
+      )}
       {dialog}
     </div>
   );
 }
 
 /** A task's subtasks, in the order the task panel shows them, done ones included. */
-function Subtasks({ parentId }: { parentId: number }) {
+function Subtasks({ parentId, indent }: { parentId: number; indent: number }) {
   const subtasks = useTasks({ parentId, view: "all", sort: "position" });
 
   return (
     <div className={classes.subtasks}>
       {subtasks.data ? (
-        subtasks.data.items.map((subtask) => <TaskRow key={subtask.id} task={subtask} nested />)
+        subtasks.data.items.map((subtask) => (
+          <TaskRow key={subtask.id} task={subtask} nested indent={indent} />
+        ))
       ) : (
         <Center py="xs">
           <Loader size="xs" />
