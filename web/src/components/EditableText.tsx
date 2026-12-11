@@ -1,6 +1,7 @@
 import { Textarea, type TextareaProps } from "@mantine/core";
 import { useRef } from "react";
 import { useDraft } from "../lib/useDraft";
+import classes from "./inline-edit.module.css";
 
 interface EditableTextProps extends Omit<TextareaProps, "value" | "onChange" | "onSave"> {
   value: string;
@@ -17,6 +18,7 @@ interface EditableTextProps extends Omit<TextareaProps, "value" | "onChange" | "
  *
  * It's a one-line text that wraps when it's too long, rather than an input that cuts it off,
  * so long titles stay readable on a phone. Line breaks aren't allowed: Enter saves instead.
+ * A thin, light border shows it's a field; it's outlined in the app's colour while editing.
  */
 export function EditableText({ value, onSave, fontSize, ...props }: EditableTextProps) {
   const [draft, setDraft] = useDraft(value);
@@ -27,6 +29,7 @@ export function EditableText({ value, onSave, fontSize, ...props }: EditableText
   return (
     <Textarea
       variant="unstyled"
+      classNames={{ wrapper: classes.inline }}
       autosize
       minRows={1}
       styles={{

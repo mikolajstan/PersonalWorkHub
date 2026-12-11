@@ -7,6 +7,7 @@ import {
   useUpdateChecklistItem,
 } from "../../api/tasks";
 import { useDraft } from "../../lib/useDraft";
+import classes from "../inline-edit.module.css";
 
 export function ChecklistEditor({ taskId, items }: { taskId: number; items: ChecklistItem[] }) {
   const addItem = useAddChecklistItem();
@@ -57,6 +58,7 @@ function ChecklistLine({ item }: { item: ChecklistItem }) {
       />
       <TextInput
         variant="unstyled"
+        classNames={{ wrapper: classes.inline }}
         size="sm"
         style={{ flex: 1 }}
         styles={{
