@@ -6,13 +6,24 @@ import type {
   TerminalServerMessage,
   TerminalSessionInfo,
 } from "@workhub/shared";
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { queryClient } from "../api/queryClient";
 
 // The terminals in the browser: one WebSocket to the server (/api/terminal) carries all of them,
 // and each open terminal gets its own xterm.js screen, kept while you switch between them.
+//
+// The screens go in `container`, passed as the element itself rather than a ref: the terminal
+// window is drawn through a portal that renders nothing at first, so a ref read in an effect would
+// still be empty, and the screens wouldn't follow the window's size.
 
 export type Connection = "connecting" | "open" | "reconnecting";
+
+/** What to open: a new chat (in a folder, with extra folders) or an earlier one to resume. */
+export interface OpenOptions {
+  resume?: string;
+  folder?: string;
+  addDirs?: string[];
+}
 
 interface View {
   term: Terminal;
@@ -28,10 +39,7 @@ const THEME: ITheme = {
   selectionBackground: "#3b5b8c",
 };
 
-export function useTerminals(
-  container: RefObject<HTMLDivElement | null>,
-  { visible }: { visible: boolean },
-) {
+export function useTerminals(container: HTMLDivElement | null, { visible }: { visible: boolean }) {
   const [sessions, setSessions] = useState<TerminalSessionInfo[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [connection, setConnection] = useState<Connection>("connecting");
@@ -41,8 +49,6 @@ export function useTerminals(
   const active = useRef<string | null>(null);
   const shown = useRef(visible);
   shown.current = visible;
-  // The first time the window opens with no terminal running, one opens by itself.
-  const openedFirst = useRef(false);
 
   const send = useCallback((message: TerminalClientMessage) => {
     if (socket.current?.readyState === WebSocket.OPEN) {
@@ -84,7 +90,7 @@ export function useTerminals(
       if (existing) return existing;
       const element = document.createElement("div");
       element.style.cssText = "position:absolute;inset:0;padding:6px 0 0 8px;display:none";
-      container.current?.appendChild(element);
+      container?.appendChild(element);
       const term = new Terminal({
         fontFamily: 'Menlo, "SF Mono", Monaco, "Cascadia Mono", Consolas, monospace',
         fontSize: 13,
@@ -111,9 +117,15 @@ export function useTerminals(
   }, []);
 
   const open = useCallback(
-    (resume?: string) => {
+    ({ resume, folder, addDirs }: OpenOptions = {}) => {
       setError(null);
-      send({ type: "open", ...size(), ...(resume ? { resume } : {}) });
+      send({
+        type: "open",
+        ...size(),
+        ...(resume ? { resume } : {}),
+        ...(folder ? { folder } : {}),
+        ...(addDirs?.length ? { addDirs } : {}),
+      });
     },
     [send, size],
   );
@@ -122,6 +134,7 @@ export function useTerminals(
 
   // The connection, opened again after the server restarts (npm run dev does that often).
   useEffect(() => {
+    if (!container) return; // Not drawn yet: connect once there's somewhere to show terminals.
     let stopped = false;
     let retry: ReturnType<typeof setTimeout> | undefined;
     let delay = 500;
@@ -130,7 +143,6 @@ export function useTerminals(
       const scheme = location.protocol === "https:" ? "wss" : "ws";
       const ws = new WebSocket(`${scheme}://${location.host}/api/terminal`);
       socket.current = ws;
-      let firstList = true;
       ws.onopen = () => {
         delay = 500;
         setConnection("open");
@@ -160,12 +172,6 @@ export function useTerminals(
                 message.sessions.findLast((session) => session.running) ?? message.sessions.at(-1);
               show(next?.id ?? null);
             }
-            if (firstList && message.sessions.length === 0 && !openedFirst.current) {
-              openedFirst.current = true;
-              send({ type: "open", ...size() });
-            }
-            if (message.sessions.length > 0) openedFirst.current = true;
-            firstList = false;
             return;
           }
           case "snapshot": {
@@ -198,11 +204,11 @@ export function useTerminals(
       for (const view of allViews.values()) view.term.dispose();
       allViews.clear();
     };
-  }, [send, show, size, viewFor]);
+  }, [container, show, viewFor]);
 
   // Keep the visible terminal fitted to the window as it's resized.
   useEffect(() => {
-    const element = container.current;
+    const element = container;
     if (!element) return;
     let frame = 0;
     const observer = new ResizeObserver(() => {

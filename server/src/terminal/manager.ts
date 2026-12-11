@@ -24,6 +24,7 @@ import {
   type HostSession,
   type StartOptions,
 } from "./protocol";
+import { resolveFolder, shellArg } from "./folders";
 import { loadPty } from "./pty";
 
 // The server's side of the terminals: it starts the terminal host (host.ts) when the first
@@ -64,7 +65,9 @@ export class TerminalManager {
       available: error === null,
       unavailableReason: error,
       running: [...this.sessions.values()].filter((session) => session.running).length,
-      folder: this.options.config.folder,
+      // The real path, like the terminals' own folders, so the page can tell them apart.
+      folder:
+        resolveFolder(undefined, this.options.config.folder).folder ?? this.options.config.folder,
       command: this.options.config.command,
       chats: this.runsClaude,
     };
@@ -137,11 +140,20 @@ export class TerminalManager {
 
   private async open(
     client: WebSocket,
-    { cols, rows, resume }: { cols: number; rows: number; resume?: string },
+    { cols, rows, resume, folder, addDirs = [] }: Extract<TerminalClientMessage, { type: "open" }>,
   ): Promise<void> {
     const fail = (message: string) => this.tell(client, { type: "error", message });
     const { error } = loadPty();
     if (error) return fail(error);
+    const cwd = resolveFolder(folder, this.options.config.folder);
+    if (cwd.error !== null) return fail(cwd.error);
+    const extra: string[] = [];
+    for (const dir of addDirs) {
+      const resolved = resolveFolder(dir, cwd.folder);
+      if (resolved.error !== null) return fail(resolved.error);
+      if (resolved.folder !== cwd.folder && !extra.includes(resolved.folder))
+        extra.push(resolved.folder);
+    }
     // A chat that's open already isn't opened twice: the page switches to it. If its terminal
     // ended, that one is closed and the chat resumes in a new one.
     const same = resume ? [...this.sessions.values()].filter((s) => s.chatId === resume) : [];
@@ -157,29 +169,43 @@ export class TerminalManager {
 
     const host = await this.connect(true);
     if (!host) return fail("The terminal couldn't start. The server log says why.");
-    const options = this.startOptions(cols, rows, resume);
+    const options = this.startOptions({ cols, rows, resume, cwd: cwd.folder, addDirs: extra });
     this.opening.set(options.sessionId, client);
     send(host, { type: "start", options });
   }
 
-  private startOptions(cols: number, rows: number, resume?: string): StartOptions {
-    const { folder, command } = this.options.config;
+  private startOptions({
+    cols,
+    rows,
+    resume,
+    cwd,
+    addDirs,
+  }: {
+    cols: number;
+    rows: number;
+    resume?: string;
+    cwd: string;
+    addDirs: string[];
+  }): StartOptions {
+    const { command } = this.options.config;
+    const windows = process.platform === "win32";
     // claude gets the chat's id: a new one, or the one to resume. That's how the list of chats
-    // knows which ones are open.
+    // knows which ones are open. The extra folders are for new chats.
     const chatId = this.runsClaude ? (resume ?? randomUUID()) : null;
+    const extra = addDirs.map((dir) => ` --add-dir ${shellArg(dir, windows)}`).join("");
     const typed = !chatId
       ? command
       : resume
-        ? `${command} --resume ${resume}`
-        : `${command} --session-id ${chatId}`;
-    const windows = process.platform === "win32";
+        ? `${command} --resume ${resume}${extra}`
+        : `${command} --session-id ${chatId}${extra}`;
     return {
       sessionId: randomUUID(),
       chatId,
       shell: windows ? "powershell.exe" : process.env.SHELL || "/bin/bash",
       // A login shell, like a new window of a terminal app, so your PATH and settings apply.
       args: windows ? ["-NoLogo"] : ["-l"],
-      cwd: folder,
+      cwd,
+      addDirs: chatId ? addDirs : [],
       env: this.terminalEnv(),
       command: typed,
       cols,
@@ -221,10 +247,10 @@ export class TerminalManager {
       case "state":
         return;
       case "started": {
-        const { session } = message;
+        const session = this.withFolder(message.session);
         this.sessions.set(session.id, { ...session, output: "" });
         log(
-          `Terminal: opened in ${this.options.config.folder}${session.chatId ? `, claude chat ${session.chatId}` : ""}`,
+          `Terminal: opened in ${session.folder}${session.chatId ? `, claude chat ${session.chatId}` : ""}`,
         );
         this.broadcast({ type: "sessions", sessions: this.list() });
         this.broadcast({ type: "snapshot", sessionId: session.id, output: "" });
@@ -315,7 +341,8 @@ export class TerminalManager {
           clearTimeout(timer);
           this.host = socket;
           this.sessions.clear();
-          for (const session of message.sessions) this.sessions.set(session.id, session);
+          for (const session of message.sessions)
+            this.sessions.set(session.id, this.withFolder(session));
           if (message.sessions.length > 0) {
             log(`Terminal: ${message.sessions.length} terminal(s) still open from before`);
           }
@@ -324,6 +351,15 @@ export class TerminalManager {
         this.fromHost(message);
       });
     });
+  }
+
+  /** A host started by an earlier version of the app doesn't say a terminal's folders. */
+  private withFolder<T extends TerminalSessionInfo>(session: T): T {
+    return {
+      ...session,
+      folder: session.folder ?? this.options.config.folder,
+      addDirs: session.addDirs ?? [],
+    };
   }
 
   private hostGone(socket: net.Socket): void {

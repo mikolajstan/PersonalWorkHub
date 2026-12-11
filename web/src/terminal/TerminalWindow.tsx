@@ -23,6 +23,8 @@ import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { useHealth } from "../api/health";
 import { useTerminalChats } from "../api/terminal";
 import { fromNow } from "../lib/format";
+import { rememberFolders } from "./folders";
+import { NewChat } from "./NewChat";
 import classes from "./terminal.module.css";
 import { useTerminals } from "./useTerminals";
 
@@ -47,24 +49,40 @@ const RECT_KEY = "workhub.terminalWindow";
 /**
  * The terminal window: a floating window over the app, so you can watch tasks change while claude
  * works. On the left, the open terminals and the earlier claude chats in the folder; pick one to
- * switch to it or resume it. Hiding the window keeps everything running.
+ * switch to it or resume it. A new chat starts from a panel that asks where (NewChat), which is
+ * also what the window shows when no terminal is open. Hiding the window keeps everything running.
  */
 export default function TerminalWindow({ opened, onHide, status, onRunningChange }: Props) {
   const phone = useMediaQuery("(max-width: 47.99em)") ?? false;
   const [rect, setRect] = useState<Rect>(initialRect);
   const [sidebar, setSidebar] = useState(() => window.innerWidth >= 768);
-  const windowRef = useRef<HTMLDivElement>(null);
-  const screenRef = useRef<HTMLDivElement>(null);
-  const terminals = useTerminals(screenRef, { visible: opened });
-  const chats = useTerminalChats(opened && status.chats);
+  // The elements themselves, not refs: the portal draws them only after the first render, and
+  // the effects that watch their size have to run again once they're there.
+  const [windowElement, setWindowElement] = useState<HTMLDivElement | null>(null);
+  const [screenElement, setScreenElement] = useState<HTMLDivElement | null>(null);
+  const [starting, setStarting] = useState(false);
+  const terminals = useTerminals(screenElement, { visible: opened });
+  const activeSession = terminals.sessions.find((session) => session.id === terminals.activeId);
+  const folder = activeSession?.folder ?? status.folder;
+  const chats = useTerminalChats(opened && status.chats, folder);
   const dev = useHealth().data?.database === "dev";
   const running = terminals.sessions.filter((session) => session.running).length;
+  const noTerminal = terminals.connection === "open" && terminals.sessions.length === 0;
+
+  // A terminal opened (or you switched to another): the new chat panel has done its job.
+  useEffect(() => setStarting(false), [terminals.activeId]);
+
+  // The folders of the open terminals become suggestions for the next new chat.
+  useEffect(() => {
+    const folders = terminals.sessions.flatMap((session) => [session.folder, ...session.addDirs]);
+    if (folders.length > 0) rememberFolders(folders.reverse(), status.folder);
+  }, [terminals.sessions, status.folder]);
 
   useEffect(() => onRunningChange(running), [running, onRunningChange]);
 
   // Resizing with the corner handle: keep the new size, so the next render doesn't undo it.
   useEffect(() => {
-    const element = windowRef.current;
+    const element = windowElement;
     if (!element || phone) return;
     const observer = new ResizeObserver(() => {
       const w = Math.round(element.offsetWidth);
@@ -79,7 +97,7 @@ export default function TerminalWindow({ opened, onHide, status, onRunningChange
     });
     observer.observe(element);
     return () => observer.disconnect();
-  }, [phone]);
+  }, [phone, windowElement]);
 
   const drag = useRef<{ dx: number; dy: number } | null>(null);
   function startDrag(event: PointerEvent<HTMLDivElement>) {
@@ -103,16 +121,20 @@ export default function TerminalWindow({ opened, onHide, status, onRunningChange
     session.chatId ? (titles.get(session.chatId) ?? "New chat") : `Terminal ${index + 1}`;
   const openChatIds = new Set(terminals.sessions.map((session) => session.chatId));
   const earlier = (chats.data?.items ?? []).filter((chat) => !openChatIds.has(chat.id));
-  const activeSession = terminals.sessions.find((session) => session.id === terminals.activeId);
   const pick = (action: () => void) => {
     action();
+    setStarting(false);
+    if (phone) setSidebar(false);
+  };
+  const newChat = () => {
+    setStarting(true);
     if (phone) setSidebar(false);
   };
 
   return (
     <Portal>
       <Paper
-        ref={windowRef}
+        ref={setWindowElement}
         className={phone ? `${classes.window} ${classes.phone}` : classes.window}
         style={{
           display: opened ? "flex" : "none",
@@ -146,9 +168,9 @@ export default function TerminalWindow({ opened, onHide, status, onRunningChange
           <Text fw={600} size="sm">
             Terminal
           </Text>
-          <Tooltip label={status.folder}>
+          <Tooltip label={folder}>
             <Text size="xs" c="dimmed" truncate style={{ minWidth: 0 }}>
-              {folderName(status.folder)}
+              {folderName(folder)}
             </Text>
           </Tooltip>
           {dev && (
@@ -184,7 +206,7 @@ export default function TerminalWindow({ opened, onHide, status, onRunningChange
                   size="xs"
                   variant="light"
                   leftSection={<IconPlus size={16} />}
-                  onClick={() => pick(() => terminals.open())}
+                  onClick={newChat}
                 >
                   {status.chats ? "New chat" : "New terminal"}
                 </Button>
@@ -201,6 +223,7 @@ export default function TerminalWindow({ opened, onHide, status, onRunningChange
                       key={session.id}
                       session={session}
                       title={title}
+                      folder={session.folder === status.folder ? null : folderName(session.folder)}
                       active={session.id === terminals.activeId}
                       onSelect={() => pick(() => terminals.show(session.id))}
                       onClose={() => terminals.close(session.id)}
@@ -208,7 +231,11 @@ export default function TerminalWindow({ opened, onHide, status, onRunningChange
                   ))}
                 {status.chats && (
                   <>
-                    <SectionLabel>Earlier chats</SectionLabel>
+                    <SectionLabel>
+                      {folder === status.folder
+                        ? "Earlier chats"
+                        : `Earlier chats in ${folderName(folder)}`}
+                    </SectionLabel>
                     {chats.isPending ? (
                       <Stack gap={6} px={4}>
                         <Skeleton h={34} />
@@ -223,7 +250,7 @@ export default function TerminalWindow({ opened, onHide, status, onRunningChange
                         <ChatItem
                           key={chat.id}
                           chat={chat}
-                          onSelect={() => pick(() => terminals.open(chat.id))}
+                          onSelect={() => pick(() => terminals.open({ resume: chat.id, folder }))}
                         />
                       ))
                     )}
@@ -234,7 +261,15 @@ export default function TerminalWindow({ opened, onHide, status, onRunningChange
           )}
 
           <div className={classes.screen}>
-            <div ref={screenRef} className={classes.views} />
+            <div ref={setScreenElement} className={classes.views} />
+            {(starting || noTerminal) && (
+              <NewChat
+                status={status}
+                openChatIds={openChatIds}
+                onOpen={terminals.open}
+                onCancel={noTerminal ? undefined : () => setStarting(false)}
+              />
+            )}
             {terminals.connection !== "open" && (
               <Group className={classes.notice} justify="center">
                 <Loader size="xs" color="gray" />
@@ -254,7 +289,7 @@ export default function TerminalWindow({ opened, onHide, status, onRunningChange
                 {terminals.error}
               </Alert>
             )}
-            {!terminals.error && activeSession && !activeSession.running && (
+            {!terminals.error && !starting && activeSession && !activeSession.running && (
               <Paper className={classes.notice} p="xs" withBorder>
                 <Group justify="space-between" gap="xs">
                   <Text size="sm">
@@ -265,7 +300,12 @@ export default function TerminalWindow({ opened, onHide, status, onRunningChange
                     <Button
                       size="xs"
                       variant="light"
-                      onClick={() => terminals.open(activeSession.chatId ?? undefined)}
+                      onClick={() =>
+                        terminals.open({
+                          resume: activeSession.chatId ?? undefined,
+                          folder: activeSession.folder,
+                        })
+                      }
                     >
                       {activeSession.chatId ? "Resume this chat" : "Open a new one"}
                     </Button>
@@ -279,16 +319,6 @@ export default function TerminalWindow({ opened, onHide, status, onRunningChange
                   </Group>
                 </Group>
               </Paper>
-            )}
-            {terminals.connection === "open" && terminals.sessions.length === 0 && (
-              <Stack className={classes.notice} align="center" gap="xs" mb="xl">
-                <Text size="sm" c="gray.4">
-                  No terminal is open.
-                </Text>
-                <Button size="xs" onClick={() => terminals.open()}>
-                  {status.chats ? "New chat" : "New terminal"}
-                </Button>
-              </Stack>
             )}
           </div>
         </div>
@@ -308,12 +338,15 @@ function SectionLabel({ children }: { children: string }) {
 function OpenItem({
   session,
   title,
+  folder,
   active,
   onSelect,
   onClose,
 }: {
   session: TerminalSessionInfo;
   title: string;
+  /** The folder's name, when it isn't the terminal's usual one. */
+  folder: string | null;
   active: boolean;
   onSelect: () => void;
   onClose: () => void;
@@ -339,8 +372,9 @@ function OpenItem({
               background: `var(--mantine-color-${session.running ? "green" : "gray"}-6)`,
             }}
           />
-          <Text size="xs" c="dimmed">
+          <Text size="xs" c="dimmed" truncate style={{ minWidth: 0 }}>
             {session.running ? "Running" : "Ended"}
+            {folder ? ` · ${folder}` : ""}
           </Text>
         </Group>
       </button>

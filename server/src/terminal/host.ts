@@ -48,6 +48,8 @@ let idleTimer: NodeJS.Timeout | undefined;
 const info = (session: Session): TerminalSessionInfo => ({
   id: session.id,
   chatId: session.chatId,
+  folder: session.folder,
+  addDirs: session.addDirs,
   running: session.running,
   exitCode: session.exitCode,
   startedAt: session.startedAt,
@@ -64,9 +66,7 @@ function start(options: StartOptions): void {
   const { pty, error } = loadPty();
   if (!pty) return fail(error);
   if (!existsSync(options.cwd) || !statSync(options.cwd).isDirectory()) {
-    return fail(
-      `The terminal's folder ${options.cwd} doesn't exist. Check TERMINAL_FOLDER in .env.`,
-    );
+    return fail(`The folder ${options.cwd} doesn't exist.`);
   }
 
   let proc: Pty;
@@ -86,6 +86,8 @@ function start(options: StartOptions): void {
   const session: Session = {
     id: options.sessionId,
     chatId: options.chatId,
+    folder: options.cwd,
+    addDirs: options.addDirs,
     running: true,
     exitCode: null,
     startedAt: new Date().toISOString(),
