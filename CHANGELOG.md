@@ -10,6 +10,22 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 0.12.0 (2026-12-11)
+
+A server log that says what each entry is about, with the reasons for refused requests, and a real difference between info and debug.
+
+### Added
+
+- **A kind on each log entry**, after its level: `Server`, `Request`, `Terminal`, `Task`, `Client`, `Project`, `Group`, `Tag`, `Status` or `Settings`, e.g. `INFO  Task     #24 "Fix the header": Status changed from To do to Waiting`.
+- **Changes to clients, projects, groups, tags, task statuses and the settings** are written to the log in words, like a task's: added, which fields changed from what to what, deleted, restored (or retired, for a status). Long texts, such as guidelines, are only said to have changed.
+- **Refused requests show at every level**, as warnings, with the error's code, its message, each problem validation found, and who sent it: `WARN  Request  POST /api/task-notes/99/entries 404 not_found: Note 99 does not exist (2.1 ms, by curl/8.7.1)`. A failed request (500 or more) is an error, as before.
+- **Who sent a request**: "the app", "a browser", or the program it names, such as `curl/8.7.1` from claude in the terminal.
+
+### Changed
+
+- **Info no longer lists every request.** The requests that went fine are debug entries now, so info has the changes, the refused and failed requests and the server's own messages, and debug adds each request with its time, size and sender, the health checks and `304` answers, and what each change sent. The switch in **Settings → Server log** says so.
+- Terminal messages lose their `Terminal:` prefix, since the kind says it.
+
 ## 0.11.0 (2026-12-11)
 
 Rules for agents working on a task, kept in the app.

@@ -2,7 +2,9 @@ import type { z } from "zod";
 import { IdParamsSchema } from "@workhub/shared";
 import type { Db } from "../db";
 import { defineRoute, type ApiContext } from "../http/route";
+import type { LogKind } from "../lib/log";
 import { nowIso } from "../lib/time";
+import { logChangeOf } from "../services/change-log";
 import { markUndone, recordDeleted } from "../services/notifications";
 
 /**
@@ -12,7 +14,7 @@ import { markUndone, recordDeleted } from "../services/notifications";
  * Deleting also adds a notification to the bell's list, with the restore path, so it can be
  * brought back from there later. Restoring through that path marks the notification as undone.
  */
-export function softDeleteRoutes<T extends { deletedAt: string | null }>(
+export function softDeleteRoutes<T extends { deletedAt: string | null; updatedAt: string }>(
   api: ApiContext,
   options: {
     db: Db;
@@ -25,6 +27,11 @@ export function softDeleteRoutes<T extends { deletedAt: string | null }>(
     /** How the notification names it, e.g. `Group "Netivo"`, and the task it belongs to. */
     describe: (item: T) => { name: string; taskId?: number | null };
     whatHappens: string;
+    /**
+     * Writes "Deleted" and "Restored" to the server log, under this kind and name, e.g.
+     * `#3 "Acme"`. Left out for notes and their entries, which the task's history logs.
+     */
+    log?: { kind: LogKind; subject: (item: T) => string };
   },
 ): void {
   defineRoute(
@@ -51,6 +58,7 @@ export function softDeleteRoutes<T extends { deletedAt: string | null }>(
           undoPath: `/api${options.path}/${params.id}/restore`,
           taskId,
         });
+        if (options.log) logChangeOf(options.log.kind, options.log.subject(item), "Deleted");
       }
       return item;
     },
@@ -68,8 +76,13 @@ export function softDeleteRoutes<T extends { deletedAt: string | null }>(
       errors: { 404: `The ${options.noun} does not exist.` },
     },
     ({ params }) => {
+      const before = nowIso();
       const item = options.setDeleted(params.id, false);
       markUndone(options.db, `/api${options.path}/${params.id}/restore`);
+      // Restoring something that wasn't deleted changes nothing, so its updatedAt is older.
+      if (options.log && item.updatedAt >= before) {
+        logChangeOf(options.log.kind, options.log.subject(item), "Restored");
+      }
       return item;
     },
   );

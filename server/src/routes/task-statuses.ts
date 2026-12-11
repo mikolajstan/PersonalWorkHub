@@ -7,13 +7,16 @@ import {
   TaskStatusListSchema,
   TaskStatusRetireQuerySchema,
   TaskStatusUpdateSchema,
+  type TaskStatusDefinition,
 } from "@workhub/shared";
 import type { Db } from "../db";
 import { defineRoute, type ApiContext } from "../http/route";
 import { nowIso } from "../lib/time";
+import { logChangeOf, logUpdate, named, type LoggedField } from "../services/change-log";
 import { markUndone, recordDeleted } from "../services/notifications";
 import {
   createTaskStatus,
+  getTaskStatus,
   listTaskStatuses,
   restoreTaskStatus,
   retireTaskStatus,
@@ -23,6 +26,15 @@ import { moveTaskToStatus } from "../services/tasks";
 
 export function taskStatusRoutes(api: ApiContext, { db }: { db: Db }): void {
   const tag = "Task statuses";
+  // Its sort order isn't logged, like moving a note: dragging the list changes several at once.
+  const loggedFields: LoggedField<TaskStatusDefinition>[] = [
+    { key: "label", label: "Label" },
+    { key: "color", label: "Colour" },
+    { key: "category", label: "Kind" },
+    { key: "countsForStuck", label: "Counts for stuck" },
+    { key: "isDefault", label: "Default of its kind" },
+  ];
+  const subject = (status: TaskStatusDefinition) => named(status.id, status.label);
 
   defineRoute(
     api,
@@ -54,7 +66,11 @@ export function taskStatusRoutes(api: ApiContext, { db }: { db: Db }): void {
       status: 201,
       errors: { 409: "A status with this label, or this key, already exists." },
     },
-    ({ body }) => createTaskStatus(db, body),
+    ({ body }) => {
+      const status = createTaskStatus(db, body);
+      logChangeOf("status", subject(status), `Added (${status.category})`);
+      return status;
+    },
   );
 
   defineRoute(
@@ -74,7 +90,12 @@ export function taskStatusRoutes(api: ApiContext, { db }: { db: Db }): void {
         409: "The label is taken, or the category can't change (status_used, status_is_default).",
       },
     },
-    ({ params, body }) => updateTaskStatus(db, params.id, body),
+    ({ params, body }) => {
+      const before = getTaskStatus(db, params.id);
+      const status = updateTaskStatus(db, params.id, body);
+      logUpdate("status", subject(status), before, status, loggedFields);
+      return status;
+    },
   );
 
   defineRoute(
@@ -102,6 +123,8 @@ export function taskStatusRoutes(api: ApiContext, { db }: { db: Db }): void {
           title: `Status "${status.label}" was retired`,
           undoPath: `/api/task-statuses/${params.id}/restore`,
         });
+        const moved = query.moveTasksTo ? `, its tasks moved to ${query.moveTasksTo}` : "";
+        logChangeOf("status", subject(status), `Retired${moved}`);
       }
       return status;
     },
@@ -120,8 +143,10 @@ export function taskStatusRoutes(api: ApiContext, { db }: { db: Db }): void {
       errors: { 404: "The status does not exist.", 409: "An active status has its label." },
     },
     ({ params }) => {
+      const before = nowIso();
       const status = restoreTaskStatus(db, params.id);
       markUndone(db, `/api/task-statuses/${params.id}/restore`);
+      if (status.updatedAt >= before) logChangeOf("status", subject(status), "Restored");
       return status;
     },
   );

@@ -7,6 +7,7 @@ import {
   ProjectListSchema,
   ProjectSchema,
   ProjectUpdateSchema,
+  type Project,
 } from "@workhub/shared";
 import type { Db } from "../db";
 import { defineRoute, type ApiContext } from "../http/route";
@@ -17,10 +18,18 @@ import {
   setProjectDeleted,
   updateProject,
 } from "../services/projects";
+import {
+  logChangeOf,
+  logUpdate,
+  named,
+  PASSPORT_FIELDS,
+  type LoggedField,
+} from "../services/change-log";
 import { softDeleteRoutes } from "./soft-delete";
 
 export function projectRoutes(api: ApiContext, { db }: { db: Db }): void {
   const tag = "Projects";
+  const loggedFields: LoggedField<Project>[] = [{ key: "name", label: "Name" }, ...PASSPORT_FIELDS];
 
   defineRoute(
     api,
@@ -55,7 +64,11 @@ export function projectRoutes(api: ApiContext, { db }: { db: Db }): void {
       response: ProjectSchema,
       status: 201,
     },
-    ({ body }) => createProject(db, body),
+    ({ body }) => {
+      const project = createProject(db, body);
+      logChangeOf("project", named(project.id, project.name), "Added");
+      return project;
+    },
   );
 
   defineRoute(
@@ -85,7 +98,12 @@ export function projectRoutes(api: ApiContext, { db }: { db: Db }): void {
       response: ProjectSchema,
       errors: { 404: "The project does not exist." },
     },
-    ({ params, body }) => updateProject(db, params.id, body),
+    ({ params, body }) => {
+      const before = getProject(db, params.id);
+      const project = updateProject(db, params.id, body);
+      logUpdate("project", named(project.id, project.name), before, project, loggedFields);
+      return project;
+    },
   );
 
   softDeleteRoutes(api, {
@@ -97,5 +115,6 @@ export function projectRoutes(api: ApiContext, { db }: { db: Db }): void {
     setDeleted: (id, deleted) => setProjectDeleted(db, id, deleted),
     describe: (project) => ({ name: `Project "${project.name}"` }),
     whatHappens: "Its tasks keep it.",
+    log: { kind: "project", subject: (project) => named(project.id, project.name) },
   });
 }

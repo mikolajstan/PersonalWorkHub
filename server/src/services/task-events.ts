@@ -8,7 +8,7 @@ import {
 } from "@workhub/shared";
 import type { DbOrTx } from "../db";
 import { taskEvents, tasks, taskStatuses } from "../db/schema";
-import { log, logError, logTimestamp } from "../lib/log";
+import { isChangeLogging, logChange, logError, logTimestamp } from "../lib/log";
 
 // A task's history: every change to a task is one row in task_events, written in the same
 // transaction as the change itself. The task panel shows a task's rows, Settings lists the latest
@@ -16,26 +16,19 @@ import { log, logError, logTimestamp } from "../lib/log";
 
 export type TaskEventValues = Omit<typeof taskEvents.$inferInsert, "id">;
 
-let logChanges = false;
-
-/** Whether recorded changes are written to the server log. The server turns it on; tests don't. */
-export function setChangeLogging(enabled: boolean): void {
-  logChanges = enabled;
-}
-
 /** Adds one entry to a task's history. Once the change is saved, it's written to the log too. */
 export function recordTaskEvent(tx: DbOrTx, values: TaskEventValues): void {
   const { id } = tx.insert(taskEvents).values(values).returning({ id: taskEvents.id }).get();
   // The change is saved when the transaction ends, after the code that called this has run. A
   // microtask runs right after that; if the transaction was rolled back, the row isn't there and
   // nothing is logged.
-  if (logChanges) {
+  if (isChangeLogging()) {
     queueMicrotask(() => {
       try {
         logTaskEvent(tx, id);
       } catch (error) {
         // A line missing from the log isn't worth stopping the server for.
-        logError(`Couldn't write task change ${id} to the log`, error);
+        logError("task", `Couldn't write task change ${id} to the log`, error);
       }
     });
   }
@@ -108,10 +101,10 @@ export function describeForLog(db: DbOrTx, event: TaskEvent): string {
   });
 }
 
-/** Writes a saved history entry to the log: `Task #24 "Fix the header": Status changed from …`. */
+/** Writes a saved history entry to the log: `Task     #24 "Fix the header": Status changed from …`. */
 function logTaskEvent(db: DbOrTx, id: number): void {
   const event = selectActivity(db).where(eq(taskEvents.id, id)).get() as TaskActivity | undefined;
   if (!event) return;
   const title = event.taskTitle.length > 60 ? `${event.taskTitle.slice(0, 59)}…` : event.taskTitle;
-  log(`Task #${event.taskId} "${title}": ${describeForLog(db, event)}`);
+  logChange("task", `#${event.taskId} "${title}": ${describeForLog(db, event)}`);
 }

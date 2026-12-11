@@ -2,7 +2,7 @@ import type { ErrorRequestHandler } from "express";
 import type { Db } from "../db";
 import { logError } from "../lib/log";
 import { recordError } from "../services/notifications";
-import { describeError } from "./errors";
+import { describeError, withDetails } from "./errors";
 
 const READS = new Set(["GET", "HEAD", "OPTIONS"]);
 
@@ -24,20 +24,9 @@ export function recordRefusedChanges(db: Db): ErrorRequestHandler {
         });
       } catch (recordingError) {
         // A notification that can't be saved mustn't hide the original error.
-        logError("Couldn't record a notification:", recordingError);
+        logError("server", "Couldn't record a notification:", recordingError);
       }
     }
     next(err);
   };
-}
-
-/** "Invalid request body" alone says little: add each problem the validation found. */
-function withDetails(message: string, details: unknown): string {
-  if (!Array.isArray(details)) return message;
-  const problems = details
-    .map((detail: { path?: string; message?: string }) =>
-      detail.path ? `${detail.path}: ${detail.message}` : detail.message,
-    )
-    .filter(Boolean);
-  return problems.length > 0 ? `${message}. ${problems.join("; ")}` : message;
 }

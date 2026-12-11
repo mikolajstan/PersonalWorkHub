@@ -134,7 +134,7 @@ export class TerminalManager {
     const session = this.sessions.get(message.sessionId);
     if (!session || !this.host) return;
     if (message.type === "close")
-      log(`Terminal: closed${session.chatId ? ` chat ${session.chatId}` : ""}`);
+      log("terminal", `Closed${session.chatId ? ` chat ${session.chatId}` : ""}`);
     send(this.host, message);
   }
 
@@ -250,7 +250,8 @@ export class TerminalManager {
         const session = this.withFolder(message.session);
         this.sessions.set(session.id, { ...session, output: "" });
         log(
-          `Terminal: opened in ${session.folder}${session.chatId ? `, claude chat ${session.chatId}` : ""}`,
+          "terminal",
+          `Opened in ${session.folder}${session.chatId ? `, claude chat ${session.chatId}` : ""}`,
         );
         this.broadcast({ type: "sessions", sessions: this.list() });
         this.broadcast({ type: "snapshot", sessionId: session.id, output: "" });
@@ -275,7 +276,7 @@ export class TerminalManager {
         this.sessions.delete(message.sessionId);
         return this.broadcast({ type: "sessions", sessions: this.list() });
       case "error": {
-        logWarn(`Terminal: ${message.message}`);
+        logWarn("terminal", message.message);
         const client = message.sessionId ? this.opening.get(message.sessionId) : undefined;
         if (message.sessionId) this.opening.delete(message.sessionId);
         const error = { type: "error", message: message.message } as const;
@@ -300,7 +301,7 @@ export class TerminalManager {
     try {
       await this.startHost();
     } catch (error) {
-      logWarn(`Terminal: ${error instanceof Error ? error.message : String(error)}`);
+      logWarn("terminal", error instanceof Error ? error.message : String(error));
       return null;
     }
     const second = await this.tryConnect();
@@ -328,7 +329,8 @@ export class TerminalManager {
         clearTimeout(timer);
         if (!ready) {
           logWarn(
-            "Terminal: a terminal host is running but didn't let this server in. Stop the app (Ctrl+C) and start it again.",
+            "terminal",
+            "A terminal host is running but didn't let this server in. Stop the app (Ctrl+C) and start it again.",
           );
           return resolve(null);
         }
@@ -344,7 +346,7 @@ export class TerminalManager {
           for (const session of message.sessions)
             this.sessions.set(session.id, this.withFolder(session));
           if (message.sessions.length > 0) {
-            log(`Terminal: ${message.sessions.length} terminal(s) still open from before`);
+            log("terminal", `${message.sessions.length} terminal(s) still open from before`);
           }
           return resolve(socket);
         }

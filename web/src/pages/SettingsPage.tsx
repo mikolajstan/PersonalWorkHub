@@ -159,7 +159,7 @@ function ServerLogCard() {
           />
           <Switch
             label="Show debug entries"
-            description="Adds the requests the app makes on its own all day, what each change sent, and the size of each answer. Use it to look into a problem. It turns off again when the server restarts, unless LOG_LEVEL=debug is in .env."
+            description="The log always has every change, and every request that was refused or failed. Debug adds each request that went fine (the app's health checks too), with its time, size and who sent it, and what each change sent. Use it to look into a problem. It turns off again when the server restarts, unless LOG_LEVEL=debug is in .env."
             checked={level === "debug"}
             onChange={(event) =>
               updateSettings.mutate({ logLevel: event.currentTarget.checked ? "debug" : "info" })

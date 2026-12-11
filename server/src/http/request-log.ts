@@ -1,13 +1,19 @@
-import type { RequestHandler } from "express";
-import { isDebugLogging, log, logDebug, logError } from "../lib/log";
+import type { Request, RequestHandler } from "express";
+import { APP_CLIENT_HEADER, type ApiError } from "@workhub/shared";
+import { isDebugLogging, logDebug, logError, logWarn } from "../lib/log";
+import { withDetails } from "./errors";
 
 /**
- * Logs one line per API request, e.g. "[2026-12-06 14:05:09] INFO  GET /api/tasks 200 (1.2 ms)".
+ * Logs the API's requests, as "Request" entries.
  *
- * Lines that only say the app is still open are debug entries, so they show only while the log's
- * level is "debug": the web app's health checks, and 304 Not Modified answers (the browser asked
- * again and the data hadn't changed, so it reused its copy). Debug also adds the size of each
- * answer, and what each change sent. A failed request (status 500 or more) is an error entry.
+ * A request the API refuses (status 400 to 499) is a warning, and one that fails (500 or more)
+ * an error, so both show at every level, with the reason and who sent it:
+ *
+ *   WARN  Request  POST /api/task-notes/99/entries 404 not_found: Note 99 does not exist (2.1 ms, by curl/8.7.1)
+ *
+ * The requests that went fine are debug entries, so they only show while the log's level is
+ * "debug": the changes they made are in the log anyway, in words (lib/log.ts logChange). Each has
+ * its time, the size of the answer and who sent it, and a change also has what it sent.
  */
 export function requestLog(): RequestHandler {
   return (req, res, next) => {
@@ -17,24 +23,49 @@ export function requestLog(): RequestHandler {
     const started = performance.now();
     res.on("finish", () => {
       const ms = (performance.now() - started).toFixed(1);
-      const size = isDebugLogging() ? answerSize(res.getHeader("content-length")) : "";
-      const line = `${req.method} ${req.originalUrl} ${res.statusCode} (${ms} ms${size})`;
+      const status = res.statusCode;
+      const request = `${req.method} ${req.originalUrl} ${status}`;
 
-      if (res.statusCode >= 500) logError(line);
-      else if (isRoutine(req.originalUrl, res.statusCode)) logDebug(line);
-      else log(line);
+      if (status >= 400) {
+        const reason = describeRefusal(status, res.locals.apiError as ApiError["error"]);
+        const line = `${request}${reason} (${ms} ms, by ${sender(req)})`;
+        if (status >= 500) logError("request", line);
+        else logWarn("request", line);
+      } else if (isDebugLogging()) {
+        const size = answerSize(res.getHeader("content-length"));
+        logDebug("request", `${request} (${ms} ms${size}, by ${sender(req)})`);
+      }
 
-      if (req.method !== "GET" && hasContent(req.body)) logDebug(`  sent ${shorten(req.body)}`);
+      if (req.method !== "GET" && hasContent(req.body)) {
+        logDebug("request", `  sent ${shorten(req.body)}`);
+      }
     });
     next();
   };
 }
 
-/** A health check that went fine, or a 304: the requests the app makes on its own all day. */
-function isRoutine(url: string, status: number): boolean {
-  if (status === 304) return true;
-  const isHealthCheck = url === "/api/health" || url.startsWith("/api/health?");
-  return isHealthCheck && status < 400;
+/**
+ * " not_found: Task 99 does not exist", with each problem validation found. A server error's
+ * message only says to look in the log, where the error itself already is: its code is enough.
+ */
+function describeRefusal(status: number, error: ApiError["error"] | undefined): string {
+  if (!error) return "";
+  if (status >= 500) return ` ${error.code}`;
+  return ` ${error.code}: ${withDetails(error.message, error.details)}`;
+}
+
+/**
+ * Who sent a request: "the app" (the web app marks its requests), "a browser" (e.g. a URL
+ * opened by hand), or the program that says who it is, such as curl/8.7.1 from claude in the
+ * terminal.
+ */
+function sender(req: Request): string {
+  if (req.get(APP_CLIENT_HEADER)) return "the app";
+  const agent = req.get("user-agent")?.trim();
+  if (!agent) return "an unnamed program";
+  if (agent.startsWith("Mozilla/")) return "a browser";
+  const product = agent.split(/\s+/)[0]!;
+  return product.length > 40 ? `${product.slice(0, 39)}…` : product;
 }
 
 /** ", 3.4 kB" from a Content-Length header, or nothing when there isn't one. */
