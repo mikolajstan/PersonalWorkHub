@@ -7,6 +7,7 @@ import { hostCheck } from "./http/host-check";
 import { outsideChanges } from "./http/outside-changes";
 import { recordRefusedChanges } from "./http/record-errors";
 import { requestLog } from "./http/request-log";
+import { rememberSender } from "./http/sender";
 import { setChangeLogging, setLogLevel } from "./lib/log";
 import type { ApiContext } from "./http/route";
 import { redirectToDevServer, serveWebApp } from "./http/web-app";
@@ -81,6 +82,8 @@ export function createApp({
   // Changes from claude in the terminal (or any script) make the open pages reload their data.
   api.router.use(outsideChanges(() => terminal.dataChanged()));
   api.router.use(express.json({ limit: "1mb" }));
+  // Each change in the log says who made it: the app, an agent, a program.
+  api.router.use(rememberSender());
 
   healthRoutes(api, { db, version: config.version, database: config.database });
   taskRoutes(api, { db });

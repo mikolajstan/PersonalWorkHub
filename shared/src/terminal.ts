@@ -134,3 +134,10 @@ export type TerminalServerMessage =
  * claude in the terminal, and make the open pages reload their data.
  */
 export const APP_CLIENT_HEADER = "X-Work-Hub-Client";
+
+/**
+ * How an agent names itself in the User-Agent header of its requests, followed by the task it
+ * works on: `claude-agent (task #72)`. The server log then says which changes an agent made, and
+ * for which task. The agent guidelines (Settings) ask agents to send it.
+ */
+export const AGENT_USER_AGENT = "claude-agent";

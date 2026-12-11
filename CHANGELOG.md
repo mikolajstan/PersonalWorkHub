@@ -10,6 +10,25 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 0.13.0 (2026-12-11)
+
+Each change in the log says who made it, agents name themselves and their task, tasks show their number, and a new task can start with notes.
+
+### Added
+
+- **Who made each change, in the log**, at every level: `INFO  Task     #24 "Fix the header": Status changed from To do to Waiting (by claude-agent (task #24))`. It's the same sender the request log shows: the app, a browser, an agent, or the program that sent it (#72).
+- **Agents name themselves.** The agent guidelines ask an agent to send every request with the User-Agent `claude-agent (task #<id>)`, and the log shows that name in full, with the task, instead of only its first word (#72).
+- **Notes in the New task panel**: a _Description_ note ready to fill in, and _Add a note_ for more, saved with the task. A note left empty isn't added. `POST /api/tasks` takes `notes` (`[{"label": "Description", "body": "Markdown"}]`), part of "Created" in the history, like the checklist it starts with (#60).
+- **Task numbers**: each task in the lists starts with its number, `#73 – Fix the header`, and so do "Subtask of", the latest changes in Settings and alerts (the task panel already said "Task #73") (#73).
+
+### Changed
+
+- **The built-in agent guidelines** say an agent works only on tasks marked _An agent can do this_, and have a section on the API: where it is, its full description at `$WORKHUB_API_URL/openapi.json`, the calls needed most, and the User-Agent to send. The `work-hub-task` skill and [CLAUDE.md](CLAUDE.md) say the same (#72).
+
+### Fixed
+
+- A refused change to a task that doesn't exist (`PATCH /api/tasks/99`, `POST /api/tasks/99/notes`) wasn't recorded in the bell: the notification pointed to the missing task, which the database refused, and the log showed `Couldn't record a notification`. It's now recorded without a link to a task (#70).
+
 ## 0.12.0 (2026-12-11)
 
 A server log that says what each entry is about, with the reasons for refused requests, and a real difference between info and debug.

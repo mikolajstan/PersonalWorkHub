@@ -8,6 +8,30 @@ Read the instructions in this order: these guidelines, then the task's **client'
 
 Above all of them come the user's CLAUDE.md files (for example: no changes on a server, and no commit or push, without the user's explicit go-ahead), and above those, what the user says in the chat.
 
+## Which tasks
+
+Work only on a task marked **An agent can do this** in the app (`agentAllowed: true`). `GET /tasks?view=open&agentAllowed=true` lists the open ones. If you're asked to work on a task that isn't marked, say so, and start only once it's marked. A subtask needs its own mark.
+
+## The Work Hub API
+
+- **Where it is**: `$WORKHUB_API_URL`, set in the app's terminal, such as `http://127.0.0.1:4310/api` (`WORKHUB_DATABASE` says whether it's the real data, `live`, or the copy, `dev`). If it isn't set, ask the user for it rather than guessing.
+- **The whole API** is described at `$WORKHUB_API_URL/openapi.json` (for the real data, http://localhost:4310/api/openapi.json): every route, what it takes and returns, and its errors. The table below has the calls you'll need most; for anything else, read the description there rather than guessing a route.
+- **Say who you are.** Send every request with a User-Agent that names you as an agent and the task you're working on: `claude-agent (task #<id>)`, e.g. `curl -A 'claude-agent (task #42)' …`. The server log then shows each change you make as `(by claude-agent (task #42))`. For a request that isn't about one task, leave the task out: `claude-agent`.
+- Send JSON with `-H 'Content-Type: application/json'`. The app shows each change within a second, so the user can follow along.
+- Don't delete tasks, notes or anything else unless the user asks. Tasks have no delete: they're cancelled.
+
+| To                                      | Call                                                                                                                     |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| List open tasks marked for an agent     | `GET /tasks?view=open&agentAllowed=true`                                                                                 |
+| Read a task (checklist, notes, history) | `GET /tasks/{id}`                                                                                                        |
+| Read its client, and its project        | `GET /clients/{id}`, `GET /projects/{id}`                                                                                |
+| Add a task, e.g. for a bug found        | `POST /tasks` `{"title": "...", "clientId": 3, "projectId": 7, "notes": [{"label": "Description", "body": "Markdown"}]}` |
+| Add a subtask                           | `POST /tasks` `{"title": "...", "parentId": 12}`                                                                         |
+| Change its status                       | `PATCH /tasks/{id}` `{"status": "in_progress"}`; the statuses' keys are in `GET /task-statuses`                          |
+| Write down a plan or findings           | `POST /tasks/{id}/notes` `{"label": "Plan", "body": "Markdown"}`                                                         |
+| Add to that note later                  | `POST /task-notes/{noteId}/entries` `{"body": "Markdown"}`                                                               |
+| Add a checklist step, then tick it      | `POST /tasks/{id}/checklist` `{"text": "..."}`, then `PATCH /checklist-items/{itemId}` `{"done": true}`                  |
+
 ## Before you start
 
 1. Read the task: `GET /tasks/{id}` (its notes, checklist, subtasks and history).
@@ -49,7 +73,7 @@ Pushing, deploying, opening pull requests and merging each need the user's go-ah
 
 ## While you work
 
-- **Another bug found on the way**: don't fix it in passing. Create a task for it, with a note describing the problem. If the current task is a parent collecting fixes for a site (such as a "Poprawki" task, with each fix as a subtask), add it there as another subtask (`POST /tasks` with `parentId`, then the note on the new task).
+- **Another bug found on the way**: don't fix it in passing. Create a task for it, with a note describing the problem (both in one call: `POST /tasks` with `notes`). If the current task is a parent collecting fixes for a site (such as a "Poprawki" task, with each fix as a subtask), add it there as another subtask (`POST /tasks` with `parentId`).
 - **After a fix**: add a note to the task with the problem you found and the fix you made.
 
 ## Statuses

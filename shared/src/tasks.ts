@@ -236,6 +236,9 @@ const taskFields = {
   }),
 };
 
+const noteLabel = z.string().trim().min(1).max(100).meta({ example: "Findings" });
+const noteBody = z.string().trim().min(1).max(50_000).meta({ description: "In Markdown." });
+
 export const TaskCreateSchema = z
   .object({
     title: taskFields.title,
@@ -255,6 +258,19 @@ export const TaskCreateSchema = z
       .max(100)
       .optional()
       .meta({ description: "Checklist lines to start with." }),
+    notes: z
+      .array(
+        z.object({
+          label: noteLabel,
+          body: noteBody.meta({ description: "The note's first entry, in Markdown." }),
+        }),
+      )
+      .max(20)
+      .optional()
+      .meta({
+        description:
+          'Notes to start with, in this order, such as a "Description" of what needs doing.',
+      }),
   })
   .meta({ id: "TaskCreate" });
 export type TaskCreate = z.infer<typeof TaskCreateSchema>;
@@ -373,9 +389,6 @@ export type ChecklistItemUpdate = z.infer<typeof ChecklistItemUpdateSchema>;
 
 /** The list filters after validation (numbers converted, defaults not yet applied). */
 export type TaskListFilters = z.output<typeof TaskListQuerySchema>;
-
-const noteLabel = z.string().trim().min(1).max(100).meta({ example: "Findings" });
-const noteBody = z.string().trim().min(1).max(50_000).meta({ description: "In Markdown." });
 
 export const TaskNoteCreateSchema = z
   .object({

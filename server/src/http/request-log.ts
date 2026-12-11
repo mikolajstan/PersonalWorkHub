@@ -1,7 +1,8 @@
-import type { Request, RequestHandler } from "express";
-import { APP_CLIENT_HEADER, type ApiError } from "@workhub/shared";
+import type { RequestHandler } from "express";
+import type { ApiError } from "@workhub/shared";
 import { isDebugLogging, logDebug, logError, logWarn } from "../lib/log";
 import { withDetails } from "./errors";
+import { sender } from "./sender";
 
 /**
  * Logs the API's requests, as "Request" entries.
@@ -52,20 +53,6 @@ function describeRefusal(status: number, error: ApiError["error"] | undefined): 
   if (!error) return "";
   if (status >= 500) return ` ${error.code}`;
   return ` ${error.code}: ${withDetails(error.message, error.details)}`;
-}
-
-/**
- * Who sent a request: "the app" (the web app marks its requests), "a browser" (e.g. a URL
- * opened by hand), or the program that says who it is, such as curl/8.7.1 from claude in the
- * terminal.
- */
-function sender(req: Request): string {
-  if (req.get(APP_CLIENT_HEADER)) return "the app";
-  const agent = req.get("user-agent")?.trim();
-  if (!agent) return "an unnamed program";
-  if (agent.startsWith("Mozilla/")) return "a browser";
-  const product = agent.split(/\s+/)[0]!;
-  return product.length > 40 ? `${product.slice(0, 39)}…` : product;
 }
 
 /** ", 3.4 kB" from a Content-Length header, or nothing when there isn't one. */

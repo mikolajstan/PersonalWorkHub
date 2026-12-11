@@ -168,6 +168,22 @@ describe("refused changes", () => {
     expect(error.readAt).not.toBeNull();
   });
 
+  it("records a change to a task that doesn't exist, without a link to it", async () => {
+    await api().patch("/api/tasks/999").send({ title: "Fixed" }).expect(404);
+    await api().post("/api/tasks/999/notes").send({ label: "Plan", body: "Do it" }).expect(404);
+
+    expect((await list("?kind=error")).items).toEqual([
+      expect.objectContaining({
+        taskId: null,
+        message: expect.stringMatching(/999.* \(POST \/api\/tasks\/999\/notes\)$/),
+      }),
+      expect.objectContaining({
+        taskId: null,
+        message: expect.stringMatching(/999.* \(PATCH \/api\/tasks\/999\)$/),
+      }),
+    ]);
+  });
+
   it("leaves out failed reads and the notifications' own answers", async () => {
     await api().get("/api/tasks/999").expect(404);
     await api().post("/api/notifications/999/pop-up").expect(404);

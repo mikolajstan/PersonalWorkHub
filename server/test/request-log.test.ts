@@ -1,4 +1,4 @@
-import { APP_CLIENT_HEADER } from "@workhub/shared";
+import { AGENT_USER_AGENT, APP_CLIENT_HEADER } from "@workhub/shared";
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app";
@@ -108,7 +108,7 @@ describe("request log", () => {
     await request(app).post("/api/tags").send({ name: "urgent" }).expect(409);
 
     expect(entries()).toEqual([
-      expect.stringMatching(/^INFO  Tag      #\d+ "urgent": Added$/),
+      expect.stringMatching(/^INFO  Tag      #\d+ "urgent": Added \(by an unnamed program\)$/),
       "DEBUG Request  POST /api/tags 201 (, by an unnamed program)",
       'DEBUG Request    sent {"name":"urgent"}',
       expect.stringMatching(/^WARN  Request  POST \/api\/tags 409 /),
@@ -149,11 +149,11 @@ describe("change log", () => {
 
     const c = `#${client.id}`;
     expect(entries()).toEqual([
-      `INFO  Group    #${group.id} "Studio": Added`,
-      `INFO  Client   ${c} "Acme Inc": Added`,
-      `INFO  Client   ${c} "Acme": Name changed from "Acme Inc" to "Acme"; Group changed from none to #${group.id} "Studio"; Domain changed from none to "acme.com"; Guidelines added`,
-      `INFO  Client   ${c} "Acme": Deleted`,
-      `INFO  Client   ${c} "Acme": Restored`,
+      `INFO  Group    #${group.id} "Studio": Added (by an unnamed program)`,
+      `INFO  Client   ${c} "Acme Inc": Added (by an unnamed program)`,
+      `INFO  Client   ${c} "Acme": Name changed from "Acme Inc" to "Acme"; Group changed from none to #${group.id} "Studio"; Domain changed from none to "acme.com"; Guidelines added (by an unnamed program)`,
+      `INFO  Client   ${c} "Acme": Deleted (by an unnamed program)`,
+      `INFO  Client   ${c} "Acme": Restored (by an unnamed program)`,
     ]);
   });
 
@@ -177,11 +177,51 @@ describe("change log", () => {
 
     const s = `#${status.id}`;
     expect(entries()).toEqual([
-      `INFO  Status   ${s} "In review": Added (in_progress)`,
-      `INFO  Status   ${s} "Review": Label changed from "In review" to "Review"`,
-      `INFO  Status   ${s} "Review": Retired`,
-      "INFO  Settings Days before a task counts as stuck changed from 14 to 10; Terminal module changed from on to off; Agent guidelines changed; Built-in agent guidelines changed from in use to not in use",
-      "INFO  Settings Agent guidelines changed; Built-in agent guidelines changed from not in use to in use",
+      `INFO  Status   ${s} "In review": Added (in_progress) (by an unnamed program)`,
+      `INFO  Status   ${s} "Review": Label changed from "In review" to "Review" (by an unnamed program)`,
+      `INFO  Status   ${s} "Review": Retired (by an unnamed program)`,
+      "INFO  Settings Days before a task counts as stuck changed from 14 to 10; Terminal module changed from on to off; Agent guidelines changed; Built-in agent guidelines changed from in use to not in use (by an unnamed program)",
+      "INFO  Settings Agent guidelines changed; Built-in agent guidelines changed from not in use to in use (by an unnamed program)",
+    ]);
+  });
+});
+
+describe("who made a change", () => {
+  it("is in each change's line, at every level: the app, an agent and its task, a program", async () => {
+    const app = loggingApp();
+    const { body: task } = await request(app)
+      .post("/api/tasks")
+      .set(APP_CLIENT_HEADER, "web")
+      .send({ title: "Fix the header" })
+      .expect(201);
+    await request(app)
+      .patch(`/api/tasks/${task.id}`)
+      .set("User-Agent", `${AGENT_USER_AGENT} (task #${task.id})`)
+      .send({ status: "in_progress" })
+      .expect(200);
+    await request(app)
+      .post("/api/tags")
+      .set("User-Agent", "curl/8.7.1")
+      .send({ name: "urgent" })
+      .expect(201);
+
+    expect(entries()).toEqual([
+      `INFO  Task     #${task.id} "Fix the header": Created as To do (by the app)`,
+      `INFO  Task     #${task.id} "Fix the header": Status changed from To do to In progress (by claude-agent (task #${task.id}))`,
+      expect.stringMatching(/^INFO  Tag      #\d+ "urgent": Added \(by curl\/8\.7\.1\)$/),
+    ]);
+  });
+
+  it("names an agent in full in the request log too", async () => {
+    await request(loggingApp())
+      .patch("/api/tasks/999")
+      .set("User-Agent", "claude-agent  (task #999)")
+      .send({ title: "Fixed" })
+      .expect(404);
+    expect(entries()).toEqual([
+      expect.stringMatching(
+        /^WARN  Request  PATCH \/api\/tasks\/999 404 .* \(, by claude-agent \(task #999\)\)$/,
+      ),
     ]);
   });
 });
