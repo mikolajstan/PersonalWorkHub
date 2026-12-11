@@ -10,6 +10,17 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 0.11.0 (2026-12-11)
+
+Rules for agents working on a task, kept in the app.
+
+### Added
+
+- **Settings → Agent guidelines**: how claude works on a task, for every client, in Markdown you can edit there. Which instructions come first (the guidelines, then the client's, then the project's, each later one overriding the earlier ones where they disagree, such as whether there's CI/CD), what to read before starting, fetching and pulling (and rebasing) before changing code, branch names, delivery with and without CI/CD, testing on the development site, bugs found on the way, notes and statuses. Until changed, it's the app's built-in text, and **Use the built-in text** goes back to it. These rules were in one client's guidelines; now they're for every client.
+- **The `work-hub-task` skill** for claude, in [.claude/skills/work-hub-task/SKILL.md](.claude/skills/work-hub-task/SKILL.md): before a task, it loads the agent guidelines from the API, then the task's client and project guidelines. [CLAUDE.md](CLAUDE.md) points to it.
+- `agentGuidelines` and `agentGuidelinesDefault` in `GET /api/settings`; `PATCH /api/settings` takes `agentGuidelines`, and `null` (or an empty text) goes back to the built-in text.
+- The repository shares `.claude/skills/` in git; the rest of `.claude/` (local settings) stays out.
+
 ## 0.10.0 (2026-12-11)
 
 The terminal asks where to start a chat, and follows the window's size.

@@ -43,6 +43,37 @@ describe("settings", () => {
     }
   });
 
+  it("start with the built-in agent guidelines, and keep yours until you go back", async () => {
+    const start = (await api().get("/api/settings").expect(200)).body;
+    expect(start.agentGuidelinesDefault).toBe(true);
+    expect(start.agentGuidelines).toContain("## What comes first");
+    expect(start.agentGuidelines).toContain("git fetch origin");
+
+    const mine = "# My rules\n\n- Ask first.";
+    const changed = await api()
+      .patch("/api/settings")
+      .send({ agentGuidelines: `  ${mine}\n\n` })
+      .expect(200);
+    expect(changed.body).toMatchObject({ agentGuidelines: mine, agentGuidelinesDefault: false });
+    await api().patch("/api/settings").send({ stuckAfterDays: 9 }).expect(200);
+    expect((await api().get("/api/settings")).body.agentGuidelines).toBe(mine);
+
+    // null, an empty text, or the built-in text itself: the built-in text again.
+    for (const agentGuidelines of [null, "   ", start.agentGuidelines]) {
+      await api().patch("/api/settings").send({ agentGuidelines: mine }).expect(200);
+      const back = await api().patch("/api/settings").send({ agentGuidelines }).expect(200);
+      expect(back.body).toMatchObject({
+        agentGuidelines: start.agentGuidelines,
+        agentGuidelinesDefault: true,
+      });
+    }
+  });
+
+  it("refuse agent guidelines that are too long", async () => {
+    const agentGuidelines = "x".repeat(50_001);
+    await api().patch("/api/settings").send({ agentGuidelines }).expect(400);
+  });
+
   it("are checked by the database too", () => {
     expect(() => test.sqlite.prepare("UPDATE settings SET stuck_after_days = 0").run()).toThrow(
       /CHECK constraint failed/,

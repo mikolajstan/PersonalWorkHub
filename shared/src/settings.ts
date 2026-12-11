@@ -40,12 +40,24 @@ const terminalEnabled = z.boolean().meta({
   example: true,
 });
 
+/** The longest agent guidelines the app keeps, in characters. */
+export const AGENT_GUIDELINES_MAX = 50_000;
+
+const agentGuidelines = z.string().max(AGENT_GUIDELINES_MAX).meta({
+  description:
+    "How an agent (claude) works on a task, in Markdown: what to read first, git, branches, delivery, notes and statuses. A client's or project's guidelines override them. Until changed, the app's built-in text.",
+});
+
 export const SettingsSchema = z
   .object({
     stuckAfterDays,
     logLevel,
     logRetentionDays,
     terminalEnabled,
+    agentGuidelines,
+    agentGuidelinesDefault: z.boolean().meta({
+      description: "Whether agentGuidelines is the app's built-in text, not changed yet.",
+    }),
     updatedAt: TimestampSchema,
   })
   .meta({ id: "Settings", description: "Settings for the whole app." });
@@ -57,6 +69,9 @@ export const SettingsUpdateSchema = z
     logLevel: logLevel.optional(),
     logRetentionDays: logRetentionDays.optional(),
     terminalEnabled: terminalEnabled.optional(),
+    agentGuidelines: agentGuidelines.nullable().optional().meta({
+      description: "New agent guidelines, in Markdown. null goes back to the app's built-in text.",
+    }),
   })
   .meta({ id: "SettingsUpdate" });
 export type SettingsUpdate = z.infer<typeof SettingsUpdateSchema>;

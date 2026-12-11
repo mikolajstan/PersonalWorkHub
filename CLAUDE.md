@@ -16,6 +16,8 @@ When you run in the terminal inside the app (the button in its top bar), two var
 - `WORKHUB_API_URL`: the running app's API, such as `http://127.0.0.1:4310/api`.
 - `WORKHUB_DATABASE`: `live` for the real data (`npm start`), or `dev` for the copy (`npm run dev`).
 
+To work on a task (a client's site or repository, a GitHub issue), follow the **work-hub-task** skill, [.claude/skills/work-hub-task/SKILL.md](.claude/skills/work-hub-task/SKILL.md). It loads the agent guidelines the user keeps in Settings (`agentGuidelines` in `GET /settings`: what to read first, git before changing code, branches, delivery with or without CI/CD, notes and statuses), then the task's client and project guidelines, which override them.
+
 Use the API to keep the user's tasks in step with your work. The app shows changes made through it within a second, so the user can follow along. The whole API is described at `$WORKHUB_API_URL/openapi.json`. Send JSON with `-H 'Content-Type: application/json'`.
 
 | To                                      | Call                                                                                                    |

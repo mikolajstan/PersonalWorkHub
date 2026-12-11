@@ -42,6 +42,7 @@ import { useCreateTag, useSetTagDeleted, useTags, useUpdateTag } from "../api/ta
 import { useNotificationPermission } from "../alerts/useNotificationPermission";
 import { useGroupsLookingLike, useLookAlikeGroups } from "../components/dashboard/chartColors";
 import { notifyDeleted } from "../components/notifyDeleted";
+import { AgentGuidelinesCard } from "../components/settings/AgentGuidelinesCard";
 import { ListCard, ListRow } from "../components/settings/ListCard";
 import { ModulesCard } from "../components/settings/ModulesCard";
 import { RecentChangesCard } from "../components/settings/RecentChangesCard";
@@ -62,6 +63,7 @@ export function SettingsPage() {
         <NotificationsCard />
       </SimpleGrid>
       <ModulesCard />
+      <AgentGuidelinesCard />
       <ServerLogCard />
       <RecentChangesCard />
     </Stack>

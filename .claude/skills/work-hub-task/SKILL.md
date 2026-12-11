@@ -1,0 +1,16 @@
+---
+name: work-hub-task
+description: How to work on a task from the Personal Work Hub (a task number like #42, a client's site or repository, a GitHub issue tracked there). Use it before starting such a task. It loads the agent guidelines kept in the app's Settings, then the task's client and project guidelines.
+---
+
+# Working on a Work Hub task
+
+The rules for working on a task live in the app, so the user can change them in **Settings → Agent guidelines**. Load them before you start, and follow them:
+
+1. **The agent guidelines**: `GET $WORKHUB_API_URL/settings`, field `agentGuidelines` (Markdown). They say how to work on any task, and in what order instructions apply.
+2. **The task**: `GET $WORKHUB_API_URL/tasks/{id}`.
+3. **Its client and project**: `GET $WORKHUB_API_URL/clients/{clientId}` and, if it has one, `GET $WORKHUB_API_URL/projects/{projectId}`: their `guidelines` and `passportFields`.
+
+Read them in that order. Where they disagree, the later, more specific one wins: the client's guidelines override the agent guidelines, and the project's override the client's. The user's CLAUDE.md files come before all of them, and what the user says in the chat before everything.
+
+The app's terminal sets `WORKHUB_API_URL`. If it isn't set, or the API doesn't answer, you're not in the app's terminal or the app isn't running: ask the user, rather than working from memory of the guidelines.
