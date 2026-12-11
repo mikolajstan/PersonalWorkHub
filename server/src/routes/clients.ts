@@ -5,6 +5,7 @@ import {
   ClientSchema,
   ClientUpdateSchema,
   IdParamsSchema,
+  type Client,
   IdQuerySchema,
   IncludeDeletedSchema,
 } from "@workhub/shared";
@@ -17,10 +18,27 @@ import {
   setClientDeleted,
   updateClient,
 } from "../services/clients";
+import {
+  logChangeOf,
+  logUpdate,
+  named,
+  PASSPORT_FIELDS,
+  type LoggedField,
+} from "../services/change-log";
+import { getGroup } from "../services/groups";
 import { softDeleteRoutes } from "./soft-delete";
 
 export function clientRoutes(api: ApiContext, { db }: { db: Db }): void {
   const tag = "Clients";
+  const loggedFields: LoggedField<Client>[] = [
+    { key: "name", label: "Name" },
+    {
+      key: "groupId",
+      label: "Group",
+      format: (id) => (id ? named(id as number, getGroup(db, id as number).name) : "none"),
+    },
+    ...PASSPORT_FIELDS,
+  ];
 
   defineRoute(
     api,
@@ -56,7 +74,11 @@ export function clientRoutes(api: ApiContext, { db }: { db: Db }): void {
       response: ClientSchema,
       status: 201,
     },
-    ({ body }) => createClient(db, body),
+    ({ body }) => {
+      const client = createClient(db, body);
+      logChangeOf("client", named(client.id, client.name), "Added");
+      return client;
+    },
   );
 
   defineRoute(
@@ -90,7 +112,12 @@ export function clientRoutes(api: ApiContext, { db }: { db: Db }): void {
         404: "The client does not exist.",
       },
     },
-    ({ params, body }) => updateClient(db, params.id, body),
+    ({ params, body }) => {
+      const before = getClient(db, params.id);
+      const client = updateClient(db, params.id, body);
+      logUpdate("client", named(client.id, client.name), before, client, loggedFields);
+      return client;
+    },
   );
 
   softDeleteRoutes(api, {
@@ -102,5 +129,6 @@ export function clientRoutes(api: ApiContext, { db }: { db: Db }): void {
     setDeleted: (id, deleted) => setClientDeleted(db, id, deleted),
     describe: (client) => ({ name: `Client "${client.name}"` }),
     whatHappens: "Its projects are hidden with it, and its tasks keep it.",
+    log: { kind: "client", subject: (client) => named(client.id, client.name) },
   });
 }

@@ -1,7 +1,7 @@
 import { describeTaskEvent, type TaskEvent } from "@workhub/shared";
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setChangeLogging } from "../src/services/task-events";
+import { setChangeLogging } from "../src/lib/log";
 import { createTestApp } from "./helpers";
 
 let test: ReturnType<typeof createTestApp>;
@@ -245,9 +245,9 @@ describe("the server log", () => {
     await api().post(`/api/tasks/${task.id}/checklist`).send({ text: "Check Safari" }).expect(201);
 
     expect(lines.map((line) => line.replace(/^\[[^\]]+\] /, ""))).toEqual([
-      `INFO  Task #${task.id} "Fix the header": Created as To do`,
-      `INFO  Task #${task.id} "Fix the header": Status changed from To do to Waiting`,
-      `INFO  Task #${task.id} "Fix the header": Checklist step "Check Safari" added`,
+      `INFO  Task     #${task.id} "Fix the header": Created as To do`,
+      `INFO  Task     #${task.id} "Fix the header": Status changed from To do to Waiting`,
+      `INFO  Task     #${task.id} "Fix the header": Checklist step "Check Safari" added`,
     ]);
     vi.unstubAllEnvs();
   });

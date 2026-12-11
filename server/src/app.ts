@@ -7,8 +7,7 @@ import { hostCheck } from "./http/host-check";
 import { outsideChanges } from "./http/outside-changes";
 import { recordRefusedChanges } from "./http/record-errors";
 import { requestLog } from "./http/request-log";
-import { setLogLevel } from "./lib/log";
-import { setChangeLogging } from "./services/task-events";
+import { setChangeLogging, setLogLevel } from "./lib/log";
 import type { ApiContext } from "./http/route";
 import { redirectToDevServer, serveWebApp } from "./http/web-app";
 import { buildOpenApiDocument, createRegistry } from "./openapi";
@@ -31,7 +30,7 @@ export interface AppOptions {
   config: Config;
   /** Print a line for each API request. Tests turn it off. */
   logRequests?: boolean;
-  /** Print a line for each change to a task (services/task-events.ts). Tests turn it off. */
+  /** Print a line for each change (to a task, a client, the settings…). Tests turn it off. */
   logChanges?: boolean;
   /** The terminals (src/terminal). index.ts makes the one that serves its WebSocket too. */
   terminal?: TerminalManager;

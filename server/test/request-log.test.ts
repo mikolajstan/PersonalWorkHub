@@ -1,76 +1,119 @@
+import { APP_CLIENT_HEADER } from "@workhub/shared";
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app";
 import { loadConfig } from "../src/config";
 import { openDatabase } from "../src/db";
-import { logTimestamp, setLogLevel } from "../src/lib/log";
+import { logTimestamp, setChangeLogging, setLogLevel } from "../src/lib/log";
 
 let close: (() => void) | undefined;
 afterEach(() => {
   close?.();
   setLogLevel("info");
+  setChangeLogging(false);
 });
 
-/** An app that logs its requests (the other tests turn that off). */
+/** An app that logs its requests and changes (the other tests turn both off). */
 function loggingApp(env: NodeJS.ProcessEnv = {}) {
   const config = loadConfig({ DATABASE_PATH: ":memory:", ...env });
   const { db, sqlite } = openDatabase(config.databasePath);
   close = () => sqlite.close();
-  return createApp({ db, config, logRequests: true });
+  return createApp({ db, config, logRequests: true, logChanges: true });
 }
 
+let lines: string[];
+
+// Catch the log's lines (warnings and errors go to console.error), so they can be checked
+// instead of printed.
+beforeEach(() => {
+  lines = [];
+  const catchLine = (line: string) => void lines.push(line);
+  vi.spyOn(console, "log").mockImplementation(catchLine);
+  vi.spyOn(console, "error").mockImplementation(catchLine);
+  // Plain lines, even where the terminal shows colour.
+  vi.stubEnv("NO_COLOR", "1");
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
+
+/** The lines without their date and time, and without timings and sizes. */
+const entries = () =>
+  lines.map((line) => line.replace(/^\[.*?\] /, "").replace(/ \(\d+\.\d ms(, [\d.]+ k?B)?/, " ("));
+
 describe("request log", () => {
-  let lines: string[];
-
-  // Catch console.log, so the lines can be checked instead of printed.
-  beforeEach(() => {
-    lines = [];
-    vi.spyOn(console, "log").mockImplementation((line: string) => lines.push(line));
-    // Plain lines, even where the terminal shows colour.
-    vi.stubEnv("NO_COLOR", "1");
-  });
-  afterEach(() => {
-    vi.restoreAllMocks();
-    vi.unstubAllEnvs();
-  });
-
-  it("starts each line with the local date and time, and the level", async () => {
-    await request(loggingApp()).get("/api/tasks");
+  it("starts each line with the local date and time, the level and the kind", async () => {
+    await request(loggingApp({ LOG_LEVEL: "debug" }))
+      .get("/api/tasks")
+      .set("User-Agent", "curl/8.7.1");
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatch(
-      /^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\] INFO  GET \/api\/tasks 200 \(\d+\.\d ms\)$/,
+      /^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\] DEBUG Request  GET \/api\/tasks 200 \(\d+\.\d ms, \d+ B, by curl\/8\.7\.1\)$/,
     );
   });
 
-  it("leaves out health checks and 304s by default", async () => {
+  it("leaves out the requests that went fine, at info", async () => {
     const app = loggingApp();
     await request(app).get("/api/health");
+    await request(app).get("/api/tags");
     const first = await request(app).get("/api/tags");
     await request(app).get("/api/tags").set("If-None-Match", first.headers.etag!).expect(304);
-
-    expect(lines).toHaveLength(1);
-    expect(lines[0]).toContain("GET /api/tags 200");
+    expect(lines).toEqual([]);
   });
 
-  it("shows them with LOG_LEVEL=debug", async () => {
+  it("shows each of them in debug, health checks and 304s too, with who sent it", async () => {
     const app = loggingApp({ LOG_LEVEL: "debug" });
-    await request(app).get("/api/health");
-    const first = await request(app).get("/api/tags");
-    await request(app).get("/api/tags").set("If-None-Match", first.headers.etag!).expect(304);
+    await request(app).get("/api/health").set(APP_CLIENT_HEADER, "web");
+    const first = await request(app).get("/api/tags").set("User-Agent", "claude-cli/2.1");
+    await request(app)
+      .get("/api/tags")
+      .set("If-None-Match", first.headers.etag!)
+      .set("User-Agent", "Mozilla/5.0 (Macintosh)")
+      .expect(304);
 
-    expect(lines.map((line) => line.replace(/^\[.*?\] /, "").replace(/ \(.*$/, ""))).toEqual([
-      "DEBUG GET /api/health 200",
-      "INFO  GET /api/tags 200",
-      "DEBUG GET /api/tags 304",
+    expect(entries()).toEqual([
+      "DEBUG Request  GET /api/health 200 (, by the app)",
+      "DEBUG Request  GET /api/tags 200 (, by claude-cli/2.1)",
+      "DEBUG Request  GET /api/tags 304 (, by a browser)",
     ]);
   });
 
-  it("adds the answer's size and what a change sent, in debug", async () => {
+  it("warns about each refused request, with the reason, at info", async () => {
+    const app = loggingApp();
+    await request(app)
+      .post("/api/task-notes/999/entries")
+      .set("User-Agent", "curl/8.7.1")
+      .send({ body: "Found it" })
+      .expect(404);
+    await request(app).post("/api/tasks").set(APP_CLIENT_HEADER, "web").send({}).expect(400);
+    await request(app).get("/api/nothing-here").expect(404);
+
+    const [missing, invalid, noRoute] = entries();
+    expect(missing).toMatch(
+      /^WARN  Request  POST \/api\/task-notes\/999\/entries 404 \w+: .*999.* \(, by curl\/8\.7\.1\)$/,
+    );
+    expect(invalid).toMatch(
+      /^WARN  Request  POST \/api\/tasks 400 \w+: .*title.* \(, by the app\)$/,
+    );
+    expect(noRoute).toBe(
+      "WARN  Request  GET /api/nothing-here 404 not_found: No API route for GET /api/nothing-here (, by an unnamed program)",
+    );
+    expect(lines).toHaveLength(3);
+  });
+
+  it("adds what a change sent, in debug", async () => {
     const app = loggingApp({ LOG_LEVEL: "debug" });
     await request(app).post("/api/tags").send({ name: "urgent" }).expect(201);
+    await request(app).post("/api/tags").send({ name: "urgent" }).expect(409);
 
-    expect(lines[0]).toMatch(/INFO  POST \/api\/tags 201 \(\d+\.\d ms, \d+ B\)$/);
-    expect(lines[1]).toMatch(/DEBUG   sent \{"name":"urgent"\}$/);
+    expect(entries()).toEqual([
+      expect.stringMatching(/^INFO  Tag      #\d+ "urgent": Added$/),
+      "DEBUG Request  POST /api/tags 201 (, by an unnamed program)",
+      'DEBUG Request    sent {"name":"urgent"}',
+      expect.stringMatching(/^WARN  Request  POST \/api\/tags 409 /),
+      'DEBUG Request    sent {"name":"urgent"}',
+    ]);
   });
 
   it("can switch debug on and off while the server runs, from Settings", async () => {
@@ -80,14 +123,65 @@ describe("request log", () => {
     await request(app).patch("/api/settings").send({ logLevel: "info" }).expect(200);
     await request(app).get("/api/health");
 
-    const entries = lines.map((line) => line.replace(/^\[.*?\] /, "").replace(/ \(.*$/, ""));
-    expect(entries).toEqual([
-      "INFO  Log level: debug",
-      "INFO  PATCH /api/settings 200",
-      'DEBUG   sent {"logLevel":"debug"}',
-      "DEBUG GET /api/health 200",
-      "INFO  Log level: info",
-      "INFO  PATCH /api/settings 200",
+    expect(entries()).toEqual([
+      "INFO  Settings Log level: debug",
+      "DEBUG Request  PATCH /api/settings 200 (, by an unnamed program)",
+      'DEBUG Request    sent {"logLevel":"debug"}',
+      "DEBUG Request  GET /api/health 200 (, by an unnamed program)",
+      "INFO  Settings Log level: info",
+    ]);
+  });
+});
+
+describe("change log", () => {
+  it("says what changed in a client, and when it's deleted and restored", async () => {
+    const app = loggingApp();
+    const { body: group } = await request(app).post("/api/groups").send({ name: "Studio" });
+    const { body: client } = await request(app).post("/api/clients").send({ name: "Acme Inc" });
+    await request(app)
+      .patch(`/api/clients/${client.id}`)
+      .send({ name: "Acme", groupId: group.id, domain: "acme.com", guidelines: "Be quick." })
+      .expect(200);
+    await request(app).patch(`/api/clients/${client.id}`).send({ name: "Acme" }).expect(200);
+    await request(app).delete(`/api/clients/${client.id}`).expect(200);
+    await request(app).post(`/api/clients/${client.id}/restore`).expect(200);
+    await request(app).post(`/api/clients/${client.id}/restore`).expect(200);
+
+    const c = `#${client.id}`;
+    expect(entries()).toEqual([
+      `INFO  Group    #${group.id} "Studio": Added`,
+      `INFO  Client   ${c} "Acme Inc": Added`,
+      `INFO  Client   ${c} "Acme": Name changed from "Acme Inc" to "Acme"; Group changed from none to #${group.id} "Studio"; Domain changed from none to "acme.com"; Guidelines added`,
+      `INFO  Client   ${c} "Acme": Deleted`,
+      `INFO  Client   ${c} "Acme": Restored`,
+    ]);
+  });
+
+  it("says what changed in a task status and in the settings", async () => {
+    const app = loggingApp();
+    const { body: status } = await request(app)
+      .post("/api/task-statuses")
+      .send({ label: "In review", category: "in_progress" })
+      .expect(201);
+    await request(app)
+      .patch(`/api/task-statuses/${status.id}`)
+      .send({ label: "Review", position: 9 })
+      .expect(200);
+    await request(app).patch(`/api/task-statuses/${status.id}`).send({ position: 3 }).expect(200);
+    await request(app).delete(`/api/task-statuses/${status.id}`).expect(200);
+    await request(app)
+      .patch("/api/settings")
+      .send({ stuckAfterDays: 10, terminalEnabled: false, agentGuidelines: "Ask first." })
+      .expect(200);
+    await request(app).patch("/api/settings").send({ agentGuidelines: null }).expect(200);
+
+    const s = `#${status.id}`;
+    expect(entries()).toEqual([
+      `INFO  Status   ${s} "In review": Added (in_progress)`,
+      `INFO  Status   ${s} "Review": Label changed from "In review" to "Review"`,
+      `INFO  Status   ${s} "Review": Retired`,
+      "INFO  Settings Days before a task counts as stuck changed from 14 to 10; Terminal module changed from on to off; Agent guidelines changed; Built-in agent guidelines changed from in use to not in use",
+      "INFO  Settings Agent guidelines changed; Built-in agent guidelines changed from not in use to in use",
     ]);
   });
 });

@@ -30,6 +30,7 @@ const server = app.listen(config.port, config.host, (error) => {
   if (error) {
     const inUse = (error as NodeJS.ErrnoException).code === "EADDRINUSE";
     logError(
+      "server",
       inUse
         ? `Port ${config.port} is already in use. Stop the other program, or pick another port with PORT in .env.`
         : `The server could not start: ${error.message}`,
@@ -41,23 +42,27 @@ const server = app.listen(config.port, config.host, (error) => {
     ? "localhost"
     : config.host;
   const url = `http://${shownHost}:${config.port}`;
-  log(`Work Hub API: ${url}/api (docs at ${url}/api/docs)`);
-  log(`Database:     ${config.databasePath} (${config.database})`);
-  if (copiedLive) log(`              made now as a copy of the live data`);
+  log("server", `Work Hub API: ${url}/api (docs at ${url}/api/docs)`);
+  log("server", `Database:     ${config.databasePath} (${config.database})`);
+  if (copiedLive) log("server", `              made now as a copy of the live data`);
   if (config.database === "dev") {
-    log(`              npm run dev --db=prod starts on a fresh copy of the live data`);
+    log("server", `              npm run dev --db=prod starts on a fresh copy of the live data`);
   }
   if (config.webDevPort) {
     log(
+      "server",
       `Web app:      http://${shownHost}:${config.webDevPort} (pages on port ${config.port} go there)`,
     );
   } else if (existsSync(path.join(config.webDistDir, "index.html"))) {
-    log(`Built app:    ${url}`);
+    log("server", `Built app:    ${url}`);
   }
   if (config.logDir) {
-    log(`Log files:    ${config.logDir} (kept ${logRetentionDays} days, changed in Settings)`);
+    log(
+      "server",
+      `Log files:    ${config.logDir} (kept ${logRetentionDays} days, changed in Settings)`,
+    );
   }
-  log(`Log level:    ${config.logLevel} (switch debug on or off in Settings)`);
+  log("server", `Log level:    ${config.logLevel} (switch debug on or off in Settings)`);
 });
 
 // The terminal's WebSocket, and the terminals that stayed open while the server restarted.

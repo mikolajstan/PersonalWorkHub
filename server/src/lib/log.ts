@@ -5,10 +5,12 @@ import type { LogLevel } from "@workhub/shared";
 import { addDays, localDate } from "./time";
 
 /*
- * The server log. Each entry is one line, starting with the local date and time and a level:
+ * The server log. Each entry is one line: the local date and time, a level, what the entry is
+ * about (its kind), then the message:
  *
- *   [2026-12-10 21:30:12] INFO  GET /api/tasks 200 (1.2 ms)
- *   [2026-12-10 21:30:15] DEBUG GET /api/health 200 (0.3 ms)
+ *   [2026-12-10 21:30:12] INFO  Task     #24 "Fix the header": Status changed from To do to Waiting
+ *   [2026-12-10 21:30:14] WARN  Request  POST /api/task-notes/99/entries 404 not_found: …
+ *   [2026-12-10 21:30:15] DEBUG Request  GET /api/health 200 (0.3 ms, 52 B, the app)
  *
  * Entries go to the terminal (in colour when it shows colour) and, once startLogFiles has run,
  * to one file per day. Debug entries only show while the log's level is "debug": LOG_LEVEL in
@@ -18,6 +20,19 @@ import { addDays, localDate } from "./time";
 /** How important an entry is. Only debug entries depend on the log's level. */
 type EntryLevel = "error" | "warn" | "info" | "debug";
 
+/** What an entry is about: the server itself, a request to the API, or a change to one thing. */
+export type LogKind =
+  | "server"
+  | "request"
+  | "terminal"
+  | "task"
+  | "client"
+  | "project"
+  | "group"
+  | "tag"
+  | "status"
+  | "settings";
+
 // Padded to the same width, so the messages line up.
 const LABELS: Record<EntryLevel, string> = {
   error: "ERROR",
@@ -26,9 +41,23 @@ const LABELS: Record<EntryLevel, string> = {
   debug: "DEBUG",
 };
 const COLORS = { error: "red", warn: "yellow", info: "green", debug: "gray" } as const;
+const KINDS: Record<LogKind, string> = {
+  server: "Server",
+  request: "Request",
+  terminal: "Terminal",
+  task: "Task",
+  client: "Client",
+  project: "Project",
+  group: "Group",
+  tag: "Tag",
+  status: "Status",
+  settings: "Settings",
+};
+const KIND_WIDTH = Math.max(...Object.values(KINDS).map((label) => label.length));
 
 let level: LogLevel = "info";
 let files: DailyLogFiles | null = null;
+let logChanges = false;
 
 export function getLogLevel(): LogLevel {
   return level;
@@ -38,7 +67,7 @@ export function getLogLevel(): LogLevel {
 export function setLogLevel(next: LogLevel, { announce = false } = {}): void {
   if (next === level) return;
   level = next;
-  if (announce) log(`Log level: ${next}`);
+  if (announce) log("settings", `Log level: ${next}`);
 }
 
 export function isDebugLogging(): boolean {
@@ -51,40 +80,55 @@ export function logTimestamp(date = new Date()): string {
   return `${localDate(date)} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 }
 
-/** Something worth knowing, e.g. a request, or where the database is. */
-export function log(message: string): void {
-  write("info", message);
+/** Something worth knowing, e.g. where the database is, or a terminal that closed. */
+export function log(kind: LogKind, message: string): void {
+  write("info", kind, message);
 }
 
 /** Detail that only shows while the log's level is "debug". */
-export function logDebug(message: string): void {
-  write("debug", message);
+export function logDebug(kind: LogKind, message: string): void {
+  write("debug", kind, message);
 }
 
-/** Something went wrong, but the server carries on as usual. */
-export function logWarn(message: string): void {
-  write("warn", message);
+/** Something went wrong, but the server carries on as usual (e.g. a request it refused). */
+export function logWarn(kind: LogKind, message: string): void {
+  write("warn", kind, message);
 }
 
 /** Something failed, with the error itself (and its stack) below the line. */
-export function logError(message: string, error?: unknown): void {
-  write("error", message, error);
+export function logError(kind: LogKind, message: string, error?: unknown): void {
+  write("error", kind, message, error);
 }
 
-function write(entryLevel: EntryLevel, message: string, error?: unknown): void {
+/** Whether changes are written to the log (logChange). The server turns it on; tests don't. */
+export function setChangeLogging(enabled: boolean): void {
+  logChanges = enabled;
+}
+
+export function isChangeLogging(): boolean {
+  return logChanges;
+}
+
+/** A change that was saved, in words, e.g. `Client #3 "Acme": Name changed from …`. */
+export function logChange(kind: LogKind, message: string): void {
+  if (logChanges) write("info", kind, message);
+}
+
+function write(entryLevel: EntryLevel, kind: LogKind, message: string, error?: unknown): void {
   if (entryLevel === "debug" && level !== "debug") return;
   const now = new Date();
   const stamp = `[${logTimestamp(now)}]`;
   const label = LABELS[entryLevel];
+  const kindLabel = KINDS[kind].padEnd(KIND_WIDTH);
   const detail = error === undefined ? "" : `\n${inspect(error)}`;
 
   const print = entryLevel === "error" || entryLevel === "warn" ? console.error : console.log;
   print(
     useColor()
-      ? `${styleText("dim", stamp)} ${styleText(COLORS[entryLevel], label)} ${message}${detail}`
-      : `${stamp} ${label} ${message}${detail}`,
+      ? `${styleText("dim", stamp)} ${styleText(COLORS[entryLevel], label)} ${styleText("bold", kindLabel)} ${message}${detail}`
+      : `${stamp} ${label} ${kindLabel} ${message}${detail}`,
   );
-  files?.write(now, `${stamp} ${label} ${message}${detail}\n`);
+  files?.write(now, `${stamp} ${label} ${kindLabel} ${message}${detail}\n`);
 }
 
 /**

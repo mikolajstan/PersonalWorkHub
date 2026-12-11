@@ -31,19 +31,19 @@ const today = localDate();
 const file = (date: string) => path.join(dir, `workhub-${date}.log`);
 
 describe("log files", () => {
-  it("get the day's entries, at the log's level, without colours", async () => {
+  it("get the day's entries, at the log's level, with their kind, without colours", async () => {
     startLogFiles(dir, 14);
-    log("Started");
-    logDebug("Not shown at info");
+    log("server", "Started");
+    logDebug("request", "Not shown at info");
     setLogLevel("debug");
-    logDebug("Shown in debug");
-    logError("Broke", new Error("boom"));
+    logDebug("request", "Shown in debug");
+    logError("server", "Broke", new Error("boom"));
     await stopLogFiles();
 
     const lines = readFileSync(file(today), "utf8").split("\n");
-    expect(lines[0]).toMatch(/^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\] INFO  Started$/);
-    expect(lines[1]).toMatch(/\] DEBUG Shown in debug$/);
-    expect(lines[2]).toMatch(/\] ERROR Broke$/);
+    expect(lines[0]).toMatch(/^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\] INFO  Server   Started$/);
+    expect(lines[1]).toMatch(/\] DEBUG Request  Shown in debug$/);
+    expect(lines[2]).toMatch(/\] ERROR Server   Broke$/);
     expect(lines[3]).toContain("Error: boom");
     expect(lines.join("\n")).not.toContain("Not shown");
     expect(lines.join("\n")).not.toContain("\u001b[");
@@ -56,7 +56,7 @@ describe("log files", () => {
     writeFileSync(path.join(dir, "notes.txt"), "mine");
 
     startLogFiles(dir, 2);
-    log("Started");
+    log("server", "Started");
     await stopLogFiles();
 
     expect(existsSync(file(today))).toBe(true);
@@ -72,7 +72,7 @@ describe("log files", () => {
 
     // The server starts the files before the database, which holds the number of days.
     startLogFiles(dir);
-    log("Started");
+    log("server", "Started");
     expect(existsSync(file(lastWeek))).toBe(true);
 
     setLogRetentionDays(14);
@@ -86,8 +86,10 @@ describe("log files", () => {
   it("add to the day's file when the server starts again", async () => {
     writeFileSync(file(today), "earlier\n");
     startLogFiles(dir, 14);
-    log("Started again");
+    log("server", "Started again");
     await stopLogFiles();
-    expect(readFileSync(file(today), "utf8")).toMatch(/^earlier\n\[.*\] INFO  Started again\n$/);
+    expect(readFileSync(file(today), "utf8")).toMatch(
+      /^earlier\n\[.*\] INFO  Server   Started again\n$/,
+    );
   });
 });
