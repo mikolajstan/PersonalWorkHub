@@ -10,6 +10,12 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 0.14.1 (2026-12-11)
+
+### Fixed
+
+- **A done subtask of a task still open** is listed in the _Done_ view, with "Subtask of …", instead of nowhere: a subtask is shown under its parent, or on its own when the parent isn't in the view. The same goes for _Cancelled_ and `view=closed`, as it already did for an open subtask of a closed task in _Open_. The _Done_ view now has what the dashboard counts as done.
+
 ## 0.14.0 (2026-12-11)
 
 A cancelled task, a deleted note or a deleted entry can be deleted permanently, cancelled tasks no longer count as done, and the page says when the server needs a restart.

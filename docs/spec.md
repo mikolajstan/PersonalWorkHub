@@ -109,7 +109,7 @@ Rules the API enforces:
 
 - When a task has a project, its client is that project's client.
 - Subtasks are one level deep, and inherit the parent's client and project unless set.
-- Closing a task doesn't close its subtasks by itself. The web app asks whether to close the open ones too (the API's `closeOpenSubtasks`). An open subtask of a closed task is listed on its own in the _Open_ view, so it can't get lost.
+- Closing a task doesn't close its subtasks by itself. The web app asks whether to close the open ones too (the API's `closeOpenSubtasks`). A subtask is listed under its parent, or on its own when the parent isn't in the view, so it can't get lost: an open subtask of a closed task in _Open_, a done subtask of a task still open in _Done_.
 - A task can only be moved to a client or project that isn't deleted.
 - Group and tag names are unique, ignoring upper and lower case. Creating one with the name of a deleted one restores it.
 - Every group has one built-in client, made with the group and named after it: "Netivo (internal)", or just the group's name when that already says internal ("Internal"). Renaming the group renames it. Its own name and group can't be changed (error `built_in_client`). Deleting the group deletes it too, and restoring the group brings it back, unless it had been deleted on its own before. When the built-in clients came (migration 0006), a client already named like its group, such as a "Netivo" client in the Netivo group, became that group's built-in client.

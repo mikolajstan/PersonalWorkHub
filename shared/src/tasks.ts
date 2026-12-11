@@ -375,10 +375,10 @@ export const TaskListQuerySchema = z.object({
     .max(200)
     .optional()
     .meta({ description: "Search in titles, and in the labels and entries of notes." }),
-  includeSubtasks: z
-    .enum(["true", "false"])
-    .optional()
-    .meta({ description: "Also list subtasks as their own rows. Off by default." }),
+  includeSubtasks: z.enum(["true", "false"]).optional().meta({
+    description:
+      "Also list subtasks as their own rows. Off by default: then a subtask is listed only when its parent isn't in the view, e.g. a done subtask of an open task in view=done.",
+  }),
   hasAlert: z.enum(["true", "false"]).optional().meta({
     description: "true: only tasks with an alert time (remindAt). false: only tasks without one.",
   }),
