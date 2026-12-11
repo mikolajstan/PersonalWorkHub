@@ -394,6 +394,8 @@ export const notifications = sqliteTable(
     poppedUpAt: text("popped_up_at"),
     readAt: text("read_at"),
     undoneAt: text("undone_at"),
+    /** For something deleted: when it was deleted permanently, so it can't be restored any more. */
+    purgedAt: text("purged_at"),
   },
   (table) => [
     check("notifications_kind", sql`${table.kind} IN ${sqlList(NOTIFICATION_KINDS)}`),

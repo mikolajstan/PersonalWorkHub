@@ -211,7 +211,7 @@ describe("subtasks", () => {
     expect(child.clientId).toBe(client.id);
     const detail = (await api().get(`/api/tasks/${parent.id}`)).body;
     expect(detail.subtasks.map((t: { title: string }) => t.title)).toEqual(["Backup", "Deploy"]);
-    expect(detail.subtaskProgress).toEqual({ done: 1, total: 2 });
+    expect(detail.subtaskProgress).toEqual({ done: 1, cancelled: 0, total: 2 });
     expect((await api().get(`/api/tasks/${child.id}`)).body.parent).toEqual({
       id: parent.id,
       title: "Launch",
@@ -303,7 +303,8 @@ describe("subtasks", () => {
       .patch(`/api/tasks/${parent.id}`)
       .send({ status: "done", closeOpenSubtasks: true })
       .expect(200);
-    expect(res.body.subtaskProgress).toEqual({ done: 3, total: 3 });
+    // The cancelled one keeps its status, and isn't counted as done (#69).
+    expect(res.body.subtaskProgress).toEqual({ done: 2, cancelled: 1, total: 3 });
     const statuses = Object.fromEntries(
       res.body.subtasks.map((t: { title: string; status: string }) => [t.title, t.status]),
     );
@@ -411,6 +412,18 @@ describe("listing tasks", () => {
 
     expect(titles(await api().get("/api/tasks"))).toEqual(["High", "Low"]);
     expect(titles(await api().get("/api/tasks?view=closed"))).toEqual(["Finished"]);
+  });
+
+  it("keeps cancelled tasks out of the done view, in a view of their own (#69)", async () => {
+    await createTask({ title: "Finished", status: "done" });
+    await createTask({ title: "Dropped", status: "cancelled" });
+
+    expect(titles(await api().get("/api/tasks?view=done"))).toEqual(["Finished"]);
+    expect(titles(await api().get("/api/tasks?view=cancelled"))).toEqual(["Dropped"]);
+    expect(titles(await api().get("/api/tasks?view=closed")).sort()).toEqual([
+      "Dropped",
+      "Finished",
+    ]);
   });
 
   it("has today and upcoming views based on the due date", async () => {
@@ -563,5 +576,47 @@ describe("agent flag", () => {
     res = await api().get("/api/tasks?agentAllowed=true&includeSubtasks=true").expect(200);
     expect(res.body.total).toBe(2);
     expect((await api().get("/api/tasks?agentAllowed=false")).body.total).toBe(1);
+  });
+});
+
+describe("deleting a task permanently (#76)", () => {
+  it("only removes a cancelled task, with its subtasks, notes and notifications", async () => {
+    const task = await createTask({
+      title: "Test task",
+      notes: [{ label: "Description", body: "Just a test" }],
+      checklist: ["One"],
+      tags: ["tmp"],
+    });
+    const subtask = await createTask({ title: "Test subtask", parentId: task.id });
+
+    const open = await api().delete(`/api/tasks/${task.id}/permanently`).expect(400);
+    expect(open.body.error.code).toBe("task_not_cancelled");
+    await setStatus(task.id, "cancelled");
+    const withOpenSubtask = await api().delete(`/api/tasks/${task.id}/permanently`).expect(400);
+    expect(withOpenSubtask.body.error.code).toBe("subtasks_not_cancelled");
+    expect(withOpenSubtask.body.error.message).toContain(`#${subtask.id}`);
+
+    await setStatus(subtask.id, "cancelled");
+    await api().delete(`/api/tasks/${task.id}/permanently`).expect(204);
+    await api().get(`/api/tasks/${task.id}`).expect(404);
+    await api().get(`/api/tasks/${subtask.id}`).expect(404);
+    expect((await api().get("/api/tasks?view=all")).body.total).toBe(0);
+    // The tag stays: it isn't the task's.
+    expect((await api().get("/api/tags")).body.items.map((t: { name: string }) => t.name)).toEqual([
+      "tmp",
+    ]);
+    await api().delete(`/api/tasks/${task.id}/permanently`).expect(404);
+  });
+
+  it("leaves a line in the parent's history when it's a subtask", async () => {
+    const parent = await createTask({ title: "Launch" });
+    const subtask = await createTask({ title: "Typo", parentId: parent.id });
+    await setStatus(subtask.id, "cancelled");
+    await api().delete(`/api/tasks/${subtask.id}/permanently`).expect(204);
+
+    const detail = (await api().get(`/api/tasks/${parent.id}`)).body;
+    expect(detail.subtasks).toEqual([]);
+    expect(detail.subtaskProgress).toEqual({ done: 0, cancelled: 0, total: 0 });
+    expect(detail.events.at(-1)).toMatchObject({ type: "subtask_deleted", fromValue: "Typo" });
   });
 });

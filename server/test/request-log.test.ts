@@ -157,6 +157,44 @@ describe("change log", () => {
     ]);
   });
 
+  it("logs a delete or restore that changes nothing only once, even in the same millisecond", async () => {
+    // Every request at the same moment: comparing times can't tell the changes apart (#74).
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-11T12:00:00.000Z") });
+    try {
+      const app = loggingApp();
+      const { body: tag } = await request(app).post("/api/tags").send({ name: "SEO" });
+      await request(app).delete(`/api/tags/${tag.id}`).expect(200);
+      await request(app).delete(`/api/tags/${tag.id}`).expect(200);
+      await request(app).post(`/api/tags/${tag.id}/restore`).expect(200);
+      await request(app).post(`/api/tags/${tag.id}/restore`).expect(200);
+      const { body: group } = await request(app).post("/api/groups").send({ name: "Studio" });
+      await request(app).delete(`/api/groups/${group.id}`).expect(200);
+      await request(app).post("/api/groups").send({ name: "Studio" }).expect(201);
+      const { body: status } = await request(app)
+        .post("/api/task-statuses")
+        .send({ label: "In review", category: "in_progress" });
+      await request(app).delete(`/api/task-statuses/${status.id}`).expect(200);
+      await request(app).delete(`/api/task-statuses/${status.id}`).expect(200);
+      await request(app).post(`/api/task-statuses/${status.id}/restore`).expect(200);
+      await request(app).post(`/api/task-statuses/${status.id}/restore`).expect(200);
+
+      const by = "(by an unnamed program)";
+      expect(entries()).toEqual([
+        `INFO  Tag      #${tag.id} "SEO": Added ${by}`,
+        `INFO  Tag      #${tag.id} "SEO": Deleted ${by}`,
+        `INFO  Tag      #${tag.id} "SEO": Restored ${by}`,
+        `INFO  Group    #${group.id} "Studio": Added ${by}`,
+        `INFO  Group    #${group.id} "Studio": Deleted ${by}`,
+        `INFO  Group    #${group.id} "Studio": Restored ${by}`,
+        `INFO  Status   #${status.id} "In review": Added (in_progress) ${by}`,
+        `INFO  Status   #${status.id} "In review": Retired ${by}`,
+        `INFO  Status   #${status.id} "In review": Restored ${by}`,
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("says what changed in a task status and in the settings", async () => {
     const app = loggingApp();
     const { body: status } = await request(app)

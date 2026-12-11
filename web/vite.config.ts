@@ -1,8 +1,13 @@
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv } from "vite";
 
 const repoRoot = fileURLToPath(new URL("..", import.meta.url));
+// The app's version, as the server reads it too: the page compares the two (layout/ApiStatus).
+const { version } = JSON.parse(readFileSync(`${repoRoot}/package.json`, "utf8")) as {
+  version: string;
+};
 
 export default defineConfig(({ mode }) => {
   // Read the same .env file as the API server, so a custom PORT works for both.
@@ -11,6 +16,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react()],
+    define: { __APP_VERSION__: JSON.stringify(version) },
     build: {
       // Vite warns above 500 kB, a limit meant for sites loaded over the internet. This app
       // loads from your own computer, so one ~1 MB file (mostly React, React Router and

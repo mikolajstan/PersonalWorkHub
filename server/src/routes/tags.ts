@@ -10,9 +10,15 @@ import {
 } from "@workhub/shared";
 import type { Db } from "../db";
 import { defineRoute, type ApiContext } from "../http/route";
-import { createTag, getTag, listTags, setTagDeleted, updateTag } from "../services/tags";
+import {
+  createTag,
+  findTagByName,
+  getTag,
+  listTags,
+  setTagDeleted,
+  updateTag,
+} from "../services/tags";
 import { logChangeOf, logUpdate, named, type LoggedField } from "../services/change-log";
-import { nowIso } from "../lib/time";
 import { softDeleteRoutes } from "./soft-delete";
 
 export function tagRoutes(api: ApiContext, { db }: { db: Db }): void {
@@ -53,14 +59,10 @@ export function tagRoutes(api: ApiContext, { db }: { db: Db }): void {
       errors: { 409: "A tag with this name already exists." },
     },
     ({ body }) => {
-      const before = nowIso();
-      const item = createTag(db, body);
       // A deleted tag with the same name comes back instead of a new one.
-      logChangeOf(
-        "tag",
-        named(item.id, item.name),
-        item.createdAt >= before ? "Added" : "Restored",
-      );
+      const restored = findTagByName(db, body.name) !== undefined;
+      const item = createTag(db, body);
+      logChangeOf("tag", named(item.id, item.name), restored ? "Restored" : "Added");
       return item;
     },
   );
@@ -91,6 +93,7 @@ export function tagRoutes(api: ApiContext, { db }: { db: Db }): void {
     tag,
     noun: "tag",
     schema: TagSchema,
+    get: (id) => getTag(db, id),
     setDeleted: (id, deleted) => setTagDeleted(db, id, deleted),
     describe: (tag) => ({ name: `Tag "${tag.name}"` }),
     whatHappens: "It disappears from tasks until it's restored.",

@@ -41,6 +41,15 @@ export const NotificationSchema = z
     undoneAt: TimestampSchema.nullable().meta({
       description: "For something deleted: when it was restored through undoPath.",
     }),
+    purgedAt: TimestampSchema.nullable().meta({
+      description:
+        "For something deleted: when it was deleted permanently, so it can't be restored any more.",
+    }),
+    purgePath: z.string().nullable().meta({
+      description:
+        "For a deleted note or note entry that can still be restored: the API path that deletes it permanently, to DELETE.",
+      example: "/api/task-notes/3/permanently",
+    }),
   })
   .meta({ id: "Notification" });
 export type Notification = z.infer<typeof NotificationSchema>;

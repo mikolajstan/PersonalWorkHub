@@ -8,7 +8,6 @@ import {
   Stack,
   TagsInput,
   Text,
-  Textarea,
   TextInput,
   Title,
 } from "@mantine/core";
@@ -32,6 +31,7 @@ import { AgentField } from "./AgentField";
 import { AlertField } from "./AlertField";
 import { ClientProjectPicker } from "./ClientProjectPicker";
 import { DueDateField } from "./DueDateField";
+import { NoteFields } from "./TaskNotes";
 import { getNewTaskDefaults, useOpenTask, type NewTaskDefaults } from "./useOpenTask";
 
 /**
@@ -315,33 +315,24 @@ function DraftNotes({
       {notes.map((note, index) => (
         <Paper key={index} withBorder p="sm">
           <Stack gap="xs">
-            <Group gap="xs" wrap="nowrap" align="flex-end">
-              <TextInput
-                size="xs"
-                label="Label"
-                placeholder="Description, Access, What the client said…"
-                value={note.label}
-                onChange={(event) => update(index, { label: event.currentTarget.value })}
-                style={{ flex: 1 }}
-              />
-              <ActionIcon
-                variant="subtle"
-                color="gray"
-                onClick={() => onChange(notes.filter((_, i) => i !== index))}
-                aria-label={`Remove note ${note.label || index + 1}`}
-              >
-                <IconX size={16} />
-              </ActionIcon>
-            </Group>
-            <Textarea
-              size="xs"
-              aria-label={`${note.label || "Note"}: first entry`}
-              placeholder="What needs doing, what's wrong…"
-              description={index === 0 ? NOTE_HINT : undefined}
-              autosize
-              minRows={3}
-              value={note.body}
-              onChange={(event) => update(index, { body: event.currentTarget.value })}
+            <NoteFields
+              label={note.label}
+              body={note.body}
+              onChange={(changes) => update(index, changes)}
+              labelPlaceholder="Description, Access, What the client said…"
+              bodyPlaceholder="What needs doing, what's wrong…"
+              hint={NOTE_HINT}
+              rightSection={
+                <ActionIcon
+                  variant="subtle"
+                  color="gray"
+                  size="lg"
+                  onClick={() => onChange(notes.filter((_, i) => i !== index))}
+                  aria-label={`Remove note ${note.label || index + 1}`}
+                >
+                  <IconX size={16} />
+                </ActionIcon>
+              }
             />
           </Stack>
         </Paper>

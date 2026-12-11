@@ -20,7 +20,7 @@ import dayjs from "dayjs";
 import { useWindowEvent } from "@mantine/hooks";
 import { Fragment, useState } from "react";
 import { popUpId, UNREAD_ALERTS } from "../alerts/AlertWatcher";
-import { notificationsQuery, useReadAll, useUndo } from "../api/notifications";
+import { notificationsQuery, usePurge, useReadAll, useUndo } from "../api/notifications";
 import { useUpdateTask } from "../api/tasks";
 import { useOpenTask } from "../components/tasks/useOpenTask";
 import { formatDateTime, fromNow, notificationTitle } from "../lib/format";
@@ -218,22 +218,57 @@ function NotificationItem({
             </>
           )}
           {notification.undoPath &&
-            (notification.undoneAt ? (
+            (notification.purgedAt ? (
+              <Text size="xs" c="dimmed">
+                Deleted permanently {fromNow(notification.purgedAt)}
+              </Text>
+            ) : notification.undoneAt ? (
               <Text size="xs" c="dimmed">
                 Restored {fromNow(notification.undoneAt)}
               </Text>
             ) : (
-              <Button
-                size="compact-xs"
-                variant="default"
-                loading={undo.isPending}
-                onClick={() => undo.mutate(notification.undoPath!)}
-              >
-                Undo
-              </Button>
+              <>
+                <Button
+                  size="compact-xs"
+                  variant="default"
+                  loading={undo.isPending}
+                  onClick={() => undo.mutate(notification.undoPath!)}
+                >
+                  Undo
+                </Button>
+                {notification.purgePath && <PurgeButton purgePath={notification.purgePath} />}
+              </>
             ))}
         </Group>
       </Stack>
     </Group>
+  );
+}
+
+/**
+ * "Delete permanently", next to Undo for a deleted note or entry (#76). It can't be undone, so
+ * the first click asks, and a second one deletes.
+ */
+function PurgeButton({ purgePath }: { purgePath: string }) {
+  const purge = usePurge();
+  const [sure, setSure] = useState(false);
+  return sure ? (
+    <>
+      <Button
+        size="compact-xs"
+        color="red"
+        loading={purge.isPending}
+        onClick={() => purge.mutate(purgePath)}
+      >
+        Delete for good
+      </Button>
+      <Button size="compact-xs" variant="subtle" color="gray" onClick={() => setSure(false)}>
+        Keep
+      </Button>
+    </>
+  ) : (
+    <Button size="compact-xs" variant="subtle" color="red" onClick={() => setSure(true)}>
+      Delete permanently
+    </Button>
   );
 }

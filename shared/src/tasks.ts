@@ -42,6 +42,19 @@ export const ProgressSchema = z
   .meta({ id: "Progress" });
 export type Progress = z.infer<typeof ProgressSchema>;
 
+export const SubtaskProgressSchema = z
+  .object({
+    done: z.number().int().meta({ description: "Subtasks in a done status." }),
+    cancelled: z.number().int().meta({ description: "Subtasks in a cancelled status." }),
+    total: z.number().int().meta({ description: "All subtasks, cancelled ones included." }),
+  })
+  .meta({
+    id: "SubtaskProgress",
+    description:
+      "A cancelled subtask isn't done, and isn't left to do either: the app shows done out of total minus cancelled.",
+  });
+export type SubtaskProgress = z.infer<typeof SubtaskProgressSchema>;
+
 export const TaskSchema = z
   .object({
     id: IdSchema,
@@ -82,7 +95,7 @@ export const TaskSchema = z
 
     tags: z.array(TaskTagSchema),
     checklistProgress: ProgressSchema,
-    subtaskProgress: ProgressSchema.meta({ description: "Closed subtasks out of all subtasks." }),
+    subtaskProgress: SubtaskProgressSchema,
     isStuck: z.boolean().meta({
       description:
         "In a status that counts for stuck (in progress and waiting ones by default), with no status change for the number of days set in Settings (14 by default).",
@@ -312,7 +325,16 @@ export const TaskUpdateSchema = z
 export type TaskUpdate = z.infer<typeof TaskUpdateSchema>;
 
 /** Ready-made filters. The web app's tabs use them, and so can integrations. */
-export const TASK_VIEWS = ["open", "today", "upcoming", "stuck", "closed", "all"] as const;
+export const TASK_VIEWS = [
+  "open",
+  "today",
+  "upcoming",
+  "stuck",
+  "done",
+  "cancelled",
+  "closed",
+  "all",
+] as const;
 export type TaskView = (typeof TASK_VIEWS)[number];
 
 export const TASK_SORTS = [
@@ -330,7 +352,7 @@ export type TaskSort = (typeof TASK_SORTS)[number];
 export const TaskListQuerySchema = z.object({
   view: z.enum(TASK_VIEWS).optional().meta({
     description:
-      "open: in an open status (todo, in progress or waiting categories; the default); an open subtask of a closed task is listed on its own here. today: open and due today or earlier. upcoming: open and due in the next 7 days. stuck: in a status that counts for stuck, without a status change for the number of days set in Settings (14 by default). closed: in a done or cancelled status. all: everything.",
+      "open: in an open status (todo, in progress or waiting categories; the default); an open subtask of a closed task is listed on its own here. today: open and due today or earlier. upcoming: open and due in the next 7 days. stuck: in a status that counts for stuck, without a status change for the number of days set in Settings (14 by default). done: in a done status (not cancelled). cancelled: in a cancelled status. closed: in a done or cancelled status. all: everything.",
   }),
   status: z
     .union([TaskStatusSchema, z.array(TaskStatusSchema)])
@@ -366,7 +388,7 @@ export const TaskListQuerySchema = z.object({
   }),
   sort: z.enum(TASK_SORTS).optional().meta({
     description:
-      "smart (default): priority, then due date, then newest; a task counts as urgent as its most urgent open subtask (effectivePriority). position: the order subtasks have in the task panel. due: due date first. created, updated, ended: newest first. alert: earliest alert first. status_changed: longest without a status change first. The closed view sorts by end time unless set.",
+      "smart (default): priority, then due date, then newest; a task counts as urgent as its most urgent open subtask (effectivePriority). position: the order subtasks have in the task panel. due: due date first. created, updated, ended: newest first. alert: earliest alert first. status_changed: longest without a status change first. The done, cancelled and closed views sort by end time unless set.",
   }),
   limit: z.coerce.number().int().min(1).max(1000).optional().meta({ description: "Default 500." }),
   offset: z.coerce.number().int().min(0).optional(),

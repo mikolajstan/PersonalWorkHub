@@ -25,7 +25,10 @@ import { addChecklistItem, deleteChecklistItem, updateChecklistItem } from "../s
 import {
   addNoteEntry,
   createNote,
+  deleteNoteEntryPermanently,
+  deleteNotePermanently,
   getNote,
+  getNoteEntry,
   listTaskNotes,
   noteTaskId,
   setNoteDeleted,
@@ -33,7 +36,13 @@ import {
   updateNote,
   updateNoteEntry,
 } from "../services/notes";
-import { createTask, getTask, listTasks, updateTask } from "../services/tasks";
+import {
+  createTask,
+  deleteTaskPermanently,
+  getTask,
+  listTasks,
+  updateTask,
+} from "../services/tasks";
 import { softDeleteRoutes } from "./soft-delete";
 
 const bodyErrors = {
@@ -155,6 +164,24 @@ export function taskRoutes(api: ApiContext, { db }: { db: Db }): void {
     ({ params }) => deleteChecklistItem(db, params.id),
   );
 
+  defineRoute(
+    api,
+    {
+      method: "delete",
+      path: "/tasks/:id/permanently",
+      tag: "Tasks",
+      summary: "Delete a cancelled task permanently",
+      description:
+        "Tasks are cancelled, not deleted. A cancelled task that should never have been there (a test, a duplicate) can be removed for good: with its notes, checklist, history, notifications and subtasks, which must be cancelled too. It can't be restored. A subtask leaves a line in its parent's history.",
+      params: IdParamsSchema,
+      errors: {
+        400: "The task isn't cancelled (task_not_cancelled), or one of its subtasks isn't (subtasks_not_cancelled).",
+        404: "The task does not exist.",
+      },
+    },
+    ({ params }) => deleteTaskPermanently(db, params.id),
+  );
+
   // ---- Notes ----
 
   defineRoute(
@@ -228,7 +255,9 @@ export function taskRoutes(api: ApiContext, { db }: { db: Db }): void {
     tag: "Notes",
     noun: "note",
     schema: TaskNoteSchema,
+    get: (id) => getNote(db, id),
     setDeleted: (id, deleted) => setNoteDeleted(db, id, deleted),
+    purge: (id) => deleteNotePermanently(db, id),
     describe: (note) => ({ name: `Note "${note.label}"`, taskId: note.taskId }),
     whatHappens: "Its entries are hidden with it.",
   });
@@ -275,7 +304,9 @@ export function taskRoutes(api: ApiContext, { db }: { db: Db }): void {
     tag: "Notes",
     noun: "note entry",
     schema: TaskNoteEntrySchema,
+    get: (id) => getNoteEntry(db, id),
     setDeleted: (id, deleted) => setNoteEntryDeleted(db, id, deleted),
+    purge: (id) => deleteNoteEntryPermanently(db, id),
     describe: (entry) => ({ name: entryLabel(entry.body), taskId: noteTaskId(db, entry.noteId) }),
     whatHappens: "It disappears from its note.",
   });

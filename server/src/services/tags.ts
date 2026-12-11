@@ -35,7 +35,7 @@ export function getTag(db: DbOrTx, id: number): Tag {
 }
 
 /** Tag names are unique whatever the letter case: "seo" and "SEO" are the same tag. */
-function findByName(db: DbOrTx, name: string, exceptId?: number): TagRow | undefined {
+export function findTagByName(db: DbOrTx, name: string, exceptId?: number): TagRow | undefined {
   return db
     .select()
     .from(tags)
@@ -51,7 +51,7 @@ function findByName(db: DbOrTx, name: string, exceptId?: number): TagRow | undef
 /** Creates a tag. If a deleted tag has the same name, it is restored instead. */
 export function createTag(db: Db, input: TagCreate): Tag {
   return db.transaction((tx) => {
-    const existing = findByName(tx, input.name);
+    const existing = findTagByName(tx, input.name);
     if (existing && !existing.deletedAt) {
       conflict("tag_exists", `A tag named "${existing.name}" already exists`);
     }
@@ -75,7 +75,7 @@ export function updateTag(db: Db, id: number, input: TagUpdate): Tag {
   return db.transaction((tx) => {
     getTag(tx, id); // 404 if missing
     if (input.name !== undefined) {
-      const clash = findByName(tx, input.name, id);
+      const clash = findTagByName(tx, input.name, id);
       if (clash) conflict("tag_exists", `A tag named "${clash.name}" already exists`);
     }
     tx.update(tags)
@@ -104,7 +104,7 @@ export function setTagDeleted(db: DbOrTx, id: number, deleted: boolean): Tag {
 export function resolveTagIds(db: DbOrTx, names: string[]): number[] {
   const ids = new Set<number>();
   for (const name of names) {
-    const existing = findByName(db, name);
+    const existing = findTagByName(db, name);
     if (existing) {
       if (existing.deletedAt) {
         db.update(tags)

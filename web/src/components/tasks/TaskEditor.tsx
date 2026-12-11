@@ -34,7 +34,7 @@ import { useState, type ReactNode } from "react";
 import { useTags } from "../../api/tags";
 import { useUpdateTask } from "../../api/tasks";
 import { useStatuses } from "../../api/taskStatuses";
-import { formatDateTime, fromNow, taskLabel } from "../../lib/format";
+import { formatDateTime, fromNow, subtasksLeft, taskLabel } from "../../lib/format";
 import { useDraft } from "../../lib/useDraft";
 import { EditableText } from "../EditableText";
 import { Markdown } from "../Markdown";
@@ -42,6 +42,7 @@ import { AgentField } from "./AgentField";
 import { AlertField } from "./AlertField";
 import { ChecklistEditor } from "./ChecklistEditor";
 import { ClientProjectPicker } from "./ClientProjectPicker";
+import { DeleteTaskButton } from "./DeleteTaskButton";
 import { DueDateField } from "./DueDateField";
 import { StatusMenu } from "./StatusMenu";
 import { TaskDates } from "./TaskDates";
@@ -64,6 +65,7 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
   const tags = useTags();
   const statuses = useStatuses();
   const closed = isClosedCategory(task.statusCategory);
+  const cancelled = task.statusCategory === "cancelled";
 
   return (
     <Stack gap="lg">
@@ -144,7 +146,7 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
       </Section>
 
       {task.parentId === null && (
-        <Section title={`Subtasks ${progress(task.subtaskProgress)}`}>
+        <Section title={`Subtasks ${progress(subtasksLeft(task.subtaskProgress))}`}>
           <Stack gap={6}>
             {task.subtasks.length > 0 && (
               <Paper
@@ -185,16 +187,21 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
       <Divider />
       <Group justify="space-between">
         <Text size="xs" c="dimmed">
-          Tasks are never deleted. Cancel a task you don't need.
+          {cancelled
+            ? "A cancelled task can be deleted permanently, if it should never have been here."
+            : "Tasks aren't deleted. Cancel a task you don't need."}
         </Text>
         {closed ? (
-          <Button
-            variant="default"
-            leftSection={<IconArrowBackUp size={16} />}
-            onClick={() => save({ status: statuses.defaultKey("todo") })}
-          >
-            Reopen
-          </Button>
+          <Group gap="xs">
+            {cancelled && <DeleteTaskButton task={task} />}
+            <Button
+              variant="default"
+              leftSection={<IconArrowBackUp size={16} />}
+              onClick={() => save({ status: statuses.defaultKey("todo") })}
+            >
+              Reopen
+            </Button>
+          </Group>
         ) : (
           <Button
             variant="default"

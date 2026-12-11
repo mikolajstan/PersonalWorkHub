@@ -126,6 +126,7 @@ export function clientRoutes(api: ApiContext, { db }: { db: Db }): void {
     tag,
     noun: "client",
     schema: ClientSchema,
+    get: (id) => getClient(db, id),
     setDeleted: (id, deleted) => setClientDeleted(db, id, deleted),
     describe: (client) => ({ name: `Client "${client.name}"` }),
     whatHappens: "Its projects are hidden with it, and its tasks keep it.",

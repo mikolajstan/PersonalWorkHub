@@ -1,4 +1,4 @@
-import type { Notification, TaskPriority } from "@workhub/shared";
+import type { Notification, SubtaskProgress, TaskPriority } from "@workhub/shared";
 import dayjs from "dayjs";
 import relativeTime from "dayjs/plugin/relativeTime";
 
@@ -14,6 +14,21 @@ export const PRIORITY_COLORS: Record<TaskPriority, string> = {
 
 /** How a task is named in a list or a message: "#73 – Fix the header". */
 export const taskLabel = (id: number, title: string) => `#${id} – ${title}`;
+
+/**
+ * Subtasks done out of those still wanted: a cancelled subtask isn't done, and isn't left to do
+ * either, so it's out of both numbers (#69).
+ */
+export const subtasksLeft = ({ done, cancelled, total }: SubtaskProgress) => ({
+  done,
+  total: total - cancelled,
+});
+
+/** "2/3", as a task's row shows its subtasks. */
+export const subtaskCount = (progress: SubtaskProgress) => {
+  const { done, total } = subtasksLeft(progress);
+  return `${done}/${total}`;
+};
 
 /** A notification's title: an alert's is its task's, so it's named like the task. */
 export const notificationTitle = (notification: Notification) =>

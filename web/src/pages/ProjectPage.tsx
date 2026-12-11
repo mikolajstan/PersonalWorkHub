@@ -93,7 +93,8 @@ export function ProjectPage() {
                 size="xs"
                 data={[
                   { value: "open", label: "Open" },
-                  { value: "closed", label: "Done" },
+                  { value: "done", label: "Done" },
+                  { value: "cancelled", label: "Cancelled" },
                   { value: "all", label: "All" },
                 ]}
                 value={view}

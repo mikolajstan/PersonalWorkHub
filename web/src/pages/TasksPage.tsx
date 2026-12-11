@@ -34,7 +34,8 @@ const VIEWS: { value: TaskView; label: string; empty: string }[] = [
   { value: "today", label: "Today", empty: "Nothing due today or overdue." },
   { value: "upcoming", label: "Next 7 days", empty: "Nothing due in the next 7 days." },
   { value: "stuck", label: "Stuck", empty: "No stuck tasks. Nice." },
-  { value: "closed", label: "Done", empty: "No finished tasks yet." },
+  { value: "done", label: "Done", empty: "No finished tasks yet." },
+  { value: "cancelled", label: "Cancelled", empty: "No cancelled tasks." },
   { value: "all", label: "All", empty: "No tasks yet. Add one above." },
 ];
 

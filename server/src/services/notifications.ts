@@ -4,6 +4,7 @@ import {
   desc,
   eq,
   getTableColumns,
+  inArray,
   isNotNull,
   isNull,
   lte,
@@ -42,9 +43,16 @@ const canSnooze = sql<number>`exists (
     and t.status not in ('done', 'cancelled')
 )`;
 
+/** What can be deleted permanently from the bell: a deleted note or note entry (#76). */
+const PURGEABLE = /^\/api\/(task-notes|task-note-entries)\/\d+\/restore$/;
+
 const toApi = (row: NotificationRow & { canSnooze: number }): Notification => ({
   ...row,
   canSnooze: row.kind === "alert" && Boolean(row.canSnooze),
+  purgePath:
+    row.undoPath && PURGEABLE.test(row.undoPath) && !row.undoneAt && !row.purgedAt
+      ? row.undoPath.replace(/\/restore$/, "/permanently")
+      : null,
 });
 
 const selection = { ...getTableColumns(notifications), canSnooze };
@@ -191,6 +199,18 @@ export function markUndone(db: DbOrTx, undoPath: string): void {
   db.update(notifications)
     .set({ undoneAt: nowIso() })
     .where(and(eq(notifications.undoPath, undoPath), isNull(notifications.undoneAt)))
+    .run();
+}
+
+/**
+ * Something deleted was deleted permanently: its "deleted" notifications stop offering Undo and
+ * Delete permanently.
+ */
+export function markPurged(db: DbOrTx, undoPaths: string[]): void {
+  if (undoPaths.length === 0) return;
+  db.update(notifications)
+    .set({ purgedAt: nowIso() })
+    .where(and(inArray(notifications.undoPath, undoPaths), isNull(notifications.purgedAt)))
     .run();
 }
 

@@ -22,12 +22,14 @@ import {
   TASK_DATE_LABELS,
   type Color,
   type Progress,
+  type SubtaskProgress,
   type Task,
   type TaskChangeField,
   type TaskCreate,
   type TaskDateField,
   type TaskDetail,
   type TaskListFilters,
+  type TaskView,
   type TaskPriority,
   type TaskSort,
   type StatusCategory,
@@ -51,6 +53,7 @@ import {
 import { blankToNull, escapeLike } from "../lib/text";
 import { addDays, daysBefore, localDate, nowIso, toUtc } from "../lib/time";
 import { getSettings } from "./settings";
+import { logChangeOf } from "./change-log";
 import { requireActiveClient } from "./clients";
 import { badRequest, notFound } from "./errors";
 import { loadNotesOfTasks } from "./notes";
@@ -136,12 +139,14 @@ function toTasks(db: DbOrTx, rows: TaskRows, now = new Date()): Task[] {
     .all();
   for (const { taskId, total, done } of checklistRows) checklistByTask.set(taskId, { done, total });
 
-  const subtasksByTask = new Map<number, Progress>();
+  const subtasksByTask = new Map<number, SubtaskProgress>();
   const subtaskRows = db
     .select({
       parentId: tasks.parentId,
       total: sql<number>`count(*)`,
-      done: sql<number>`sum(case when ${statusIn(CLOSED_STATUS_CATEGORIES)} then 1 else 0 end)`,
+      // A cancelled subtask isn't done (#69): it's counted on its own.
+      done: sql<number>`sum(case when ${statusIn(["done"])} then 1 else 0 end)`,
+      cancelled: sql<number>`sum(case when ${statusIn(["cancelled"])} then 1 else 0 end)`,
       // The rank of the most urgent open subtask (0 = high), or null when none is open.
       openRank: sql<
         number | null
@@ -152,8 +157,8 @@ function toTasks(db: DbOrTx, rows: TaskRows, now = new Date()): Task[] {
     .groupBy(tasks.parentId)
     .all();
   const subtaskRankByTask = new Map<number, number>();
-  for (const { parentId, total, done, openRank } of subtaskRows) {
-    subtasksByTask.set(parentId!, { done, total });
+  for (const { parentId, total, done, cancelled, openRank } of subtaskRows) {
+    subtasksByTask.set(parentId!, { done, cancelled, total });
     if (openRank !== null) subtaskRankByTask.set(parentId!, openRank);
   }
 
@@ -176,7 +181,7 @@ function toTasks(db: DbOrTx, rows: TaskRows, now = new Date()): Task[] {
     parentTitle: row.parentTitle,
     tags: tagsByTask.get(row.task.id) ?? [],
     checklistProgress: checklistByTask.get(row.task.id) ?? none,
-    subtaskProgress: subtasksByTask.get(row.task.id) ?? none,
+    subtaskProgress: subtasksByTask.get(row.task.id) ?? { ...none, cancelled: 0 },
     isStuck: row.statusCountsForStuck && row.task.statusChangedAt <= stuckBefore,
   }));
 }
@@ -214,6 +219,9 @@ const SORTS: Record<TaskSort, SQL[]> = {
   status_changed: [asc(tasks.statusChangedAt), asc(tasks.id)],
 };
 
+/** Views of finished tasks, latest first unless asked otherwise. */
+const ENDED_VIEWS: readonly TaskView[] = ["done", "cancelled", "closed"];
+
 /** Lists tasks matching the filters. See TaskListQuerySchema for what each filter means. */
 export function listTasks(db: DbOrTx, filters: TaskListFilters): { items: Task[]; total: number } {
   const view = filters.view ?? "open";
@@ -243,6 +251,12 @@ export function listTasks(db: DbOrTx, filters: TaskListFilters): { items: Task[]
         statusCountsForStuck(),
         lte(tasks.statusChangedAt, daysBefore(getSettings(db).stuckAfterDays)),
       );
+      break;
+    case "done":
+      conditions.push(statusIn(["done"]));
+      break;
+    case "cancelled":
+      conditions.push(statusIn(["cancelled"]));
       break;
     case "closed":
       conditions.push(statusIn(CLOSED_STATUS_CATEGORIES));
@@ -300,7 +314,7 @@ export function listTasks(db: DbOrTx, filters: TaskListFilters): { items: Task[]
   }
 
   const where = and(...conditions);
-  const sort = filters.sort ?? (view === "closed" ? "ended" : "smart");
+  const sort = filters.sort ?? (ENDED_VIEWS.includes(view) ? "ended" : "smart");
   const rows = selectTasks(db)
     .where(where)
     .orderBy(...SORTS[sort])
@@ -840,4 +854,44 @@ function fieldChanges(
 /** Records that a task changed without touching its fields, e.g. when its checklist changes. */
 export function touchTask(db: DbOrTx, id: number): void {
   db.update(tasks).set({ updatedAt: nowIso() }).where(eq(tasks.id, id)).run();
+}
+
+/**
+ * Removes a cancelled task for good (#76), with its notes, checklist, history and subtasks, which
+ * must be cancelled too. Nothing else in the app is removed like this: it's for tasks that should
+ * never have been there, such as tests. A subtask leaves a line in its parent's history.
+ */
+export function deleteTaskPermanently(db: Db, id: number): void {
+  const removed = db.transaction((tx) => {
+    const task = getTask(tx, id);
+    if (task.statusCategory !== "cancelled") {
+      badRequest(
+        "task_not_cancelled",
+        "Only a cancelled task can be deleted permanently. Cancel it first.",
+      );
+    }
+    const open = task.subtasks.filter((subtask) => subtask.statusCategory !== "cancelled");
+    if (open.length > 0) {
+      badRequest(
+        "subtasks_not_cancelled",
+        `Its subtasks are deleted with it, so they must be cancelled too: ${open.map((subtask) => `#${subtask.id}`).join(", ")} isn't.`,
+      );
+    }
+    if (task.parentId !== null) {
+      touchTask(tx, task.parentId);
+      recordTaskEvent(tx, {
+        taskId: task.parentId,
+        type: "subtask_deleted",
+        fromValue: task.title,
+        createdAt: nowIso(),
+      });
+    }
+    // Notes, entries, checklist, tags, history, notifications and subtasks go with it (on delete
+    // cascade).
+    tx.delete(tasks).where(eq(tasks.id, id)).run();
+    return task;
+  });
+  const subtasks = removed.subtasks.length;
+  const withSubtasks = subtasks > 0 ? `, with ${subtasks} subtask${subtasks === 1 ? "" : "s"}` : "";
+  logChangeOf("task", `#${id} "${removed.title}"`, `Deleted permanently${withSubtasks}`);
 }
