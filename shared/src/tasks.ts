@@ -385,12 +385,10 @@ export const TaskListQuerySchema = z.object({
     description: "Only the subtasks of this task. They're listed without includeSubtasks.",
   }),
   tagId: IdQuerySchema.optional(),
-  q: z
-    .string()
-    .trim()
-    .max(200)
-    .optional()
-    .meta({ description: "Search in titles, and in the labels and entries of notes." }),
+  q: z.string().trim().max(200).optional().meta({
+    description:
+      'Search. Each word must match somewhere: the task\'s number ("42" or "#42"), title, client, project, tag names, status label, priority (high, medium, low), CRM link or external id, due date or alert date (as stored, "2026-12-15" or "12-15", or written "15.12", "15.12.2026", "15 Dec", "15 Dec 2026"), or a note\'s label or entries.',
+  }),
   includeSubtasks: z.enum(["true", "false"]).optional().meta({
     description:
       "Also list subtasks as their own rows. Off by default: then a subtask is listed only when its parent isn't in the view, e.g. a done subtask of an open task in view=done.",

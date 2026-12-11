@@ -10,6 +10,12 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 0.18.0 (2026-12-11)
+
+### Added
+
+- **The search finds more.** Besides titles and notes, it looks at the task's number (`42` or `#42`), client, project, tags, status, priority, CRM link and external id, due date and alert. Dates work as stored (`2026-12-15`, `12-15`) or as you'd write them (`15.12`, `15.12.2026`, `15 Dec`, `15 Dec 2026`). Every word has to match somewhere, so `garett waiting` finds Garett's waiting tasks; a search that found a task before still does. The search box's tooltip says what it looks in (#83).
+
 ## 0.17.0 (2026-12-11)
 
 ### Added

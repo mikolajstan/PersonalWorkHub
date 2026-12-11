@@ -7,6 +7,7 @@ import {
   Text,
   TextInput,
   Title,
+  Tooltip,
 } from "@mantine/core";
 import { useDebouncedValue, useLocalStorage, useMediaQuery } from "@mantine/hooks";
 import { IconSearch } from "@tabler/icons-react";
@@ -41,6 +42,10 @@ const VIEWS: { value: TaskView; label: string; empty: string }[] = [
 
 /** Views where subtasks matter on their own (they have their own due dates and status). */
 const VIEWS_WITH_SUBTASKS: TaskView[] = ["today", "upcoming", "stuck"];
+
+/** What the search box looks in, as its tooltip says (q in GET /api/tasks). */
+const SEARCH_HELP =
+  "Finds tasks by number (#42), title, client, project, tags, status, priority, CRM link, due date or alert (2026-12-15, 15.12, 15 Dec) and notes. Every word has to match.";
 
 export function TasksPage() {
   // The view is kept in the address (/tasks?view=stuck), so other pages, like the dashboard,
@@ -142,13 +147,16 @@ export function TasksPage() {
       </Group>
 
       <Group gap="xs" grow preventGrowOverflow={false} wrap="wrap">
-        <TextInput
-          placeholder="Search"
-          leftSection={<IconSearch size={16} />}
-          value={search}
-          onChange={(event) => setSearch(event.currentTarget.value)}
-          miw={160}
-        />
+        <Tooltip label={SEARCH_HELP} multiline w={300} openDelay={500}>
+          <TextInput
+            placeholder="Search"
+            leftSection={<IconSearch size={16} />}
+            value={search}
+            onChange={(event) => setSearch(event.currentTarget.value)}
+            miw={160}
+            aria-description={SEARCH_HELP}
+          />
+        </Tooltip>
         <Select
           placeholder="All groups"
           data={(groups.data ?? []).map((g) => ({ value: String(g.id), label: g.name }))}

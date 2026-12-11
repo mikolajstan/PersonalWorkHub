@@ -529,6 +529,42 @@ describe("listing tasks", () => {
     expect(titles(await api().get("/api/tasks?q=netivo"))).toEqual(["Netivo work"]);
   });
 
+  it("searches the number, client, project, tags, status, priority, link and dates too", async () => {
+    const { body: garett } = await api().post("/api/clients").send({ name: "Garett", groupId: 1 });
+    const { body: shop } = await api()
+      .post("/api/projects")
+      .send({ clientId: garett.id, name: "Webshop" });
+    const header = await createTask({
+      title: "Fix the header",
+      clientId: garett.id,
+      projectId: shop.id,
+      tags: ["Bug"],
+      status: "waiting",
+      priority: "high",
+      externalUrl: "https://crm.example.com/deal/77",
+      dueDate: "2027-03-15",
+    });
+    await createTask({ title: "Write the offer", remindAt: "2099-06-02T09:00:00+02:00" });
+    await createTask({ title: "Something else" });
+    const search = async (q: string) =>
+      titles(await api().get(`/api/tasks?q=${encodeURIComponent(q)}`));
+
+    expect(await search(`#${header.id}`)).toEqual(["Fix the header"]);
+    expect(await search("garett")).toEqual(["Fix the header"]);
+    expect(await search("webshop")).toEqual(["Fix the header"]);
+    expect(await search("bug")).toEqual(["Fix the header"]);
+    expect(await search("waiting")).toEqual(["Fix the header"]);
+    expect(await search("high")).toEqual(["Fix the header"]);
+    expect(await search("crm.example")).toEqual(["Fix the header"]);
+    expect(await search("2027-03")).toEqual(["Fix the header"]);
+    expect(await search("15.03")).toEqual(["Fix the header"]);
+    expect(await search("15 Mar 2027")).toEqual(["Fix the header"]);
+    expect(await search("2.6.2099")).toEqual(["Write the offer"]);
+    // Every word must match, each anywhere.
+    expect(await search("garett waiting")).toEqual(["Fix the header"]);
+    expect(await search("garett offer")).toEqual([]);
+  });
+
   it("filters by several statuses at once", async () => {
     await createTask({ title: "A", status: "waiting" });
     await createTask({ title: "B", status: "done" });
