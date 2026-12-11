@@ -34,7 +34,7 @@ import { useState, type ReactNode } from "react";
 import { useTags } from "../../api/tags";
 import { useUpdateTask } from "../../api/tasks";
 import { useStatuses } from "../../api/taskStatuses";
-import { formatDateTime, fromNow } from "../../lib/format";
+import { formatDateTime, fromNow, taskLabel } from "../../lib/format";
 import { useDraft } from "../../lib/useDraft";
 import { EditableText } from "../EditableText";
 import { Markdown } from "../Markdown";
@@ -72,7 +72,7 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
           <Text size="xs" c="dimmed">
             Subtask of{" "}
             <Anchor size="xs" component="button" onClick={() => openTask(task.parent!.id)}>
-              {task.parent.title}
+              {taskLabel(task.parent.id, task.parent.title)}
             </Anchor>
           </Text>
         )}

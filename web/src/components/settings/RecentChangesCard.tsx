@@ -76,7 +76,7 @@ export function RecentChangesCard() {
                       style={{ overflowWrap: "anywhere" }}
                     >
                       <Text span c="dimmed" size="sm">
-                        #{item.taskId}
+                        #{item.taskId} –
                       </Text>{" "}
                       {item.taskTitle}
                     </Anchor>

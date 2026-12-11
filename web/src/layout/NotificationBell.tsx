@@ -23,7 +23,7 @@ import { popUpId, UNREAD_ALERTS } from "../alerts/AlertWatcher";
 import { notificationsQuery, useReadAll, useUndo } from "../api/notifications";
 import { useUpdateTask } from "../api/tasks";
 import { useOpenTask } from "../components/tasks/useOpenTask";
-import { formatDateTime, fromNow } from "../lib/format";
+import { formatDateTime, fromNow, notificationTitle } from "../lib/format";
 
 /** How many notifications the list shows at first, and how many more "Show older" adds. */
 const PAGE = 30;
@@ -180,7 +180,7 @@ function NotificationItem({
       <Stack gap={4} style={{ flex: 1, minWidth: 0 }}>
         <Group gap={6} wrap="nowrap" align="flex-start" justify="space-between">
           <Text size="sm" fw={unread ? 600 : 500} style={{ overflowWrap: "anywhere" }}>
-            {notification.title}
+            {notificationTitle(notification)}
           </Text>
           {unread && (
             <Box

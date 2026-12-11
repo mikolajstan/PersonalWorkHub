@@ -3,10 +3,12 @@ import {
   Affix,
   Button,
   Group,
+  Paper,
   Select,
   Stack,
   TagsInput,
   Text,
+  Textarea,
   TextInput,
   Title,
 } from "@mantine/core";
@@ -24,6 +26,7 @@ import { useNavigate } from "react-router";
 import { useProjects } from "../../api/clients";
 import { useTags } from "../../api/tags";
 import { useCreateTask, useTask } from "../../api/tasks";
+import { taskLabel } from "../../lib/format";
 import { useStatuses } from "../../api/taskStatuses";
 import { AgentField } from "./AgentField";
 import { AlertField } from "./AlertField";
@@ -83,11 +86,21 @@ interface Draft {
   externalUrl: string;
   agentAllowed: boolean;
   checklist: string[];
+  notes: DraftNote[];
 }
+
+/** A note for a task that doesn't exist yet: its label and first entry. */
+interface DraftNote {
+  label: string;
+  body: string;
+}
+
+/** What a new task's notes start with: most tasks begin with a description of the work. */
+const FIRST_NOTE: DraftNote = { label: "Description", body: "" };
 
 /**
  * The New task panel: the same fields as a task's panel, but nothing is saved until "Add task".
- * The panel then turns into the new task's own panel, for notes and subtasks.
+ * The panel then turns into the new task's own panel, for subtasks and more notes.
  *
  * Opened from a task's Subtasks section, it adds a subtask: it starts with the parent's client
  * and project, and after "Add subtask" it goes back to the parent's panel, which lists it.
@@ -111,6 +124,7 @@ export function NewTaskForm() {
       externalUrl: "",
       agentAllowed: false,
       checklist: [],
+      notes: [FIRST_NOTE],
     };
   });
   const change = (changes: Partial<Draft>) => setDraft((current) => ({ ...current, ...changes }));
@@ -149,6 +163,10 @@ export function NewTaskForm() {
       externalUrl: draft.externalUrl.trim() || null,
       agentAllowed: draft.agentAllowed,
       checklist: draft.checklist,
+      // Notes left empty aren't sent; one with text but no label gets a plain one.
+      notes: draft.notes
+        .filter((note) => note.body.trim())
+        .map((note) => ({ label: note.label.trim() || "Note", body: note.body.trim() })),
     };
     createTask
       .mutateAsync(body)
@@ -170,7 +188,7 @@ export function NewTaskForm() {
           <Text size="sm" c="dimmed">
             Subtask of{" "}
             <Text span fw={600} c="var(--mantine-color-text)">
-              {parent.data?.title ?? `task #${parentId}`}
+              {parent.data ? taskLabel(parentId, parent.data.title) : `task #${parentId}`}
             </Text>
           </Text>
         )}
@@ -244,6 +262,10 @@ export function NewTaskForm() {
           onChange={(agentAllowed) => change({ agentAllowed })}
         />
 
+        <Section title="Notes">
+          <DraftNotes notes={draft.notes} onChange={(notes) => change({ notes })} />
+        </Section>
+
         <Section title="Checklist">
           <DraftChecklist lines={draft.checklist} onChange={(checklist) => change({ checklist })} />
         </Section>
@@ -251,7 +273,7 @@ export function NewTaskForm() {
         <Text size="sm" c="dimmed">
           {parentId !== null
             ? "Nothing is saved until you add the subtask. Then you're back in its parent task."
-            : "Nothing is saved until you add the task. Notes and subtasks can be added right after."}
+            : "Nothing is saved until you add the task. Subtasks can be added right after."}
         </Text>
         <Group>
           <Button type="submit" disabled={!draft.title.trim()} loading={createTask.isPending}>
@@ -273,6 +295,71 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
     </Stack>
   );
 }
+
+/**
+ * Notes for a task that doesn't exist yet, sent with it: a "Description" to start with, and
+ * more with "Add a note". Each is a label and its first entry, like "Add a note" on a task.
+ */
+function DraftNotes({
+  notes,
+  onChange,
+}: {
+  notes: DraftNote[];
+  onChange: (notes: DraftNote[]) => void;
+}) {
+  const update = (index: number, changes: Partial<DraftNote>) =>
+    onChange(notes.map((note, i) => (i === index ? { ...note, ...changes } : note)));
+
+  return (
+    <Stack gap="sm">
+      {notes.map((note, index) => (
+        <Paper key={index} withBorder p="sm">
+          <Stack gap="xs">
+            <Group gap="xs" wrap="nowrap" align="flex-end">
+              <TextInput
+                size="xs"
+                label="Label"
+                placeholder="Description, Access, What the client said…"
+                value={note.label}
+                onChange={(event) => update(index, { label: event.currentTarget.value })}
+                style={{ flex: 1 }}
+              />
+              <ActionIcon
+                variant="subtle"
+                color="gray"
+                onClick={() => onChange(notes.filter((_, i) => i !== index))}
+                aria-label={`Remove note ${note.label || index + 1}`}
+              >
+                <IconX size={16} />
+              </ActionIcon>
+            </Group>
+            <Textarea
+              size="xs"
+              aria-label={`${note.label || "Note"}: first entry`}
+              placeholder="What needs doing, what's wrong…"
+              description={index === 0 ? NOTE_HINT : undefined}
+              autosize
+              minRows={3}
+              value={note.body}
+              onChange={(event) => update(index, { body: event.currentTarget.value })}
+            />
+          </Stack>
+        </Paper>
+      ))}
+      <Button
+        variant="light"
+        size="xs"
+        w="fit-content"
+        leftSection={<IconPlus size={14} />}
+        onClick={() => onChange([...notes, { label: "", body: "" }])}
+      >
+        Add a note
+      </Button>
+    </Stack>
+  );
+}
+
+const NOTE_HINT = "Markdown works: **bold**, lists, links… A note left empty isn't added.";
 
 /** Checklist lines for a task that doesn't exist yet: they're sent with it. */
 function DraftChecklist({

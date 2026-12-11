@@ -205,10 +205,19 @@ export function recordError(
       kind: "error",
       title: "That didn't work",
       message: `${input.message} (${input.request})`,
-      taskId: input.taskId ?? null,
+      taskId: input.taskId != null && taskExists(db, input.taskId) ? input.taskId : null,
       createdAt: now,
       poppedUpAt: now,
       readAt: now,
     })
     .run();
+}
+
+/**
+ * Whether a task with this id is in the database, deleted or not. A refused change to a task that
+ * doesn't exist (PATCH /tasks/99) is still recorded, only without a link to the task: the link
+ * must point to a real task.
+ */
+function taskExists(db: DbOrTx, id: number): boolean {
+  return db.select({ id: tasks.id }).from(tasks).where(eq(tasks.id, id)).get() !== undefined;
 }

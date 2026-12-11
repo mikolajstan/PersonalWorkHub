@@ -57,13 +57,13 @@ Defaults work out of the box. To change them, copy `.env.example` to `.env` and 
 The server log has one line per entry: the date and time, a level, what the entry is about (its kind, such as `Task`, `Client`, `Settings` or `Request`) and the message, for example:
 
 ```
-[2026-12-10 21:30:12] INFO  Task     #24 "Fix the header": Status changed from To do to Waiting
+[2026-12-10 21:30:12] INFO  Task     #24 "Fix the header": Status changed from To do to Waiting (by the app)
 [2026-12-10 21:30:14] WARN  Request  POST /api/task-notes/99/entries 404 not_found: Note 99 does not exist (2.1 ms, by curl/8.7.1)
 ```
 
 It goes to the terminal (in colour) and to one file per day in `data/logs` (`workhub-2026-12-10.log`). Files older than 14 days are deleted; **Settings → Server log** changes the number of days. The same page lists the latest changes to tasks.
 
-By default the log has every change, in words (to tasks, clients, projects, groups, tags, statuses and the settings), and every request the API refuses or fails on, with the reason and who sent it (the app, or a program such as claude's `curl`). The requests that went fine are debug entries: switch them on to see each request with its time, the size of the answer and who sent it, the health checks the app makes all day, and what each change sent. Switch debug on and off in **Settings → Server log** while the app runs; that lasts until the server restarts. To start with it on, set `LOG_LEVEL=debug` in `.env`. [docs/spec.md](docs/spec.md) (section 7, Server log) has the details.
+By default the log has every change, in words (to tasks, clients, projects, groups, tags, statuses and the settings), with who made it (the app, an agent and the task it works on, or another program), and every request the API refuses or fails on, with the reason and who sent it (the app, or a program such as claude's `curl`). The requests that went fine are debug entries: switch them on to see each request with its time, the size of the answer and who sent it, the health checks the app makes all day, and what each change sent. Switch debug on and off in **Settings → Server log** while the app runs; that lasts until the server restarts. To start with it on, set `LOG_LEVEL=debug` in `.env`. [docs/spec.md](docs/spec.md) (section 7, Server log) has the details.
 
 In `.env`, `LOG_DIR` moves the log files (empty turns them off).
 

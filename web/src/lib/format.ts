@@ -1,4 +1,4 @@
-import type { TaskPriority } from "@workhub/shared";
+import type { Notification, TaskPriority } from "@workhub/shared";
 import dayjs from "dayjs";
 import relativeTime from "dayjs/plugin/relativeTime";
 
@@ -11,6 +11,15 @@ export const PRIORITY_COLORS: Record<TaskPriority, string> = {
   medium: "orange",
   high: "red",
 };
+
+/** How a task is named in a list or a message: "#73 – Fix the header". */
+export const taskLabel = (id: number, title: string) => `#${id} – ${title}`;
+
+/** A notification's title: an alert's is its task's, so it's named like the task. */
+export const notificationTitle = (notification: Notification) =>
+  notification.kind === "alert" && notification.taskId !== null
+    ? taskLabel(notification.taskId, notification.title)
+    : notification.title;
 
 /** Today's date on this computer, e.g. "2026-11-29". */
 export const todayDate = () => dayjs().format("YYYY-MM-DD");

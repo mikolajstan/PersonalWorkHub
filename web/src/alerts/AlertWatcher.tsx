@@ -8,7 +8,7 @@ import { useEffect } from "react";
 import { claimPopUp, notificationsQuery, useMarkRead } from "../api/notifications";
 import { tasksQuery, useUpdateTask } from "../api/tasks";
 import { useOpenTask } from "../components/tasks/useOpenTask";
-import { todayDate } from "../lib/format";
+import { notificationTitle, todayDate } from "../lib/format";
 import { useNow } from "../lib/useNow";
 
 /** How often the watcher asks the API for new alerts, so an alert comes at most this late. */
@@ -122,7 +122,7 @@ function showAlert(alert: Notification, actions: AlertActions) {
     id,
     color: "blue",
     icon: <IconBell size={18} />,
-    title: alert.title,
+    title: notificationTitle(alert),
     autoClose: false,
     onClose: actions.read,
     message: (
@@ -154,7 +154,7 @@ function showAlert(alert: Notification, actions: AlertActions) {
   // On the computer too, if you allowed notifications (Settings): this one shows even when the
   // tab is hidden behind other windows. Clicking it brings the app forward with the task open.
   if ("Notification" in window && Notification.permission === "granted") {
-    const notification = new Notification(alert.title, {
+    const notification = new Notification(notificationTitle(alert), {
       body: alert.message || "Alert from Work Hub",
       tag: `workhub-alert-${alert.id}`,
     });

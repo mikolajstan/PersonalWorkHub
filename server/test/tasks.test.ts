@@ -75,6 +75,35 @@ describe("creating tasks", () => {
     expect(task.checklistProgress).toEqual({ done: 0, total: 2 });
     expect(task.tags.map((tag: { name: string }) => tag.name)).toEqual(["SEO", "urgent"]);
   });
+
+  it("can start with notes, as part of Created", async () => {
+    const task = await createTask({
+      title: "Fix the header",
+      notes: [
+        { label: "Description", body: "  It overlaps the logo on phones.  " },
+        { label: "Access", body: "FTP in the passport" },
+      ],
+    });
+    expect(
+      task.notes.map((note: { label: string; position: number; entries: { body: string }[] }) => [
+        note.label,
+        note.position,
+        note.entries.map((entry) => entry.body),
+      ]),
+    ).toEqual([
+      ["Description", 1, ["It overlaps the logo on phones."]],
+      ["Access", 2, ["FTP in the passport"]],
+    ]);
+    expect(task.events.map((event: { type: string }) => event.type)).toEqual(["created"]);
+  });
+
+  it("refuses a note without a label or text", async () => {
+    await api()
+      .post("/api/tasks")
+      .send({ title: "Fix", notes: [{ label: "Description", body: " " }] })
+      .expect(400);
+    expect((await api().get("/api/tasks").expect(200)).body.total).toBe(0);
+  });
 });
 
 describe("status changes", () => {

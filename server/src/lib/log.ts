@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { createWriteStream, mkdirSync, readdirSync, rmSync, type WriteStream } from "node:fs";
 import path from "node:path";
 import { inspect, styleText } from "node:util";
@@ -8,7 +9,7 @@ import { addDays, localDate } from "./time";
  * The server log. Each entry is one line: the local date and time, a level, what the entry is
  * about (its kind), then the message:
  *
- *   [2026-12-10 21:30:12] INFO  Task     #24 "Fix the header": Status changed from To do to Waiting
+ *   [2026-12-10 21:30:12] INFO  Task     #24 "Fix the header": Status changed from To do to Waiting (by the app)
  *   [2026-12-10 21:30:14] WARN  Request  POST /api/task-notes/99/entries 404 not_found: …
  *   [2026-12-10 21:30:15] DEBUG Request  GET /api/health 200 (0.3 ms, 52 B, the app)
  *
@@ -109,9 +110,22 @@ export function isChangeLogging(): boolean {
   return logChanges;
 }
 
-/** A change that was saved, in words, e.g. `Client #3 "Acme": Name changed from …`. */
+/** Who sent the request being handled, for logChange. */
+const currentSender = new AsyncLocalStorage<string>();
+
+/** Runs `fn` (the rest of a request) knowing who sent it: see http/sender.ts. */
+export function runWithSender<T>(sender: string, fn: () => T): T {
+  return currentSender.run(sender, fn);
+}
+
+/**
+ * A change that was saved, in words, with who made it when a request did:
+ * `Client #3 "Acme": Name changed from … (by claude-agent (task #72))`.
+ */
 export function logChange(kind: LogKind, message: string): void {
-  if (logChanges) write("info", kind, message);
+  if (!logChanges) return;
+  const sender = currentSender.getStore();
+  write("info", kind, sender ? `${message} (by ${sender})` : message);
 }
 
 function write(entryLevel: EntryLevel, kind: LogKind, message: string, error?: unknown): void {

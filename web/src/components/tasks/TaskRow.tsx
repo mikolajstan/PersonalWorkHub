@@ -35,6 +35,7 @@ import {
   formatDate,
   formatDateTime,
   PRIORITY_COLORS,
+  taskLabel,
 } from "../../lib/format";
 import { StatusMenu } from "./StatusMenu";
 import classes from "./TaskList.module.css";
@@ -100,7 +101,7 @@ export function TaskRow({
       <Group key="parent" gap={4} c="dimmed" wrap="nowrap" miw={0}>
         <IconSubtask size={12} style={{ flexShrink: 0 }} />
         <Text size="xs" truncate>
-          Subtask of {task.parentTitle}
+          Subtask of {taskLabel(task.parentId!, task.parentTitle)}
         </Text>
       </Group>
     ),
@@ -233,6 +234,9 @@ export function TaskRow({
                   />
                 </Tooltip>
               )}
+              <Text span inherit c="dimmed" fw={400}>
+                #{task.id} –
+              </Text>{" "}
               {task.title}
               {urgentSubtask && !closed && (
                 <Tooltip label="Sorted by its most urgent open subtask">

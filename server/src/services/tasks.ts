@@ -565,7 +565,7 @@ export function createTask(db: Db, input: TaskCreate): TaskDetail {
         createdAt: now,
       });
     }
-    // Tags and checklist steps sent with a new task are part of "Created", not changes.
+    // Tags, checklist steps and notes sent with a new task are part of "Created", not changes.
     if (input.tags?.length) setTaskTags(tx, row.id, input.tags);
     if (input.checklist?.length) {
       tx.insert(checklistItems)
@@ -574,6 +574,22 @@ export function createTask(db: Db, input: TaskCreate): TaskDetail {
         )
         .run();
     }
+    input.notes?.forEach((note, index) => {
+      const { id: noteId } = tx
+        .insert(taskNotes)
+        .values({
+          taskId: row.id,
+          label: note.label,
+          position: index + 1,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .returning({ id: taskNotes.id })
+        .get();
+      tx.insert(taskNoteEntries)
+        .values({ noteId, body: note.body, createdAt: now, updatedAt: now })
+        .run();
+    });
     return row.id;
   });
   return getTask(db, id);
