@@ -20,6 +20,7 @@ import {
   isClosedCategory,
   OPEN_STATUS_CATEGORIES,
   TASK_DATE_FIELDS,
+  TASK_PRIORITIES,
   TASK_DATE_LABELS,
   type Color,
   type Progress,
@@ -52,6 +53,7 @@ import {
   taskStatuses,
   taskTags,
 } from "../db/schema";
+import { searchTerms, type SearchTerm } from "../lib/search";
 import { blankToNull, escapeLike } from "../lib/text";
 import { addDays, daysBefore, localDate, nowIso, toUtc } from "../lib/time";
 import { getSettings } from "./settings";
@@ -253,6 +255,70 @@ const SORTS: Record<TaskSort, SQL[]> = {
   status_changed: [asc(tasks.statusChangedAt), asc(tasks.id)],
 };
 
+/**
+ * Whether a task matches one word of a search: its number, title, client, project, tags, status,
+ * priority, CRM link or external id, due date or alert date, or a note (its label or an entry;
+ * deleted ones don't count). Subqueries rather than joins, so the count of matches can use it too.
+ */
+function matchesSearch(db: DbOrTx, term: SearchTerm): SQL {
+  const pattern = `%${escapeLike(term.text)}%`;
+  const like = (column: SQLWrapper) => sql`${column} like ${pattern} escape '\\'`;
+  const one = { one: sql`1` };
+  const inNotes = db
+    .select(one)
+    .from(taskNotes)
+    .leftJoin(
+      taskNoteEntries,
+      and(eq(taskNoteEntries.noteId, taskNotes.id), isNull(taskNoteEntries.deletedAt)),
+    )
+    .where(
+      and(
+        eq(taskNotes.taskId, tasks.id),
+        isNull(taskNotes.deletedAt),
+        or(like(taskNotes.label), like(taskNoteEntries.body)),
+      ),
+    );
+  const inClient = db
+    .select(one)
+    .from(clients)
+    .where(and(eq(clients.id, tasks.clientId), like(clients.name)));
+  const inProject = db
+    .select(one)
+    .from(projects)
+    .where(and(eq(projects.id, tasks.projectId), like(projects.name)));
+  const inTags = db
+    .select(one)
+    .from(taskTags)
+    .innerJoin(tags, eq(tags.id, taskTags.tagId))
+    .where(and(eq(taskTags.taskId, tasks.id), isNull(tags.deletedAt), like(tags.name)));
+  const inStatus = db
+    .select(one)
+    .from(taskStatuses)
+    .where(and(eq(taskStatuses.key, tasks.status), like(taskStatuses.label)));
+  // The alert as the local date it falls on, like the due date.
+  const alertDate = sql`date(${tasks.remindAt}, 'localtime')`;
+  const word = term.text.toLowerCase();
+
+  return or(
+    term.id !== undefined ? eq(tasks.id, term.id) : undefined,
+    like(tasks.title),
+    like(tasks.externalUrl),
+    like(tasks.externalId),
+    like(tasks.dueDate),
+    like(alertDate),
+    term.date ? sql`${tasks.dueDate} like ${`%${term.date}`}` : undefined,
+    term.date ? sql`${alertDate} like ${`%${term.date}`}` : undefined,
+    (TASK_PRIORITIES as readonly string[]).includes(word) && word !== "none"
+      ? eq(tasks.priority, word as TaskPriority)
+      : undefined,
+    exists(inClient),
+    exists(inProject),
+    exists(inTags),
+    exists(inStatus),
+    exists(inNotes),
+  )!;
+}
+
 /** Lists tasks matching the filters. See TaskListQuerySchema for what each filter means. */
 export function listTasks(db: DbOrTx, filters: TaskListFilters): { items: Task[]; total: number } {
   const view = filters.view ?? "open";
@@ -315,24 +381,8 @@ export function listTasks(db: DbOrTx, filters: TaskListFilters): { items: Task[]
     );
   }
   if (filters.q) {
-    const pattern = `%${escapeLike(filters.q)}%`;
-    const like = (column: SQLWrapper) => sql`${column} like ${pattern} escape '\\'`;
-    // A note matches by its label or by one of its entries; deleted ones don't count.
-    const inNotes = db
-      .select({ one: sql`1` })
-      .from(taskNotes)
-      .leftJoin(
-        taskNoteEntries,
-        and(eq(taskNoteEntries.noteId, taskNotes.id), isNull(taskNoteEntries.deletedAt)),
-      )
-      .where(
-        and(
-          eq(taskNotes.taskId, tasks.id),
-          isNull(taskNotes.deletedAt),
-          or(like(taskNotes.label), like(taskNoteEntries.body)),
-        ),
-      );
-    conditions.push(or(like(tasks.title), exists(inNotes)));
+    // Every word must match somewhere: "garett waiting" finds Garett's waiting tasks.
+    for (const term of searchTerms(filters.q)) conditions.push(matchesSearch(db, term));
   }
   if (filters.hasAlert === "true") conditions.push(isNotNull(tasks.remindAt));
   if (filters.hasAlert === "false") conditions.push(isNull(tasks.remindAt));
