@@ -349,6 +349,8 @@ export const settings = sqliteTable(
     stuckAfterDays: integer("stuck_after_days").notNull().default(DEFAULT_STUCK_AFTER_DAYS),
     logRetentionDays: integer("log_retention_days").notNull().default(DEFAULT_LOG_RETENTION_DAYS),
     terminalEnabled: integer("terminal_enabled", { mode: "boolean" }).notNull().default(true),
+    /** How agents work on a task (Markdown). null: the built-in text, agent-guidelines.md. */
+    agentGuidelines: text("agent_guidelines"),
     updatedAt: text("updated_at")
       .notNull()
       .default(now)

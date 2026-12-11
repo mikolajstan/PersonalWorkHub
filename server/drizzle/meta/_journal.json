@@ -85,6 +85,13 @@
       "when": 1796941848732,
       "tag": "0011_terminal",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1796990623664,
+      "tag": "0012_agent_guidelines",
+      "breakpoints": true
     }
   ]
 }

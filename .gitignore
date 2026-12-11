@@ -23,3 +23,8 @@ Thumbs.db
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# Claude Code: the repository's skills are shared, local settings aren't
+!.claude/
+.claude/*
+!.claude/skills/

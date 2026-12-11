@@ -1,9 +1,16 @@
+import { readFileSync } from "node:fs";
 import { eq } from "drizzle-orm";
 import type { Settings, SettingsUpdate } from "@workhub/shared";
 import type { DbOrTx } from "../db";
 import { settings } from "../db/schema";
 import { getLogLevel, setLogLevel, setLogRetentionDays } from "../lib/log";
 import { nowIso } from "../lib/time";
+
+/** The agent guidelines until you change them in Settings. */
+export const DEFAULT_AGENT_GUIDELINES = readFileSync(
+  new URL("./agent-guidelines.md", import.meta.url),
+  "utf8",
+);
 
 /**
  * The app's settings. They live in one row, created with its defaults by migration 0004, except
@@ -17,6 +24,8 @@ export function getSettings(db: DbOrTx): Settings {
     logLevel: getLogLevel(),
     logRetentionDays: row.logRetentionDays,
     terminalEnabled: row.terminalEnabled,
+    agentGuidelines: row.agentGuidelines ?? DEFAULT_AGENT_GUIDELINES,
+    agentGuidelinesDefault: row.agentGuidelines === null,
     updatedAt: row.updatedAt,
   };
 }
@@ -24,6 +33,11 @@ export function getSettings(db: DbOrTx): Settings {
 export function updateSettings(db: DbOrTx, input: SettingsUpdate): Settings {
   // The log level isn't stored: it lives in the running server, and starts again from .env.
   const { logLevel, ...stored } = input;
+  // Empty, or the built-in text itself, means the built-in text: it then follows the app's updates.
+  if (stored.agentGuidelines !== undefined) {
+    const text = stored.agentGuidelines?.trim() ?? "";
+    stored.agentGuidelines = text && text !== DEFAULT_AGENT_GUIDELINES.trim() ? text : null;
+  }
   if (logLevel) setLogLevel(logLevel, { announce: true });
   if (Object.keys(stored).length > 0) {
     db.update(settings)
