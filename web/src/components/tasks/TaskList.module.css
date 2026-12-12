@@ -3,8 +3,26 @@
   border-top: 1px solid var(--mantine-color-default-border);
 }
 
+/* A row lights up under the pointer: a faint tint of the primary colour, so it differs from the
+   grey band of subtasks shown under their parent, and from the stronger tint of the open task. Not
+   on a touch screen, where a tap would leave it lit. */
+.row {
+  transition: background-color 100ms ease;
+}
+
+@media (hover: hover) {
+  .row:hover {
+    background-color: color-mix(in srgb, var(--mantine-primary-color-filled) 8%, transparent);
+  }
+
+  :where([data-mantine-color-scheme="dark"]) .row:hover {
+    background-color: color-mix(in srgb, var(--mantine-primary-color-filled) 12%, transparent);
+  }
+}
+
 /* The task that's open in the panel. */
-.row[data-active] {
+.row[data-active],
+.row[data-active]:hover {
   background-color: var(--mantine-primary-color-light);
 }
 
@@ -42,43 +60,6 @@
   }
 }
 
-/* The grip at the start of a row that can be dragged: a hint that it can, and what the keyboard
-   moves it with (Space, then the arrow keys). It shows when the pointer is over the row, and
-   always on a screen without one, such as a phone. */
-.handle {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: 18px;
-  height: 28px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--mantine-radius-sm);
-  background: none;
-  color: var(--mantine-color-dimmed);
-  cursor: grab;
-  touch-action: none;
-  opacity: 0;
-  transition: opacity 100ms ease;
-}
-
-.row:hover .handle,
-.handle:focus-visible,
-.dragging .handle {
-  opacity: 1;
-}
-
-.handle:hover {
-  background-color: var(--mantine-color-default-hover);
-}
-
-@media (hover: none) {
-  .handle {
-    opacity: 0.6;
-  }
-}
-
 /* The row being dragged: above the others, on the page's background, with a shadow. */
 .dragging {
   position: relative;
@@ -87,8 +68,14 @@
   box-shadow: var(--mantine-shadow-md);
 }
 
-.dragging .handle {
+.dragging .row {
   cursor: grabbing;
+}
+
+/* With the keyboard, a row that can be dragged takes focus (Space, then the arrow keys). */
+.row[data-draggable]:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: -2px;
 }
 
 /* A row's button to start the task's timer (TimerButton): shown when the pointer is over the row,

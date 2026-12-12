@@ -31,9 +31,10 @@ import {
   type Color,
   type Task,
 } from "@workhub/shared";
+import { useQueryClient } from "@tanstack/react-query";
 import dayjs from "dayjs";
-import { useState, type HTMLAttributes, type ReactNode } from "react";
-import { useTasks } from "../../api/tasks";
+import { useState, type HTMLAttributes } from "react";
+import { tasksQuery, useOrderTasks, useTasks } from "../../api/tasks";
 import { useStatuses } from "../../api/taskStatuses";
 import { colorCss } from "../../lib/colors";
 import {
@@ -45,15 +46,21 @@ import {
   subtaskCount,
   taskLabel,
 } from "../../lib/format";
+import { SortableRows } from "./SortableRows";
 import { StatusMenu } from "./StatusMenu";
 import { TimerButton } from "./TimerButton";
 import classes from "./TaskList.module.css";
 import { useOpenTask } from "./useOpenTask";
 import { useTaskStatus } from "./useTaskStatus";
 
-/** How far a subtask under its parent is indented, and how wide a drag handle is (SortableRows). */
+/** How far a subtask under its parent is indented. */
 const NESTED_INDENT = 44;
-export const HANDLE_WIDTH = 18;
+
+/** What makes a row draggable (SortableRows): its listeners and attributes, and its element. */
+export interface RowDrag {
+  props: HTMLAttributes<HTMLElement>;
+  ref: (element: HTMLElement | null) => void;
+}
 
 interface TaskRowProps {
   task: Task;
@@ -67,12 +74,11 @@ interface TaskRowProps {
   nested?: boolean;
   /** The colour of the client's group, for the dot before the client's name. */
   groupColor?: Color;
-  /** At the start of the row, where the list can be reordered by dragging (TaskList). */
-  dragHandle?: ReactNode;
-  /** Makes the row itself draggable: on the row only, not on its subtasks under it. */
-  dragListeners?: HTMLAttributes<HTMLElement>;
-  /** A nested row's indent, deeper under a parent with a drag handle. */
-  indent?: number;
+  /**
+   * Makes the row draggable, where the list can be reordered (SortableRows): the row itself, not
+   * its subtasks shown under it.
+   */
+  drag?: RowDrag;
 }
 
 /**
@@ -86,9 +92,7 @@ export function TaskRow({
   hideParent = false,
   nested = false,
   groupColor,
-  dragHandle,
-  dragListeners,
-  indent = NESTED_INDENT,
+  drag,
 }: TaskRowProps) {
   const { setStatus, dialog } = useTaskStatus(task);
   const { openTask, openTaskId } = useOpenTask();
@@ -192,16 +196,18 @@ export function TaskRow({
   return (
     <div>
       <Box
-        {...dragListeners}
+        {...drag?.props}
+        ref={drag?.ref}
         className={classes.row}
         data-active={openTaskId === task.id || undefined}
-        data-draggable={dragListeners ? true : undefined}
+        data-nested={nested || undefined}
+        data-draggable={drag ? true : undefined}
+        aria-label={drag ? `#${task.id} ${task.title}` : undefined}
         py={nested ? 6 : 10}
         pr="sm"
-        pl={nested ? indent : dragHandle ? 0 : 6}
+        pl={nested ? NESTED_INDENT : 6}
       >
         <Group wrap="nowrap" gap={6} align="flex-start">
-          {dragHandle}
           {!nested && (
             <Box w={24} pt={4} style={{ flexShrink: 0 }}>
               {hasSubtasks && (
@@ -312,27 +318,37 @@ export function TaskRow({
         </Group>
       </Box>
 
-      {expanded && (
-        <Subtasks
-          parentId={task.id}
-          indent={dragHandle ? NESTED_INDENT + HANDLE_WIDTH : NESTED_INDENT}
-        />
-      )}
+      {expanded && <Subtasks parentId={task.id} />}
       {dialog}
     </div>
   );
 }
 
-/** A task's subtasks, in the order the task panel shows them, done ones included. */
-function Subtasks({ parentId, indent }: { parentId: number; indent: number }) {
-  const subtasks = useTasks({ parentId, view: "all", sort: "position" });
+/**
+ * A task's subtasks, in the order the task panel shows them, done ones included. Dragged, they're
+ * shown in the new order at once, and it's saved (the list reloads after either way).
+ */
+function Subtasks({ parentId }: { parentId: number }) {
+  const query = { parentId, view: "all", sort: "position" } as const;
+  const subtasks = useTasks(query);
+  const queryClient = useQueryClient();
+  const orderTasks = useOrderTasks();
+
+  function move(tasks: Task[], ids: number[]) {
+    const { queryKey } = tasksQuery(query);
+    queryClient.setQueryData(queryKey, (list) => list && { ...list, items: tasks });
+    orderTasks.mutate(ids, { onError: () => void queryClient.invalidateQueries({ queryKey }) });
+  }
 
   return (
     <div className={classes.subtasks}>
       {subtasks.data ? (
-        subtasks.data.items.map((subtask) => (
-          <TaskRow key={subtask.id} task={subtask} nested indent={indent} />
-        ))
+        <SortableRows
+          tasks={subtasks.data.items}
+          rowProps={() => ({ nested: true })}
+          onMove={move}
+          subtasks
+        />
       ) : (
         <Center py="xs">
           <Loader size="xs" />
