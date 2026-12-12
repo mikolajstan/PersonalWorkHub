@@ -1,5 +1,6 @@
 import { createBrowserRouter, Navigate } from "react-router";
 import { AppLayout } from "./layout/AppLayout";
+import { ChangeLogPage } from "./pages/ChangeLogPage";
 import { ClientPage } from "./pages/ClientPage";
 import { ClientsPage } from "./pages/ClientsPage";
 import { DashboardPage } from "./pages/DashboardPage";
@@ -27,6 +28,7 @@ export const router = createBrowserRouter([
       { path: "projects/:id", element: <ProjectPage /> },
       { path: "dashboard", element: <DashboardPage /> },
       { path: "settings", element: <SettingsPage /> },
+      { path: "settings/changes", element: <ChangeLogPage /> },
       { path: "*", element: <NotFoundPage /> },
     ],
   },

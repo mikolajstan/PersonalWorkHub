@@ -9,6 +9,7 @@ import {
   Skeleton,
   Stack,
   Switch,
+  Tabs,
   Text,
   Title,
 } from "@mantine/core";
@@ -16,8 +17,11 @@ import {
   IconAlertTriangle,
   IconBell,
   IconBellOff,
+  IconApps,
+  IconChecklist,
   IconChevronDown,
   IconChevronUp,
+  IconUsers,
 } from "@tabler/icons-react";
 // The shared `Group` type is renamed here, because Mantine also has a <Group> component.
 import {
@@ -29,6 +33,7 @@ import {
   type Tag,
 } from "@workhub/shared";
 import { useState, type ReactNode } from "react";
+import { useSearchParams } from "react-router";
 import { useDraft } from "../lib/useDraft";
 import {
   useCreateGroup,
@@ -43,29 +48,78 @@ import { useNotificationPermission } from "../alerts/useNotificationPermission";
 import { useGroupsLookingLike, useLookAlikeGroups } from "../components/dashboard/chartColors";
 import { notifyDeleted } from "../components/notifyDeleted";
 import { AgentGuidelinesCard } from "../components/settings/AgentGuidelinesCard";
+import { ChangeLogCard } from "../components/settings/ChangeLogCard";
 import { ListCard, ListRow } from "../components/settings/ListCard";
 import { ModulesCard } from "../components/settings/ModulesCard";
-import { RecentChangesCard } from "../components/settings/RecentChangesCard";
 import { TaskStatusesCard } from "../components/settings/TaskStatusesCard";
 import { groupColorWarning, lookAlikeSentence } from "../lib/colors";
 
+/** The Settings tabs (#67), in order. The open one is in the address (?tab=tasks). */
+const TABS = [
+  { value: "clients", label: "Clients", icon: IconUsers },
+  { value: "tasks", label: "Tasks", icon: IconChecklist },
+  { value: "app", label: "App", icon: IconApps },
+] as const;
+type SettingsTab = (typeof TABS)[number]["value"];
+
 export function SettingsPage() {
+  const [params, setParams] = useSearchParams();
+  const tab: SettingsTab = TABS.find((t) => t.value === params.get("tab"))?.value ?? "clients";
+
+  function openTab(value: string | null) {
+    // Keep the rest of the address, such as an open task.
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        if (!value || value === "clients") next.delete("tab");
+        else next.set("tab", value);
+        return next;
+      },
+      { replace: true },
+    );
+  }
+
   return (
     <Stack maw={1100}>
       <Title order={2}>Settings</Title>
-      <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg">
-        <GroupsCard />
-        <TagsCard />
-      </SimpleGrid>
-      <TaskStatusesCard />
-      <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg">
-        <StuckTasksCard />
-        <NotificationsCard />
-      </SimpleGrid>
-      <ModulesCard />
-      <AgentGuidelinesCard />
-      <ServerLogCard />
-      <RecentChangesCard />
+      <Tabs value={tab} onChange={openTab} keepMounted={false}>
+        <Tabs.List mb="lg">
+          {TABS.map(({ value, label, icon: Icon }) => (
+            <Tabs.Tab key={value} value={value} leftSection={<Icon size={16} stroke={1.6} />}>
+              {label}
+            </Tabs.Tab>
+          ))}
+        </Tabs.List>
+
+        <Tabs.Panel value="clients">
+          <Stack>
+            <GroupsCard />
+          </Stack>
+        </Tabs.Panel>
+
+        <Tabs.Panel value="tasks">
+          <Stack>
+            <TaskStatusesCard />
+            <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg">
+              <StuckTasksCard />
+              <TagsCard />
+            </SimpleGrid>
+          </Stack>
+        </Tabs.Panel>
+
+        <Tabs.Panel value="app">
+          <Stack>
+            <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg">
+              <NotificationsCard />
+              <ModulesCard />
+            </SimpleGrid>
+            <ServerLogCard />
+            <ChangeLogCard />
+            {/* Last, as it's long. */}
+            <AgentGuidelinesCard />
+          </Stack>
+        </Tabs.Panel>
+      </Tabs>
     </Stack>
   );
 }

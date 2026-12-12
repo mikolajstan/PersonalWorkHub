@@ -16,11 +16,18 @@ import {
 import { IconTrash } from "@tabler/icons-react";
 import type { TaskView } from "@workhub/shared";
 import { useState } from "react";
-import { Link, useParams } from "react-router";
-import { useClient, useSetClientDeleted, useUpdateClient } from "../api/clients";
+import { Link, useNavigate, useParams } from "react-router";
+import {
+  useClient,
+  useDeleteClientPermanently,
+  useSetClientDeleted,
+  useUpdateClient,
+} from "../api/clients";
 import { useGroups } from "../api/groups";
+import { queryClient } from "../api/queryClient";
 import { PassportCard } from "../components/clients/PassportCard";
 import { ProjectsCard } from "../components/clients/ProjectsCard";
+import { ConfirmModal } from "../components/ConfirmModal";
 import { DeletedNotice } from "../components/DeletedNotice";
 import { EditableText } from "../components/EditableText";
 import { NewTaskButton } from "../components/tasks/NewTask";
@@ -33,7 +40,11 @@ export function ClientPage() {
   const groups = useGroups({ includeDeleted: true });
   const updateClient = useUpdateClient();
   const setDeleted = useSetClientDeleted();
+  const deletePermanently = useDeleteClientPermanently();
+  const navigate = useNavigate();
   const [view, setView] = useState<TaskView>("open");
+  // Which question is open: delete it (it can be restored), or delete it permanently (#91).
+  const [asking, setAsking] = useState<"delete" | "purge" | null>(null);
 
   if (client.isError) {
     return (
@@ -109,7 +120,7 @@ export function ClientPage() {
             variant="default"
             color="red"
             leftSection={<IconTrash size={16} />}
-            onClick={() => setDeleted.mutate({ id: c.id, deleted: true })}
+            onClick={() => setAsking("delete")}
           >
             Delete client
           </Button>
@@ -120,8 +131,70 @@ export function ClientPage() {
         <DeletedNotice
           what="client"
           onRestore={() => setDeleted.mutate({ id: c.id, deleted: false })}
+          // A group's own client goes with its group, so it stays.
+          onDeletePermanently={c.builtIn ? undefined : () => setAsking("purge")}
         />
       )}
+
+      <ConfirmModal
+        opened={asking === "delete"}
+        onClose={() => setAsking(null)}
+        title="Delete this client?"
+        confirmLabel="Delete client"
+        cancelLabel="Keep it"
+        loading={setDeleted.isPending}
+        onConfirm={
+          () =>
+            setDeleted
+              .mutateAsync({ id: c.id, deleted: true })
+              .then(() => setAsking(null))
+              .catch(() => {}) // the mutation already showed what went wrong
+        }
+      >
+        <Text size="sm">
+          “{c.name}” will be hidden from lists, with its projects. Its tasks keep it. You can
+          restore it later, from its page or the bell.
+        </Text>
+      </ConfirmModal>
+
+      <ConfirmModal
+        opened={asking === "purge"}
+        onClose={() => setAsking(null)}
+        title="Delete this client permanently?"
+        confirmLabel="Delete permanently"
+        cancelLabel="Keep it"
+        loading={deletePermanently.isPending}
+        onConfirm={
+          () =>
+            deletePermanently
+              .mutateAsync(c.id)
+              .then(() => {
+                setAsking(null);
+                // Leave the page before everything reloads: the client isn't there to load any
+                // more.
+                navigate("/clients", { replace: true });
+                // This page may still be on screen for a moment, so don't ask for the client again:
+                // reload everything else. It's forgotten once nothing shows it.
+                const isThisClient = (key: readonly unknown[]) =>
+                  key[0] === "client" && key[1] === c.id;
+                return queryClient.invalidateQueries({
+                  predicate: (query) => !isThisClient(query.queryKey),
+                });
+              })
+              .catch(() => {}) // the mutation already showed what went wrong
+        }
+      >
+        <Text size="sm">
+          “{c.name}” will be removed for good, with its passport, its projects and all their tasks.
+          Its tasks must all be cancelled first. This can't be undone.
+        </Text>
+        {c.openTaskCount > 0 && (
+          <Text size="sm" c="red" mt="xs">
+            It still has {c.openTaskCount === 1 ? "an open task" : `${c.openTaskCount} open tasks`}:
+            cancel {c.openTaskCount === 1 ? "it" : "them"} first.
+          </Text>
+        )}
+      </ConfirmModal>
 
       <Grid gap="lg">
         <Grid.Col span={{ base: 12, md: 7 }}>

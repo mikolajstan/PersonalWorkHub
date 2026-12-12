@@ -1,4 +1,4 @@
-import { describeTaskEvent, type TaskEvent } from "@workhub/shared";
+import { APP_CLIENT_HEADER, describeTaskEvent, type TaskEvent } from "@workhub/shared";
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setChangeLogging } from "../src/lib/log";
@@ -226,6 +226,58 @@ describe("GET /api/task-events", () => {
     expect(one.total).toBe(2);
     expect(one.items[0]).toMatchObject({ type: "subtask_added", parentTitle: null });
   });
+
+  it("says who made each change, and filters by who, kind and time, a numbered page at a time (#67)", async () => {
+    const task = (
+      await api()
+        .post("/api/tasks")
+        .set(APP_CLIENT_HEADER, "web")
+        .send({ title: "Fix the header" })
+        .expect(201)
+    ).body;
+    await api()
+      .patch(`/api/tasks/${task.id}`)
+      .set("User-Agent", "claude-agent (task #1)")
+      .send({ status: "in_progress" })
+      .expect(200);
+    await api()
+      .post(`/api/tasks/${task.id}/checklist`)
+      .set("User-Agent", "curl/8.7.1")
+      .send({ text: "Check Safari" })
+      .expect(201);
+
+    const list = async (query: string) =>
+      (await api().get(`/api/task-events${query}`).expect(200)).body;
+    const all = await list("");
+    expect(all.items.map((item: TaskEvent) => [item.type, item.sender])).toEqual([
+      ["checklist_added", "curl/8.7.1"],
+      ["status_changed", "claude-agent (task #1)"],
+      ["created", "the app"],
+    ]);
+    // The task's own history says it too.
+    const { events } = (await api().get(`/api/tasks/${task.id}`)).body;
+    expect(events[0].sender).toBe("the app");
+
+    const types = (body: { items: TaskEvent[] }) => body.items.map((item) => item.type);
+    expect(types(await list("?madeBy=app"))).toEqual(["created"]);
+    expect(types(await list("?madeBy=agent"))).toEqual(["status_changed"]);
+    expect(types(await list("?madeBy=other"))).toEqual(["checklist_added"]);
+    expect(types(await list("?kind=status"))).toEqual(["status_changed"]);
+    expect(types(await list("?kind=checklist&madeBy=agent"))).toEqual([]);
+
+    const page = await list("?limit=1&offset=1");
+    expect(page.total).toBe(3);
+    expect(types(page)).toEqual(["status_changed"]);
+
+    const created = all.items[2].createdAt;
+    expect((await list(`?since=${created}`)).total).toBe(3);
+    expect((await list(`?until=${created}`)).total).toBe(0);
+    expect(
+      (await list("?since=2000-01-01T00:00:00.000Z&until=2000-01-02T00:00:00.000Z")).total,
+    ).toBe(0);
+
+    await api().get("/api/task-events?kind=everything").expect(400);
+  });
 });
 
 describe("the server log", () => {
@@ -268,6 +320,7 @@ describe("describeTaskEvent", () => {
     field: null,
     fromValue: null,
     toValue: null,
+    sender: null,
     createdAt: "2026-12-10T20:00:00.000Z",
     ...values,
   });

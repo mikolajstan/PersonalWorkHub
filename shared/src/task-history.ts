@@ -4,11 +4,13 @@ import {
   TASK_PRIORITY_LABELS,
   type TaskChangeField,
   type TaskDateField,
+  type TaskEventType,
   type TaskPriority,
 } from "./domain";
 import { z } from "zod";
 import { IdQuerySchema, listOf } from "./common";
 import { TaskEventSchema, type TaskEvent } from "./tasks";
+import { AGENT_USER_AGENT } from "./terminal";
 import { formatDuration } from "./time-tracking";
 
 /**
@@ -165,13 +167,105 @@ export type TaskActivity = z.infer<typeof TaskActivitySchema>;
 export const TaskActivityListSchema = listOf(TaskActivitySchema, "TaskActivityList");
 export type TaskActivityList = z.infer<typeof TaskActivityListSchema>;
 
+/**
+ * The kinds of change the change log can be filtered by (#67), each a few history entry types.
+ * In the order the filter lists them.
+ */
+export const TASK_EVENT_KINDS = {
+  created: { label: "Created", types: ["created"] },
+  status: { label: "Status", types: ["status_changed"] },
+  fields: { label: "Details", types: ["field_changed", "date_changed"] },
+  tags: { label: "Tags", types: ["tag_added", "tag_removed"] },
+  subtasks: { label: "Subtasks", types: ["subtask_added", "subtask_deleted"] },
+  notes: {
+    label: "Notes",
+    types: [
+      "note_added",
+      "note_renamed",
+      "note_deleted",
+      "note_restored",
+      "note_purged",
+      "entry_added",
+      "entry_edited",
+      "entry_deleted",
+      "entry_restored",
+      "entry_purged",
+    ],
+  },
+  checklist: {
+    label: "Checklist",
+    types: [
+      "checklist_added",
+      "checklist_edited",
+      "checklist_checked",
+      "checklist_unchecked",
+      "checklist_removed",
+    ],
+  },
+  time: {
+    label: "Time",
+    types: [
+      "timer_started",
+      "timer_stopped",
+      "time_added",
+      "time_edited",
+      "time_deleted",
+      "time_restored",
+    ],
+  },
+} as const satisfies Record<string, { label: string; types: readonly TaskEventType[] }>;
+export type TaskEventKind = keyof typeof TASK_EVENT_KINDS;
+export const TASK_EVENT_KIND_KEYS = Object.keys(TASK_EVENT_KINDS) as [
+  TaskEventKind,
+  ...TaskEventKind[],
+];
+
+/** The kind of change a history entry is, for the change log's Type column. */
+export function taskEventKind(type: TaskEventType): TaskEventKind {
+  const kind = TASK_EVENT_KIND_KEYS.find((key) =>
+    (TASK_EVENT_KINDS[key].types as readonly TaskEventType[]).includes(type),
+  );
+  return kind ?? "fields";
+}
+
+/** Who made changes, roughly, for the change log's filter: the app, an agent, or anything else. */
+export const TASK_EVENT_MADE_BY = ["app", "agent", "other"] as const;
+export type TaskEventMadeBy = (typeof TASK_EVENT_MADE_BY)[number];
+
+/** The sender the app records for its own requests (see the server's http/sender.ts). */
+export const APP_SENDER = "the app";
+
+/** Which of TASK_EVENT_MADE_BY a change's sender is. Null (unknown) counts as other. */
+export function madeBy(sender: string | null): TaskEventMadeBy {
+  if (sender === APP_SENDER) return "app";
+  if (sender?.startsWith(AGENT_USER_AGENT)) return "agent";
+  return "other";
+}
+
 export const TaskActivityQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50).meta({
     description: "How many entries, 50 unless set (at most 200).",
+  }),
+  offset: z.coerce.number().int().min(0).optional().meta({
+    description: "How many matching entries to skip, for numbered pages: (page - 1) × limit.",
   }),
   beforeId: IdQuerySchema.optional().meta({
     description: "Only entries older than this one (the id of the last entry of the page before).",
   }),
   taskId: IdQuerySchema.optional().meta({ description: "Only this task's entries." }),
+  since: z.iso.datetime().optional().meta({
+    description: "Only entries from this moment on (ISO 8601), e.g. the start of a day.",
+  }),
+  until: z.iso.datetime().optional().meta({
+    description: "Only entries before this moment (ISO 8601), e.g. the start of the next day.",
+  }),
+  kind: z.enum(TASK_EVENT_KIND_KEYS).optional().meta({
+    description:
+      "Only one kind of change: created, status, fields (fields and corrected dates), tags, subtasks, notes (and their entries), checklist or time.",
+  }),
+  madeBy: z.enum(TASK_EVENT_MADE_BY).optional().meta({
+    description:
+      "Only changes made by the app, by an agent (a User-Agent starting with claude-agent), or by anything else (other programs, a browser, the server itself, and changes from before this was recorded).",
+  }),
 });
 export type TaskActivityQuery = z.input<typeof TaskActivityQuerySchema>;

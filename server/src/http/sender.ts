@@ -1,5 +1,5 @@
 import type { Request, RequestHandler } from "express";
-import { AGENT_USER_AGENT, APP_CLIENT_HEADER } from "@workhub/shared";
+import { AGENT_USER_AGENT, APP_CLIENT_HEADER, APP_SENDER } from "@workhub/shared";
 import { runWithSender } from "../lib/log";
 
 /**
@@ -8,7 +8,7 @@ import { runWithSender } from "../lib/log";
  * says who it is, such as curl/8.7.1 from claude in the terminal.
  */
 export function sender(req: Request): string {
-  if (req.get(APP_CLIENT_HEADER)) return "the app";
+  if (req.get(APP_CLIENT_HEADER)) return APP_SENDER;
   const agent = req.get("user-agent")?.trim().replace(/\s+/g, " ");
   if (!agent) return "an unnamed program";
   if (agent.startsWith("Mozilla/")) return "a browser";
