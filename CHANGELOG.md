@@ -10,6 +10,24 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 0.19.0 (2026-12-12)
+
+### Added
+
+- **Time tracking.** Each task keeps the time spent on it, as entries: a stretch of work with its start, end and a short note of what was done (#84).
+  - **The timer** (#86): a button on the right of each open task in a list (shown when the pointer is over the row, always on a phone) and in the task panel starts it; while it runs, it shows the time so far, and stopping it asks what was done, for the entry's note. Each task has one timer; several tasks' timers can run at once. Closing a task stops its timer.
+  - **The panel's _Time_ section** (#86): the total, the subtasks' time, and each entry, newest first, with its note. An entry can be corrected or deleted (with Undo, and from the bell), and time can be added by hand afterwards: a day, from, to, and a note. A list row shows a task's time under its title.
+  - **Behind it** (#85): a table of its own, `time_entries`, rather than columns on the task, since a task has any number of entries, each with its own times and note. A running timer is an entry without an end, at most one per task. The API: `POST /api/tasks/{id}/timer`, `POST /api/tasks/{id}/timer/stop`, `POST /api/tasks/{id}/time-entries`, `PATCH /api/time-entries/{id}`, and `DELETE` and `/restore`. Each task carries `trackedSeconds` and `timerStartedAt`, and `GET /api/tasks/{id}` its `timeEntries`. The history records the timer and changes to the time.
+  - **Agents time their work** (#87): the agent guidelines, the `work-hub-task` skill and [CLAUDE.md](CLAUDE.md) tell an agent to start a task's timer when it starts work, and to stop it with a note of what it did when it finishes or waits for the user, before it ends its turn. An entry an agent makes names it (from its User-Agent), and the panel marks it.
+
+### Changed
+
+- **A task is dragged from anywhere on its row**, not only by the handle shown on hover. With a mouse, the drag starts once the pointer has moved a few pixels, so a click still opens the task or presses a button in the row, and a drop doesn't open it. On a phone, the row is pressed and held first, so a swipe still scrolls the list. The handle stays, for the keyboard (Space and the arrow keys) (#64).
+
+### Fixed
+
+- **Reordering tasks no longer changes when they were last updated.** Every task a drag renumbered got a new `updatedAt`, and the first drag numbers all top-level tasks, so they all looked updated at that moment, which spoiled the _Updated_ sort (#64).
+
 ## 0.18.1 (2026-12-12)
 
 ### Fixed
