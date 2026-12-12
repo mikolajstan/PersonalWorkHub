@@ -65,9 +65,11 @@ export type DashboardClient = z.infer<typeof DashboardClientSchema>;
 
 export const DurationBucketSchema = z
   .object({
-    label: z.string().meta({ example: "1–3 days" }),
-    minDays: z.number(),
-    maxDays: z.number().nullable().meta({ description: "null for the last, open-ended bucket." }),
+    label: z.string().meta({ example: "1–2 hours" }),
+    minSeconds: count,
+    maxSeconds: count
+      .nullable()
+      .meta({ description: "null for the last, open-ended bucket. The bucket ends before it." }),
     count,
   })
   .meta({ id: "DurationBucket" });
@@ -104,19 +106,22 @@ export const DashboardSchema = z
     }),
     durations: z
       .object({
-        started: count.meta({
+        tracked: count.meta({
+          description: "Tasks and subtasks finished in the period with time tracked on them.",
+        }),
+        notTracked: count.meta({
+          description: "Tasks and subtasks finished in the period with no time tracked on them.",
+        }),
+        medianSeconds: count.nullable().meta({
           description:
-            "Tasks and subtasks finished in the period that had been In progress, so have a start.",
-        }),
-        notStarted: count.meta({
-          description: "Tasks finished in the period that went to Done without being In progress.",
-        }),
-        medianDays: z.number().nullable().meta({
-          description: "Half the started tasks took less than this, from start to Done.",
+            "Half the tracked tasks took less time than this. null when none has time tracked.",
         }),
         buckets: z.array(DurationBucketSchema),
       })
-      .meta({ description: "How long tasks took from start to Done." }),
+      .meta({
+        description:
+          "The time tracked on the tasks finished in the period: each task's own entries, so a subtask's time counts for the subtask, not its parent.",
+      }),
     stuckTasks: z.array(TaskSchema).meta({
       description: "The 5 tasks stuck the longest, longest first.",
     }),

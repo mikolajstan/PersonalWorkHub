@@ -51,7 +51,7 @@ describe("dashboard", () => {
       stuck: 0,
       doneThisWeek: 0,
     });
-    expect(d.durations).toMatchObject({ started: 0, notStarted: 0, medianDays: null });
+    expect(d.durations).toMatchObject({ tracked: 0, notTracked: 0, medianSeconds: null });
   });
 
   it("counts a task in the week it was finished where you are", async () => {
@@ -95,22 +95,52 @@ describe("dashboard", () => {
     ]);
   });
 
-  it("measures how long finished tasks took from start to Done", async () => {
-    const durations = [0.5, 2, 2.5, 10];
-    for (const days of durations) {
-      const task = await createTask({ title: `${days} days` });
-      const endedAt = new Date("2026-12-01T12:00:00Z");
-      const startedAt = new Date(endedAt.getTime() - days * 24 * 60 * 60 * 1000);
-      await finish(task.id, { startedAt: startedAt.toISOString(), endedAt: endedAt.toISOString() });
-    }
-    const quick = await createTask({ title: "Never started" });
-    await finish(quick.id, { endedAt: "2026-12-01T12:00:00Z" });
+  it("measures the time tracked on finished tasks, not the days from start to Done", async () => {
+    /** Adds time by hand to a task, in entries of these many minutes, on 1 December. */
+    const track = async (id: number, ...minutes: number[]) => {
+      for (const [i, length] of minutes.entries()) {
+        const startedAt = new Date(Date.UTC(2026, 11, 1, 8 + i * 2));
+        const endedAt = new Date(startedAt.getTime() + length * 60_000);
+        await api()
+          .post(`/api/tasks/${id}/time-entries`)
+          .send({ startedAt: startedAt.toISOString(), endedAt: endedAt.toISOString() })
+          .expect(201);
+      }
+    };
+    // Weeks between start and Done, yet only 10 minutes of work: the minutes count.
+    const quick = await createTask({ title: "Quick" });
+    await track(quick.id, 10);
+    await finish(quick.id, { startedAt: "2026-11-10T09:00:00Z", endedAt: "2026-12-01T18:00:00Z" });
+    // Two entries add up: 50 + 40 minutes.
+    const parent = await createTask({ title: "Parent" });
+    await track(parent.id, 50, 40);
+    await finish(parent.id, { endedAt: "2026-12-01T18:00:00Z" });
+    // A subtask's time is its own, and doesn't count for its parent again.
+    const sub = await createTask({ title: "Sub", parentId: parent.id });
+    await track(sub.id, 100);
+    await finish(sub.id, { endedAt: "2026-12-01T18:00:00Z" });
+    const long = await createTask({ title: "Long" });
+    await track(long.id, 110, 110, 110, 110, 110);
+    await finish(long.id, { endedAt: "2026-12-01T18:00:00Z" });
+    // Finished without any time tracked: left out, but counted apart.
+    const untracked = await createTask({ title: "Untracked" });
+    await finish(untracked.id, {
+      startedAt: "2026-11-30T09:00:00Z",
+      endedAt: "2026-12-01T12:00:00Z",
+    });
+    // Time deleted doesn't count, and an open task's time doesn't either.
+    const deleted = await createTask({ title: "Deleted time" });
+    await track(deleted.id, 30);
+    const [entry] = (await api().get(`/api/tasks/${deleted.id}`).expect(200)).body.timeEntries;
+    await api().delete(`/api/time-entries/${entry.id}`).expect(200);
+    await finish(deleted.id, { endedAt: "2026-12-01T18:00:00Z" });
+    await track((await createTask({ title: "Still open" })).id, 45);
 
     const { durations: d } = dashboard();
-    expect(d.started).toBe(4);
-    expect(d.notStarted).toBe(1);
-    expect(d.medianDays).toBe(2.3); // halfway between 2 and 2.5, rounded
-    expect(d.buckets.map((b) => b.count)).toEqual([1, 2, 0, 1, 0, 0]);
+    expect(d.tracked).toBe(4);
+    expect(d.notTracked).toBe(2);
+    expect(d.medianSeconds).toBe(95 * 60); // halfway between 90 and 100 minutes
+    expect(d.buckets.map((b) => b.count)).toEqual([1, 0, 0, 2, 0, 0, 1]);
   });
 
   it("counts open tasks and subtasks per client, most first", async () => {
