@@ -417,23 +417,24 @@ export function listTasks(db: DbOrTx, filters: TaskListFilters): { items: Task[]
 }
 
 /**
- * The order set by dragging: puts these top-level tasks in this order among themselves, by handing
- * their positions out again in the new order. Tasks that weren't sent keep theirs, so a list that
- * shows only some tasks (one client's) doesn't move the others.
- *
- * Tasks start at position 0, and a new task gets 0 (the top of its place, as the newest). Shared
- * positions can't be handed out in an order, so the first time one of these tasks shares its
- * position, all top-level tasks are numbered 1, 2, 3… in the order they're listed in now (smart),
- * which moves nothing. Subtasks are left out: their position is their place in their parent's
- * panel. Not recorded in the history, like other reordering.
- */
-/**
  * Keeps a task's updatedAt as it is in an update, which the schema would otherwise set to now.
  * Reordering doesn't change a task: the first drag numbers every top-level task, and they'd all
  * look updated at that moment, which spoils the Updated sort.
  */
 const keepUpdatedAt = { updatedAt: sql`${tasks.updatedAt}` };
 
+/**
+ * The order set by dragging: puts these tasks in this order among themselves, by handing their
+ * positions out again in the new order. They're either top-level tasks, or subtasks of one task
+ * (their order in its panel, and under it in a list). Tasks that weren't sent keep theirs, so a
+ * list that shows only some tasks (one client's) doesn't move the others.
+ *
+ * Top-level tasks start at position 0, and a new one gets 0 (the top of its place, as the newest);
+ * a new subtask goes after its siblings. Shared positions can't be handed out in an order, so the
+ * first time one of these tasks shares its position, all its siblings (all top-level tasks, or the
+ * parent's subtasks) are numbered 1, 2, 3… in the order they're listed in now, which moves nothing.
+ * Not recorded in the history, like other reordering.
+ */
 export function orderTasks(db: Db, { ids }: TaskOrder): void {
   db.transaction((tx) => {
     const positionsOf = () =>
@@ -452,27 +453,30 @@ export function orderTasks(db: Db, { ids }: TaskOrder): void {
       .all();
     const missing = ids.find((id) => !rows.some((row) => row.id === id));
     if (missing !== undefined) notFound("task", missing);
-    const subtask = rows.find((row) => row.parentId !== null);
-    if (subtask) {
+    const parentId = rows[0]!.parentId;
+    if (rows.some((row) => row.parentId !== parentId)) {
       badRequest(
-        "subtask_not_ordered",
-        `Task ${subtask.id} is a subtask. Subtasks keep their parent's order; only top-level tasks can be reordered.`,
+        "different_parents",
+        "Tasks are reordered among their siblings: send only top-level tasks, or only subtasks of one task.",
       );
     }
+    // The tasks they're ordered among, and the order those are listed in now.
+    const siblings = parentId === null ? isNull(tasks.parentId) : eq(tasks.parentId, parentId);
+    const listed = parentId === null ? SORTS.smart : SORTS.position;
 
     let positions = positionsOf();
     const shared = tx
       .select({ count: sql<number>`count(*)` })
       .from(tasks)
-      .where(and(isNull(tasks.parentId), inArray(tasks.position, [...positions.values()])))
+      .where(and(siblings, inArray(tasks.position, [...positions.values()])))
       .get()!.count;
     // Shared among these tasks, or with others.
     if (new Set(positions.values()).size < ids.length || shared > ids.length) {
       const all = tx
         .select({ id: tasks.id })
         .from(tasks)
-        .where(isNull(tasks.parentId))
-        .orderBy(...SORTS.smart)
+        .where(siblings)
+        .orderBy(...listed)
         .all();
       all.forEach(({ id }, index) =>
         tx
@@ -547,6 +551,15 @@ export function getTask(db: DbOrTx, id: number): TaskDetail {
     events,
     timeEntries: listTimeEntries(db, id),
   };
+}
+
+/** The highest position among a task's subtasks (0 without any): a new one goes after it. */
+function lastPosition(db: DbOrTx, parentId: number): number {
+  return db
+    .select({ last: sql<number>`coalesce(max(${tasks.position}), 0)` })
+    .from(tasks)
+    .where(eq(tasks.parentId, parentId))
+    .get()!.last;
 }
 
 export function requireTaskRow(db: DbOrTx, id: number): TaskRow {
@@ -718,6 +731,8 @@ export function createTask(db: Db, input: TaskCreate): TaskDetail {
     const row = tx
       .insert(tasks)
       .values({
+        // A subtask goes after its siblings, a top-level task at the top of its place (0).
+        position: parent ? lastPosition(tx, parent.id) + 1 : 0,
         title: input.title,
         priority: input.priority ?? "none",
         clientId,
@@ -884,7 +899,12 @@ export function updateTask(db: Db, id: number, input: TaskUpdate): TaskDetail {
         remindAt: toUtc(input.remindAt),
         externalId: blankToNull(input.externalId),
         externalUrl: input.externalUrl,
-        position: input.position,
+        // Made a subtask of another task, it goes after that task's subtasks.
+        position:
+          input.position ??
+          (input.parentId != null && input.parentId !== existing.parentId
+            ? lastPosition(tx, input.parentId) + 1
+            : undefined),
         agentAllowed: input.agentAllowed,
         clientId,
         projectId,
