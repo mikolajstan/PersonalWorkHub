@@ -7,14 +7,14 @@ import { DashboardCard } from "./DashboardCard";
 /** The time tracked on the tasks finished in the period (#90), from their time entries. */
 export function DurationsCard({ durations }: { durations: Dashboard["durations"] }) {
   const colors = useChartColors();
-  const { tracked, notTracked, medianSeconds, buckets } = durations;
+  const { tracked, notTracked, totalSeconds, buckets } = durations;
 
   return (
     <DashboardCard
       title="Time spent"
-      description="The time tracked on each task finished in these weeks. A subtask's time counts for the subtask."
+      description="The time tracked on the tasks finished in these weeks, and how much each took. A subtask's time counts for the subtask."
     >
-      {tracked === 0 || medianSeconds === null ? (
+      {tracked === 0 ? (
         <Text size="sm" c="dimmed">
           No task finished in these weeks has time tracked on it, so there is no time to show yet.
         </Text>
@@ -22,12 +22,10 @@ export function DurationsCard({ durations }: { durations: Dashboard["durations"]
         <>
           <Group gap={8} align="baseline" mb="sm">
             <Text fz={28} fw={600} lh={1.1}>
-              {formatDuration(medianSeconds)}
+              {formatDuration(totalSeconds)}
             </Text>
             <Text size="sm" c="dimmed">
-              {tracked === 1
-                ? "on the only task with time tracked"
-                : `median: half of the ${tracked} tasks took less`}
+              in all, on {tracked === 1 ? "1 task" : `${tracked} tasks`}
             </Text>
           </Group>
           {/* The ranges keep their natural order, shortest first, rather than most first. */}

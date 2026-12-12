@@ -170,18 +170,9 @@ export function getDashboard(
     durations: {
       tracked: durations.length,
       notTracked: finished.length - durations.length,
-      medianSeconds: median(durations),
+      totalSeconds: durations.reduce((sum, seconds) => sum + seconds, 0),
       buckets,
     },
     stuckTasks,
   };
-}
-
-/** The middle value of sorted numbers, rounded to a whole number; null when there are none. */
-function median(sorted: number[]): number | null {
-  if (sorted.length === 0) return null;
-  const middle = Math.floor(sorted.length / 2);
-  const value =
-    sorted.length % 2 === 1 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
-  return Math.round(value);
 }

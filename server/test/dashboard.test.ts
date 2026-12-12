@@ -51,7 +51,7 @@ describe("dashboard", () => {
       stuck: 0,
       doneThisWeek: 0,
     });
-    expect(d.durations).toMatchObject({ tracked: 0, notTracked: 0, medianSeconds: null });
+    expect(d.durations).toMatchObject({ tracked: 0, notTracked: 0, totalSeconds: 0 });
   });
 
   it("counts a task in the week it was finished where you are", async () => {
@@ -139,7 +139,7 @@ describe("dashboard", () => {
     const { durations: d } = dashboard();
     expect(d.tracked).toBe(4);
     expect(d.notTracked).toBe(2);
-    expect(d.medianSeconds).toBe(95 * 60); // halfway between 90 and 100 minutes
+    expect(d.totalSeconds).toBe((10 + 90 + 100 + 550) * 60); // 12 hours 30 minutes
     expect(d.buckets.map((b) => b.count)).toEqual([1, 0, 0, 2, 0, 0, 1]);
   });
 
