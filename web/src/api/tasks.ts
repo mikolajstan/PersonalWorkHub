@@ -1,14 +1,9 @@
-import {
-  keepPreviousData,
-  queryOptions,
-  useInfiniteQuery,
-  useMutation,
-  useQuery,
-} from "@tanstack/react-query";
+import { keepPreviousData, queryOptions, useMutation, useQuery } from "@tanstack/react-query";
 import type {
   ChecklistItem,
   ChecklistItemUpdate,
   TaskActivityList,
+  TaskActivityQuery,
   TaskCreate,
   TaskDetail,
   TaskList,
@@ -53,14 +48,13 @@ export function useTask(id: number | null) {
  * The latest changes to all tasks, newest first, 50 at a time: fetchNextPage loads the 50 before
  * the last one shown.
  */
-export function useTaskActivity() {
-  return useInfiniteQuery({
-    queryKey: ["task-events"],
-    queryFn: ({ pageParam }) =>
-      api.get<TaskActivityList>(`/task-events${queryString({ limit: 50, beforeId: pageParam })}`),
-    initialPageParam: undefined as number | undefined,
-    getNextPageParam: (last) =>
-      last.items.length === 50 ? last.items[last.items.length - 1]!.id : undefined,
+/** One page of the change log (#67): changes to all tasks, newest first, filtered. */
+export function useTaskActivity(query: TaskActivityQuery) {
+  return useQuery({
+    queryKey: ["task-events", query],
+    queryFn: () => api.get<TaskActivityList>(`/task-events${queryString(query)}`),
+    // Keep the page on screen while the next one loads, so the table doesn't jump.
+    placeholderData: keepPreviousData,
   });
 }
 

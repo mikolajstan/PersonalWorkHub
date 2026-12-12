@@ -165,6 +165,10 @@ export const TaskEventSchema = z
       description:
         "The value after, or what was added or changed (e.g. the note an entry was added to).",
     }),
+    sender: z.string().nullable().meta({
+      description:
+        'Who made the change, as the server log names them: "the app", an agent as it named itself in its User-Agent ("claude-agent (task #24)"), "a browser", or another program ("curl/8.7.1"). Null for changes the server made by itself, and for those made before it was recorded.',
+    }),
     createdAt: TimestampSchema.meta({ description: "When it happened." }),
   })
   .meta({ id: "TaskEvent" });

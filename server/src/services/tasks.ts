@@ -532,6 +532,7 @@ export function getTask(db: DbOrTx, id: number): TaskDetail {
       field: taskEvents.field,
       fromValue: taskEvents.fromValue,
       toValue: taskEvents.toValue,
+      sender: taskEvents.sender,
       createdAt: taskEvents.createdAt,
     })
     .from(taskEvents)

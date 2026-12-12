@@ -1,6 +1,6 @@
 {
   "name": "@workhub/shared",
-  "version": "0.20.0",
+  "version": "0.21.0",
   "private": true,
   "description": "Types and validation schemas shared by the API server and the web app.",
   "type": "module",

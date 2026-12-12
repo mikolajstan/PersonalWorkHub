@@ -251,6 +251,10 @@ export const taskEvents = sqliteTable(
     // removed (from) or added or changed (to): a tag, a note's label, a checklist step...
     fromValue: text("from_value"),
     toValue: text("to_value"),
+    // Who made the change (http/sender.ts): "the app", an agent such as
+    // "claude-agent (task #24)", or another program such as "curl/8.7.1". Empty for changes the
+    // server made by itself, and for those made before it was recorded (#67).
+    sender: text("sender"),
     createdAt: text("created_at").notNull().default(now),
   },
   (table) => [index("task_events_task_id_idx").on(table.taskId, table.createdAt)],

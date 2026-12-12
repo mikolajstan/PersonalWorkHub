@@ -10,6 +10,19 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 0.21.0 (2026-12-12)
+
+### Added
+
+- **Settings has tabs**: **Clients** (groups), **Tasks** (task statuses, stuck tasks and tags) and **App** (notifications, modules, the server log, the change log and the agent guidelines), so the page isn't one long list any more. The open tab is in the address, `/settings?tab=tasks` (#67).
+- **The change log** replaces the _Recent changes_ list at the bottom of Settings: a page of its own, `/settings/changes`, opened from the App tab. It lists every change to a task a page at a time (25, 50, 100 or 200), with the type of change and **who made it**: you in the app, an agent by the name in its User-Agent (`claude-agent (task #24)`), or another program such as curl. Filter it by days, type and who made it; the filters stay in the address (#67, and #78's leftover).
+- **Each change to a task records who made it** (`sender` in the task's history and in `GET /api/task-events`), as the server log already said. Changes from before this version show _Not recorded_. `GET /api/task-events` takes `offset` for numbered pages, `since` and `until`, `kind` and `madeBy`, and its `total` counts what matches (#67).
+- **A deleted client can be deleted permanently**, from its page, next to _Restore_, after asking: it goes for good with its passport, its projects, and its tasks (its own and those in its projects, with their subtasks), which must all be cancelled first. A group's own client can't be. API: `DELETE /api/clients/{id}/permanently` (`client_not_deleted`, `tasks_not_cancelled`, `built_in_client`) (#91).
+
+### Changed
+
+- **_Delete client_ asks first**, saying what happens, instead of deleting the client right away. It can still be restored afterwards (#91).
+
 ## 0.20.0 (2026-12-12)
 
 ### Added
