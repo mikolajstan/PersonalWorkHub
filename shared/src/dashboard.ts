@@ -112,9 +112,8 @@ export const DashboardSchema = z
         notTracked: count.meta({
           description: "Tasks and subtasks finished in the period with no time tracked on them.",
         }),
-        medianSeconds: count.nullable().meta({
-          description:
-            "Half the tracked tasks took less time than this. null when none has time tracked.",
+        totalSeconds: count.meta({
+          description: "The time tracked on those tasks, added up. 0 when none has time tracked.",
         }),
         buckets: z.array(DurationBucketSchema),
       })

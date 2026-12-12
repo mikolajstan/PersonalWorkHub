@@ -10,6 +10,12 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 0.22.1 (2026-12-12)
+
+### Changed
+
+- **_Time spent_ shows the total.** The dashboard card adds up the time tracked on the tasks finished in the period and shows that, with how many tasks it was spent on, instead of the median per task. The ranges below still show how much each task took. In `GET /api/dashboard`, `durations.totalSeconds` replaces `medianSeconds` (#93).
+
 ## 0.22.0 (2026-12-12)
 
 ### Changed
