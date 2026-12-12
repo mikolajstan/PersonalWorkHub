@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import type {
   Client,
   ClientCreate,
@@ -11,7 +11,7 @@ import type {
 } from "@workhub/shared";
 import { queryString } from "../lib/query-string";
 import { api, LIST_STALE_TIME } from "./client";
-import { useApiMutation } from "./mutation";
+import { showApiError, useApiMutation } from "./mutation";
 
 // ---- Clients ----
 
@@ -46,6 +46,16 @@ export const useSetClientDeleted = () =>
   useApiMutation(({ id, deleted }: { id: number; deleted: boolean }) =>
     deleted ? api.delete<Client>(`/clients/${id}`) : api.post<Client>(`/clients/${id}/restore`, {}),
   );
+
+/**
+ * Deletes a deleted client for good, with its projects and tasks (#91). It doesn't reload what's
+ * on screen by itself: the client's page has to be left first, since the client is gone.
+ */
+export const useDeleteClientPermanently = () =>
+  useMutation({
+    mutationFn: (id: number) => api.delete(`/clients/${id}/permanently`),
+    onError: showApiError,
+  });
 
 // ---- Projects ----
 

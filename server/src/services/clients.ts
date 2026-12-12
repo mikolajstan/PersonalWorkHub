@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
 import {
   OPEN_STATUS_CATEGORIES,
   type Client,
@@ -12,6 +12,8 @@ import { nowIso } from "../lib/time";
 import { badRequest, notFound } from "./errors";
 import { requireActiveGroup } from "./groups";
 import { loadPassportFields, replacePassportFields } from "./passport";
+import { markPurged } from "./notifications";
+import { recordTaskEvent } from "./task-events";
 import { statusIn } from "./task-statuses";
 
 // Counts computed by SQLite for each client row ("correlated subqueries").
@@ -145,4 +147,114 @@ export function setClientDeleted(db: DbOrTx, id: number, deleted: boolean): Clie
     .where(eq(clients.id, id))
     .run();
   return getClient(db, id);
+}
+
+/**
+ * Removes a deleted client for good (#91), with its passport, its projects and their passports,
+ * and its tasks: the client's own and those in its projects, with their subtasks. Those tasks must
+ * all be cancelled, as for deleting a task permanently (#76). A group's own client can't be: it
+ * belongs to the group. Returns what was removed, for the log.
+ */
+export function deleteClientPermanently(
+  db: Db,
+  id: number,
+): { client: Client; projectIds: number[]; taskCount: number } {
+  return db.transaction((tx) => {
+    const client = getClient(tx, id);
+    if (!client.deletedAt) {
+      badRequest(
+        "client_not_deleted",
+        `The client "${client.name}" isn't deleted. Only a deleted client can be deleted permanently. Delete it first.`,
+      );
+    }
+    if (client.builtIn) {
+      badRequest(
+        "built_in_client",
+        `"${client.name}" is its group's own client, so it can't be deleted permanently.`,
+      );
+    }
+
+    const projectIds = tx
+      .select({ id: projects.id })
+      .from(projects)
+      .where(eq(projects.clientId, id))
+      .all()
+      .map((project) => project.id);
+
+    // The client's tasks, those in its projects, and all their subtasks, which go with them.
+    const taskIds = new Set(
+      tx
+        .select({ id: tasks.id })
+        .from(tasks)
+        .where(
+          or(
+            eq(tasks.clientId, id),
+            projectIds.length > 0 ? inArray(tasks.projectId, projectIds) : undefined,
+          ),
+        )
+        .all()
+        .map((task) => task.id),
+    );
+    for (let level = [...taskIds]; level.length > 0;) {
+      level = tx
+        .select({ id: tasks.id })
+        .from(tasks)
+        .where(inArray(tasks.parentId, level))
+        .all()
+        .map((task) => task.id)
+        .filter((taskId) => !taskIds.has(taskId));
+      level.forEach((taskId) => taskIds.add(taskId));
+    }
+    const ids = [...taskIds];
+
+    if (ids.length > 0) {
+      const open = tx
+        .select({ id: tasks.id })
+        .from(tasks)
+        .where(and(inArray(tasks.id, ids), sql`not ${statusIn(["cancelled"])}`))
+        .orderBy(asc(tasks.id))
+        .all();
+      if (open.length > 0) {
+        const listed = open
+          .slice(0, 10)
+          .map((task) => `#${task.id}`)
+          .join(", ");
+        const more = open.length > 10 ? ` and ${open.length - 10} more` : "";
+        badRequest(
+          "tasks_not_cancelled",
+          `Its tasks are deleted with it, so they must all be cancelled first: ${listed}${more} ${open.length === 1 ? "isn't" : "aren't"}.`,
+        );
+      }
+
+      // A subtask whose parent stays (it belongs to another client) leaves a line in the
+      // parent's history, as when a subtask is deleted permanently on its own.
+      const leaving = tx
+        .select({ title: tasks.title, parentId: tasks.parentId })
+        .from(tasks)
+        .where(and(inArray(tasks.id, ids), notInArray(tasks.parentId, ids)))
+        .all();
+      const now = nowIso();
+      for (const subtask of leaving) {
+        tx.update(tasks).set({ updatedAt: now }).where(eq(tasks.id, subtask.parentId!)).run();
+        recordTaskEvent(tx, {
+          taskId: subtask.parentId!,
+          type: "subtask_deleted",
+          fromValue: subtask.title,
+          createdAt: now,
+        });
+      }
+      // Notes, entries, checklists, tags, history, time and notifications go with them (on
+      // delete cascade).
+      tx.delete(tasks).where(inArray(tasks.id, ids)).run();
+    }
+
+    // The bell stops offering to restore the client or its projects.
+    markPurged(tx, [
+      `/api/clients/${id}/restore`,
+      ...projectIds.map((projectId) => `/api/projects/${projectId}/restore`),
+    ]);
+    // Its projects and both passports go with it (on delete cascade).
+    tx.delete(clients).where(eq(clients.id, id)).run();
+    return { client, projectIds, taskCount: ids.length };
+  });
 }
