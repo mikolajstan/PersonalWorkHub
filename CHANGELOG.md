@@ -10,6 +10,12 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 0.18.1 (2026-12-12)
+
+### Fixed
+
+- **Agents see the subtasks marked for them.** The call the agent guidelines and [CLAUDE.md](CLAUDE.md) give for listing an agent's work, `GET /tasks?view=open&agentAllowed=true`, left out subtasks of open tasks, so a subtask marked _An agent can do this_ under a parent that isn't marked never showed up. It now adds `includeSubtasks=true`. The API's description of `agentAllowed` says so too, and the spec says such a subtask counts even when its parent isn't marked.
+
 ## 0.18.0 (2026-12-11)
 
 ### Added
