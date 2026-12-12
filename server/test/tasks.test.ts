@@ -752,18 +752,48 @@ describe("reordering tasks", () => {
     expect(await titles()).toEqual(["New", "A", "B"]);
   });
 
-  it("doesn't change the order of subtasks in their parent, and refuses to reorder them", async () => {
+  it("reorders a task's subtasks among themselves, without moving other tasks", async () => {
     const parent = await createTask({ title: "Parent" });
+    const subtaskTitles = async () =>
+      (await api().get(`/api/tasks/${parent.id}`).expect(200)).body.subtasks.map(
+        (task: { title: string }) => task.title,
+      );
     const first = await createTask({ title: "First", parentId: parent.id });
-    await createTask({ title: "Second", parentId: parent.id });
+    const second = await createTask({ title: "Second", parentId: parent.id });
+    const third = await createTask({ title: "Third", parentId: parent.id });
     const other = await createTask({ title: "Other" });
+    expect(await subtaskTitles()).toEqual(["First", "Second", "Third"]);
 
-    await order([parent.id, other.id]).expect(204);
-    const subtasks = (await api().get(`/api/tasks/${parent.id}`).expect(200)).body.subtasks;
-    expect(subtasks.map((task: { title: string }) => task.title)).toEqual(["First", "Second"]);
+    await order([third.id, first.id]).expect(204);
+    expect(await subtaskTitles()).toEqual(["Third", "Second", "First"]);
+    await order([second.id, third.id, first.id]).expect(204);
+    expect(await subtaskTitles()).toEqual(["Second", "Third", "First"]);
+    // The same order under the parent in a list.
+    const listed = (await api().get(`/api/tasks?parentId=${parent.id}&sort=position`).expect(200))
+      .body.items;
+    expect(listed.map((task: { title: string }) => task.title)).toEqual([
+      "Second",
+      "Third",
+      "First",
+    ]);
 
-    const refused = await order([first.id, other.id]).expect(400);
-    expect(refused.body.error.code).toBe("subtask_not_ordered");
+    // A new subtask, and one moved here from another task, go last.
+    await createTask({ title: "New", parentId: parent.id });
+    await api().patch(`/api/tasks/${other.id}`).send({ parentId: parent.id }).expect(200);
+    expect(await subtaskTitles()).toEqual(["Second", "Third", "First", "New", "Other"]);
+    expect(await titles()).toEqual(["Parent"]);
+  });
+
+  it("refuses tasks that aren't siblings", async () => {
+    const parent = await createTask({ title: "Parent" });
+    const another = await createTask({ title: "Another" });
+    const sub = await createTask({ title: "Sub", parentId: parent.id });
+    const otherSub = await createTask({ title: "Other sub", parentId: another.id });
+
+    const mixed = await order([sub.id, another.id]).expect(400);
+    expect(mixed.body.error.code).toBe("different_parents");
+    const cousins = await order([sub.id, otherSub.id]).expect(400);
+    expect(cousins.body.error.code).toBe("different_parents");
   });
 
   it("refuses unknown and repeated tasks, and isn't recorded in the history", async () => {

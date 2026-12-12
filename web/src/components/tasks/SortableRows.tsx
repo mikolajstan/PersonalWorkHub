@@ -10,21 +10,20 @@ import {
 } from "@dnd-kit/core";
 import { restrictToParentElement, restrictToVerticalAxis } from "@dnd-kit/modifiers";
 import {
+  arrayMove,
   SortableContext,
   sortableKeyboardCoordinates,
   useSortable,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Box, Tooltip } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import { IconGripVertical } from "@tabler/icons-react";
 import { moveTask, type Task } from "@workhub/shared";
 import type { ComponentProps, HTMLAttributes, SyntheticEvent } from "react";
 import classes from "./TaskList.module.css";
-import { HANDLE_WIDTH, TaskRow } from "./TaskRow";
+import { TaskRow, type RowDrag } from "./TaskRow";
 
-type RowProps = Omit<ComponentProps<typeof TaskRow>, "task" | "dragHandle" | "dragListeners">;
+type RowProps = Omit<ComponentProps<typeof TaskRow>, "task" | "drag">;
 
 interface SortableRowsProps {
   /** One section of the list, in the list's order (priority, due date, then the dragged order). */
@@ -33,19 +32,26 @@ interface SortableRowsProps {
   rowProps: (task: Task) => RowProps;
   /** A task was dropped somewhere it may go: the section in its new order, and the API's ids. */
   onMove: (tasks: Task[], ids: number[]) => void;
+  /**
+   * The subtasks of one task, in their order (its panel's, and under it in a list): they move
+   * freely, since nothing else sorts them.
+   */
+  subtasks?: boolean;
 }
 
 /**
- * The rows of one section of a task list, which can be reordered by dragging a row anywhere (#64),
- * or by focusing its handle and using Space and the arrow keys. A task only moves among the tasks
+ * The rows of one section of a task list, which can be reordered by dragging a row from anywhere on
+ * it (#64), or by focusing the row (Tab) and using Space and the arrow keys. A task only moves among the tasks
  * with the same priority and due date (moveTask): dropped further, it stops at the edge, and says
- * why. Subtasks listed on their own keep their parent's order, so they don't move.
+ * why. Subtasks listed on their own keep their parent's order, so they don't move; a task's subtasks
+ * (under it in a list, or in its panel) are reordered among themselves (`subtasks`). There's no
+ * grip: a row lights up under the pointer, like any task row.
  *
  * With a mouse, a drag starts once the pointer has moved a few pixels, so a click still opens the
  * task or presses a button in the row; after a drag the click is swallowed (dnd-kit). On a touch
  * screen the row is pressed and held first, so a swipe still scrolls the list.
  */
-export function SortableRows({ tasks, rowProps, onMove }: SortableRowsProps) {
+export function SortableRows({ tasks, rowProps, onMove, subtasks = false }: SortableRowsProps) {
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 5 } }),
@@ -57,6 +63,14 @@ export function SortableRows({ tasks, rowProps, onMove }: SortableRowsProps) {
     const from = tasks.findIndex((task) => task.id === active.id);
     const to = tasks.findIndex((task) => task.id === over.id);
     if (from < 0 || to < 0) return;
+    if (subtasks) {
+      const moved = arrayMove(tasks, from, to);
+      onMove(
+        moved,
+        moved.map((task) => task.id),
+      );
+      return;
+    }
     const move = moveTask(tasks, from, to);
     if (move.stopped) {
       notifications.show({
@@ -79,15 +93,20 @@ export function SortableRows({ tasks, rowProps, onMove }: SortableRowsProps) {
     >
       <SortableContext items={tasks.map((task) => task.id)} strategy={verticalListSortingStrategy}>
         {tasks.map((task) => (
-          <SortableRow key={task.id} task={task} {...rowProps(task)} />
+          <SortableRow
+            key={task.id}
+            task={task}
+            // Subtasks listed on their own, among top-level tasks, keep their parent's order.
+            fixed={!subtasks && task.parentId !== null}
+            {...rowProps(task)}
+          />
         ))}
       </SortableContext>
     </DndContext>
   );
 }
 
-function SortableRow({ task, ...props }: RowProps & { task: Task }) {
-  const subtask = task.parentId !== null;
+function SortableRow({ task, fixed, ...props }: RowProps & { task: Task; fixed: boolean }) {
   const {
     attributes,
     listeners,
@@ -96,23 +115,7 @@ function SortableRow({ task, ...props }: RowProps & { task: Task }) {
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: task.id, disabled: subtask });
-
-  const handle = subtask ? (
-    <Box w={HANDLE_WIDTH} style={{ flexShrink: 0 }} />
-  ) : (
-    <Tooltip label="Drag to reorder" openDelay={600}>
-      <button
-        type="button"
-        ref={setActivatorNodeRef}
-        className={classes.handle}
-        {...attributes}
-        aria-label={`Move #${task.id} ${task.title}`}
-      >
-        <IconGripVertical size={14} />
-      </button>
-    </Tooltip>
-  );
+  } = useSortable({ id: task.id, disabled: fixed });
 
   return (
     <div
@@ -122,8 +125,15 @@ function SortableRow({ task, ...props }: RowProps & { task: Task }) {
     >
       <TaskRow
         task={task}
-        dragHandle={handle}
-        dragListeners={subtask ? undefined : ownEventsOnly(listeners)}
+        drag={
+          fixed
+            ? undefined
+            : {
+                // The row is what the keyboard moves: it takes focus, and Space starts.
+                props: { ...attributes, ...ownEventsOnly(listeners) },
+                ref: setActivatorNodeRef,
+              }
+        }
         {...props}
       />
     </div>
@@ -136,7 +146,7 @@ type Listeners = ReturnType<typeof useSortable>["listeners"];
  * The drag's listeners, for the whole row, but only for events from the row itself. React passes
  * on events from a menu or popover the row opened (they're its children in React, though not on
  * the page), and moving the pointer a little while picking a menu item mustn't drag the row. The
- * keyboard sensor only starts from the handle, which is the drag's activator.
+ * keyboard sensor only starts from the row itself (the drag's activator), not from a button in it.
  */
 function ownEventsOnly(listeners: Listeners): HTMLAttributes<HTMLElement> | undefined {
   if (!listeners) return undefined;

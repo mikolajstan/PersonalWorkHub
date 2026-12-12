@@ -343,12 +343,15 @@ export const TaskOrderSchema = z
       .min(1)
       .max(500)
       .refine((ids) => new Set(ids).size === ids.length, "Each task may appear only once.")
-      .meta({ description: "Top-level tasks, in the order they should have among themselves." }),
+      .meta({
+        description:
+          "Top-level tasks, or subtasks of one task, in the order they should have among themselves.",
+      }),
   })
   .meta({
     id: "TaskOrder",
     description:
-      "The order set by dragging. Tasks are listed by priority, then due date, then this order, then newest first, so it only orders tasks with the same priority and due date. The tasks keep their places relative to tasks that aren't sent.",
+      "The order set by dragging. Top-level tasks are listed by priority, then due date, then this order, then newest first, so it only orders tasks with the same priority and due date; a task's subtasks are listed in this order. The tasks keep their places relative to tasks that aren't sent.",
   });
 export type TaskOrder = z.infer<typeof TaskOrderSchema>;
 

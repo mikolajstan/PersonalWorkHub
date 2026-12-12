@@ -30,9 +30,10 @@ import {
   type TaskPriority,
   type TaskUpdate,
 } from "@workhub/shared";
+import { useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { useTags } from "../../api/tags";
-import { useUpdateTask } from "../../api/tasks";
+import { useOrderTasks, useUpdateTask } from "../../api/tasks";
 import { useStatuses } from "../../api/taskStatuses";
 import { formatDateTime, fromNow, subtasksLeft, taskLabel } from "../../lib/format";
 import { useDraft } from "../../lib/useDraft";
@@ -49,7 +50,7 @@ import { TaskDates } from "./TaskDates";
 import { TaskHistory } from "./TaskHistory";
 import listClasses from "./TaskList.module.css";
 import { TaskNotes } from "./TaskNotes";
-import { TaskRow } from "./TaskRow";
+import { SortableRows } from "./SortableRows";
 import { TimeTracking } from "./TimeTracking";
 import { useOpenTask } from "./useOpenTask";
 import { useTaskStatus } from "./useTaskStatus";
@@ -67,6 +68,19 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
   const statuses = useStatuses();
   const closed = isClosedCategory(task.statusCategory);
   const cancelled = task.statusCategory === "cancelled";
+  const queryClient = useQueryClient();
+  const orderTasks = useOrderTasks();
+
+  // Subtasks dragged to another place: shown in the new order at once, and saved.
+  function moveSubtasks(_: unknown, ids: number[]) {
+    const queryKey = ["task", task.id];
+    queryClient.setQueryData<TaskDetail>(queryKey, (detail) => {
+      if (!detail) return detail;
+      const byId = new Map(detail.subtasks.map((subtask) => [subtask.id, subtask]));
+      return { ...detail, subtasks: ids.map((id) => byId.get(id)!) };
+    });
+    orderTasks.mutate(ids, { onError: () => void queryClient.invalidateQueries({ queryKey }) });
+  }
 
   return (
     <Stack gap="lg">
@@ -160,9 +174,12 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
                 className={listClasses.rows}
                 style={{ overflow: "hidden" }}
               >
-                {task.subtasks.map((subtask) => (
-                  <TaskRow key={subtask.id} task={subtask} hideClient hideProject hideParent />
-                ))}
+                <SortableRows
+                  tasks={task.subtasks}
+                  rowProps={() => ({ hideClient: true, hideProject: true, hideParent: true })}
+                  onMove={moveSubtasks}
+                  subtasks
+                />
               </Paper>
             )}
             {/* Opens the full New task panel; after "Add subtask" it comes back here. */}

@@ -10,6 +10,16 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 0.20.0 (2026-12-12)
+
+### Added
+
+- **Subtasks can be reordered by dragging**, under their parent in a list and in the task panel, among themselves and freely (nothing else sorts them). Both show the same order. `POST /api/tasks/order` takes the subtasks of one task as well as top-level tasks (not both at once: `different_parents`, which replaces `subtask_not_ordered`). A new subtask, or a task made a subtask, goes after the others, so it doesn't jump to the top once they've been reordered (#64).
+
+### Changed
+
+- **No more grip on task rows.** Since a task is dragged from anywhere on its row, the dots on its left (and their _Drag to reorder_ tip) are gone. Instead, a row lights up with a faint tint of the primary colour under the pointer, which differs from the grey band of subtasks shown under their parent and from the open task's stronger tint. The keyboard still reorders: Tab to the row, then Space and the arrow keys (#64).
+
 ## 0.19.0 (2026-12-12)
 
 ### Added
