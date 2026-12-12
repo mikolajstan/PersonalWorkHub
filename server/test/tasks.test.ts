@@ -727,6 +727,23 @@ describe("reordering tasks", () => {
     expect(await titles()).toEqual(["B", "A", "D", "C"]);
   });
 
+  it("leaves the tasks' updated time alone, even when it numbers them all", async () => {
+    const a = await createTask({ title: "A" });
+    const b = await createTask({ title: "B" });
+    const c = await createTask({ title: "C" });
+    const updated = async () =>
+      (await api().get("/api/tasks").expect(200)).body.items.map(
+        (task: { id: number; updatedAt: string }) => [task.id, task.updatedAt],
+      );
+    const before = new Map(await updated());
+
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    // The first drag numbers all top-level tasks; the second only swaps two.
+    await order([a.id, c.id]).expect(204);
+    await order([b.id, a.id]).expect(204);
+    expect(new Map(await updated())).toEqual(before);
+  });
+
   it("puts a new task at the top of its place", async () => {
     const a = await createTask({ title: "A" });
     const b = await createTask({ title: "B" });

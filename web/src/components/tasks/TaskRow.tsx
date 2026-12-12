@@ -25,7 +25,7 @@ import {
 } from "@tabler/icons-react";
 import { isClosedCategory, TASK_PRIORITY_LABELS, type Color, type Task } from "@workhub/shared";
 import dayjs from "dayjs";
-import { useState, type ReactNode } from "react";
+import { useState, type HTMLAttributes, type ReactNode } from "react";
 import { useTasks } from "../../api/tasks";
 import { useStatuses } from "../../api/taskStatuses";
 import { colorCss } from "../../lib/colors";
@@ -61,6 +61,8 @@ interface TaskRowProps {
   groupColor?: Color;
   /** At the start of the row, where the list can be reordered by dragging (TaskList). */
   dragHandle?: ReactNode;
+  /** Makes the row itself draggable: on the row only, not on its subtasks under it. */
+  dragListeners?: HTMLAttributes<HTMLElement>;
   /** A nested row's indent, deeper under a parent with a drag handle. */
   indent?: number;
 }
@@ -77,6 +79,7 @@ export function TaskRow({
   nested = false,
   groupColor,
   dragHandle,
+  dragListeners,
   indent = NESTED_INDENT,
 }: TaskRowProps) {
   const { setStatus, dialog } = useTaskStatus(task);
@@ -173,8 +176,10 @@ export function TaskRow({
   return (
     <div>
       <Box
+        {...dragListeners}
         className={classes.row}
         data-active={openTaskId === task.id || undefined}
+        data-draggable={dragListeners ? true : undefined}
         py={nested ? 6 : 10}
         pr="sm"
         pl={nested ? indent : dragHandle ? 0 : 6}

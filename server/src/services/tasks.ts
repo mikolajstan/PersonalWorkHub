@@ -422,6 +422,13 @@ export function listTasks(db: DbOrTx, filters: TaskListFilters): { items: Task[]
  * which moves nothing. Subtasks are left out: their position is their place in their parent's
  * panel. Not recorded in the history, like other reordering.
  */
+/**
+ * Keeps a task's updatedAt as it is in an update, which the schema would otherwise set to now.
+ * Reordering doesn't change a task: the first drag numbers every top-level task, and they'd all
+ * look updated at that moment, which spoils the Updated sort.
+ */
+const keepUpdatedAt = { updatedAt: sql`${tasks.updatedAt}` };
+
 export function orderTasks(db: Db, { ids }: TaskOrder): void {
   db.transaction((tx) => {
     const positionsOf = () =>
@@ -465,7 +472,7 @@ export function orderTasks(db: Db, { ids }: TaskOrder): void {
       all.forEach(({ id }, index) =>
         tx
           .update(tasks)
-          .set({ position: index + 1 })
+          .set({ position: index + 1, ...keepUpdatedAt })
           .where(eq(tasks.id, id))
           .run(),
       );
@@ -474,7 +481,11 @@ export function orderTasks(db: Db, { ids }: TaskOrder): void {
 
     const free = [...positions.values()].sort((a, b) => a - b);
     ids.forEach((id, index) =>
-      tx.update(tasks).set({ position: free[index] }).where(eq(tasks.id, id)).run(),
+      tx
+        .update(tasks)
+        .set({ position: free[index], ...keepUpdatedAt })
+        .where(eq(tasks.id, id))
+        .run(),
     );
   });
 }
