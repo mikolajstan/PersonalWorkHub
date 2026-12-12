@@ -9,6 +9,7 @@ import {
 import { z } from "zod";
 import { IdQuerySchema, listOf } from "./common";
 import { TaskEventSchema, type TaskEvent } from "./tasks";
+import { formatDuration } from "./time-tracking";
 
 /**
  * How to show the values inside a history entry. The web app and the server log each pass their
@@ -29,6 +30,11 @@ const MAX_QUOTE = 80;
 function quote(text: string | null): string {
   const value = text ?? "";
   return `"${value.length > MAX_QUOTE ? `${value.slice(0, MAX_QUOTE - 1)}…` : value}"`;
+}
+
+/** A length of time stored in seconds ("5400"), as "1h 30m". */
+function duration(seconds: string | null): string {
+  return formatDuration(Number(seconds ?? 0));
 }
 
 /** "Due date set to …", "Due date changed from … to …" or "Due date cleared (was …)". */
@@ -131,6 +137,18 @@ export function describeTaskEvent(event: TaskEvent, options: DescribeTaskEventOp
       return `Checklist step ${quote(event.toValue)} not done any more`;
     case "checklist_removed":
       return `Checklist step ${quote(event.fromValue)} removed`;
+    case "timer_started":
+      return "Timer started";
+    case "timer_stopped":
+      return `Timer stopped after ${duration(event.toValue)}`;
+    case "time_added":
+      return `${duration(event.toValue)} of time added`;
+    case "time_edited":
+      return `Tracked time changed from ${duration(event.fromValue)} to ${duration(event.toValue)}`;
+    case "time_deleted":
+      return `Tracked time of ${duration(event.fromValue)} deleted`;
+    case "time_restored":
+      return `Tracked time of ${duration(event.toValue)} restored`;
   }
 }
 

@@ -63,6 +63,7 @@ import { badRequest, notFound } from "./errors";
 import { loadNotesOfTasks } from "./notes";
 import { requireActiveProject } from "./projects";
 import { resolveTagIds } from "./tags";
+import { listTimeEntries, stopTimerOfClosedTask, trackedTime } from "./time-entries";
 import { recordTaskEvent, type TaskEventValues } from "./task-events";
 import {
   defaultStatus,
@@ -166,6 +167,8 @@ function toTasks(db: DbOrTx, rows: TaskRows, now = new Date()): Task[] {
     if (openRank !== null) subtaskRankByTask.set(parentId!, openRank);
   }
 
+  const timeByTask = trackedTime(db, ids);
+
   const stuckBefore = daysBefore(getSettings(db).stuckAfterDays, now);
   const none: Progress = { done: 0, total: 0 };
 
@@ -186,6 +189,8 @@ function toTasks(db: DbOrTx, rows: TaskRows, now = new Date()): Task[] {
     tags: tagsByTask.get(row.task.id) ?? [],
     checklistProgress: checklistByTask.get(row.task.id) ?? none,
     subtaskProgress: subtasksByTask.get(row.task.id) ?? { ...none, cancelled: 0 },
+    trackedSeconds: timeByTask.get(row.task.id)?.trackedSeconds ?? 0,
+    timerStartedAt: timeByTask.get(row.task.id)?.timerStartedAt ?? null,
     isStuck: row.statusCountsForStuck && row.task.statusChangedAt <= stuckBefore,
   }));
 }
@@ -540,6 +545,7 @@ export function getTask(db: DbOrTx, id: number): TaskDetail {
     checklist,
     subtasks: subtasks.map((subtask) => ({ ...subtask, notes: notes.get(subtask.id)! })),
     events,
+    timeEntries: listTimeEntries(db, id),
   };
 }
 
@@ -892,6 +898,7 @@ export function updateTask(db: Db, id: number, input: TaskUpdate): TaskDetail {
       recordTaskEvent(tx, { taskId: id, createdAt: now, ...values });
     if (statusChanged) {
       record({ type: "status_changed", fromStatus: existing.status, toStatus: input.status });
+      if (isClosedCategory(target.category)) stopTimerOfClosedTask(tx, id, now);
     }
     for (const change of changes) {
       record({
@@ -960,6 +967,7 @@ export function moveTaskToStatus(tx: DbOrTx, taskId: number, to: StatusRow, now:
     toStatus: to.key,
     createdAt: now,
   });
+  if (isClosedCategory(to.category)) stopTimerOfClosedTask(tx, taskId, now);
 }
 
 type FieldChange = Pick<TaskEventValues, "field" | "fromValue" | "toValue">;

@@ -118,6 +118,11 @@ export function runWithSender<T>(sender: string, fn: () => T): T {
   return currentSender.run(sender, fn);
 }
 
+/** Who sent the request being handled (http/sender.ts), or undefined outside a request. */
+export function requestSender(): string | undefined {
+  return currentSender.getStore();
+}
+
 /**
  * A change that was saved, in words, with who made it when a request did:
  * `Client #3 "Acme": Name changed from … (by claude-agent (task #72))`.

@@ -308,6 +308,40 @@ export const checklistItems = sqliteTable(
   (table) => [index("checklist_items_task_id_idx").on(table.taskId)],
 );
 
+/**
+ * Time spent on a task (#84): one row per stretch of work, with its own short note. A running
+ * timer is a row without an end; a task has at most one. A table of its own rather than columns
+ * on tasks, because a task has any number of entries, each with its own start, end and note.
+ */
+export const timeEntries = sqliteTable(
+  "time_entries",
+  {
+    id: id(),
+    taskId: integer("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    startedAt: text("started_at").notNull(),
+    /** null while the timer runs. */
+    endedAt: text("ended_at"),
+    note: text("note"),
+    /** The agent that tracked it, as it named itself in the User-Agent; null for the user. */
+    agent: text("agent"),
+    deletedAt: deletedAt(),
+    ...timestamps(),
+  },
+  (table) => [
+    index("time_entries_task_id_idx").on(table.taskId, table.startedAt),
+    // One running timer per task, even if two requests start one at the same moment.
+    uniqueIndex("time_entries_running_idx")
+      .on(table.taskId)
+      .where(sql`${table.endedAt} IS NULL AND ${table.deletedAt} IS NULL`),
+    check(
+      "time_entries_ends_after_start",
+      sql`${table.endedAt} IS NULL OR ${table.endedAt} >= ${table.startedAt}`,
+    ),
+  ],
+);
+
 export const tags = sqliteTable("tags", {
   id: id(),
   name: text("name").notNull().unique(),
