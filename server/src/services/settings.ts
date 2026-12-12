@@ -19,13 +19,19 @@ export const DEFAULT_AGENT_GUIDELINES = readFileSync(
 export function getSettings(db: DbOrTx): Settings {
   const row = db.select().from(settings).where(eq(settings.id, 1)).get();
   if (!row) throw new Error("The settings row is missing. Was migration 0004 applied?");
+  // Guidelines saved with the same text as the built-in one are the built-in one: e.g. a change
+  // saved in Settings before the app's own text caught up with it. They then follow its updates.
+  const own =
+    row.agentGuidelines !== null && row.agentGuidelines.trim() !== DEFAULT_AGENT_GUIDELINES.trim()
+      ? row.agentGuidelines
+      : null;
   return {
     stuckAfterDays: row.stuckAfterDays,
     logLevel: getLogLevel(),
     logRetentionDays: row.logRetentionDays,
     terminalEnabled: row.terminalEnabled,
-    agentGuidelines: row.agentGuidelines ?? DEFAULT_AGENT_GUIDELINES,
-    agentGuidelinesDefault: row.agentGuidelines === null,
+    agentGuidelines: own ?? DEFAULT_AGENT_GUIDELINES,
+    agentGuidelinesDefault: own === null,
     updatedAt: row.updatedAt,
   };
 }

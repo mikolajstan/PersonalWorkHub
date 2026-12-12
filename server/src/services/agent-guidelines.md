@@ -45,9 +45,11 @@ Work only on a task marked **An agent can do this** in the app (`agentAllowed: t
 
 The app tracks the time spent on each task, as entries, each with a short note of what was done. Track yours too:
 
-- **Start** the task's timer when you start working on it: `POST /tasks/{id}/timer` `{}`. If it answers 409 (`timer_running`), a timer already runs on it, the user's or another agent's: leave that one alone.
+- **Start** the task's timer when you start working on it: `POST /tasks/{id}/timer` `{}`. If it answers 409 (`timer_running`), a timer already runs on it. See who started it: the running entry in the task's `timeEntries` (`GET /tasks/{id}`, the one without `endedAt`) has `agent` empty when the user started it, and the agent's name when an agent did.
+  - **The user's timer: take it over.** The user often starts the timer before writing your request, so that time counts too, and won't be there to stop it when you finish. Don't start another one: from now on it's your timer, to stop as below.
+  - **Another agent's timer: leave it alone.** Don't stop it, and don't start one of your own.
 - **Stop** it with a short note of what you did, `POST /tasks/{id}/timer/stop` `{"note": "Added the API and its tests"}`, when you've finished, and whenever you stop to wait for the user (a question, an approval, something for them to test). Start it again when you carry on.
-- **Before you end your turn**, stop every timer you started: while you wait for the user, the time isn't work on the task. A task's `timerStartedAt` shows whether its timer still runs.
+- **Before you end your turn**, stop every timer you started or took over: while you wait for the user, the time isn't work on the task, and nobody else will stop it. A task's `timerStartedAt` shows whether its timer still runs.
 - Work on a **subtask** goes on the subtask's timer, not its parent's. Working on several tasks in one go, run the timer of the one you're on, and move it when you move on.
 - Closing a task (a done or cancelled status) stops its timer by itself.
 
