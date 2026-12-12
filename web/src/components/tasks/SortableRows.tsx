@@ -2,7 +2,8 @@ import {
   closestCenter,
   DndContext,
   KeyboardSensor,
-  PointerSensor,
+  MouseSensor,
+  TouchSensor,
   useSensor,
   useSensors,
   type DragEndEvent,
@@ -19,11 +20,11 @@ import { Box, Tooltip } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { IconGripVertical } from "@tabler/icons-react";
 import { moveTask, type Task } from "@workhub/shared";
-import type { ComponentProps } from "react";
+import type { ComponentProps, HTMLAttributes, SyntheticEvent } from "react";
 import classes from "./TaskList.module.css";
 import { HANDLE_WIDTH, TaskRow } from "./TaskRow";
 
-type RowProps = Omit<ComponentProps<typeof TaskRow>, "task" | "dragHandle">;
+type RowProps = Omit<ComponentProps<typeof TaskRow>, "task" | "dragHandle" | "dragListeners">;
 
 interface SortableRowsProps {
   /** One section of the list, in the list's order (priority, due date, then the dragged order). */
@@ -35,14 +36,19 @@ interface SortableRowsProps {
 }
 
 /**
- * The rows of one section of a task list, which can be reordered by dragging a row's handle (or
- * focusing it and using Space and the arrow keys). A task only moves among the tasks with the
- * same priority and due date (moveTask): dropped further, it stops at the edge, and says why.
- * Subtasks listed on their own keep their parent's order, so they have no handle.
+ * The rows of one section of a task list, which can be reordered by dragging a row anywhere (#64),
+ * or by focusing its handle and using Space and the arrow keys. A task only moves among the tasks
+ * with the same priority and due date (moveTask): dropped further, it stops at the edge, and says
+ * why. Subtasks listed on their own keep their parent's order, so they don't move.
+ *
+ * With a mouse, a drag starts once the pointer has moved a few pixels, so a click still opens the
+ * task or presses a button in the row; after a drag the click is swallowed (dnd-kit). On a touch
+ * screen the row is pressed and held first, so a swipe still scrolls the list.
  */
 export function SortableRows({ tasks, rowProps, onMove }: SortableRowsProps) {
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
@@ -101,7 +107,6 @@ function SortableRow({ task, ...props }: RowProps & { task: Task }) {
         ref={setActivatorNodeRef}
         className={classes.handle}
         {...attributes}
-        {...listeners}
         aria-label={`Move #${task.id} ${task.title}`}
       >
         <IconGripVertical size={14} />
@@ -115,7 +120,32 @@ function SortableRow({ task, ...props }: RowProps & { task: Task }) {
       className={isDragging ? classes.dragging : undefined}
       style={{ transform: CSS.Translate.toString(transform), transition }}
     >
-      <TaskRow task={task} dragHandle={handle} {...props} />
+      <TaskRow
+        task={task}
+        dragHandle={handle}
+        dragListeners={subtask ? undefined : ownEventsOnly(listeners)}
+        {...props}
+      />
     </div>
+  );
+}
+
+type Listeners = ReturnType<typeof useSortable>["listeners"];
+
+/**
+ * The drag's listeners, for the whole row, but only for events from the row itself. React passes
+ * on events from a menu or popover the row opened (they're its children in React, though not on
+ * the page), and moving the pointer a little while picking a menu item mustn't drag the row. The
+ * keyboard sensor only starts from the handle, which is the drag's activator.
+ */
+function ownEventsOnly(listeners: Listeners): HTMLAttributes<HTMLElement> | undefined {
+  if (!listeners) return undefined;
+  return Object.fromEntries(
+    Object.entries(listeners).map(([name, listener]) => [
+      name,
+      (event: SyntheticEvent<HTMLElement>) => {
+        if (event.currentTarget.contains(event.target as Node)) listener(event);
+      },
+    ]),
   );
 }

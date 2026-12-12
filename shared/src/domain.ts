@@ -127,6 +127,13 @@ export const TASK_EVENT_TYPES = [
   "checklist_checked",
   "checklist_unchecked",
   "checklist_removed",
+  // Time tracking (#84). The values are lengths of time in seconds.
+  "timer_started",
+  "timer_stopped",
+  "time_added",
+  "time_edited",
+  "time_deleted",
+  "time_restored",
 ] as const;
 export type TaskEventType = (typeof TASK_EVENT_TYPES)[number];
 

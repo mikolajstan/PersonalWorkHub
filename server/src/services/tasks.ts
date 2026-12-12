@@ -63,6 +63,7 @@ import { badRequest, notFound } from "./errors";
 import { loadNotesOfTasks } from "./notes";
 import { requireActiveProject } from "./projects";
 import { resolveTagIds } from "./tags";
+import { listTimeEntries, stopTimerOfClosedTask, trackedTime } from "./time-entries";
 import { recordTaskEvent, type TaskEventValues } from "./task-events";
 import {
   defaultStatus,
@@ -166,6 +167,8 @@ function toTasks(db: DbOrTx, rows: TaskRows, now = new Date()): Task[] {
     if (openRank !== null) subtaskRankByTask.set(parentId!, openRank);
   }
 
+  const timeByTask = trackedTime(db, ids);
+
   const stuckBefore = daysBefore(getSettings(db).stuckAfterDays, now);
   const none: Progress = { done: 0, total: 0 };
 
@@ -186,6 +189,8 @@ function toTasks(db: DbOrTx, rows: TaskRows, now = new Date()): Task[] {
     tags: tagsByTask.get(row.task.id) ?? [],
     checklistProgress: checklistByTask.get(row.task.id) ?? none,
     subtaskProgress: subtasksByTask.get(row.task.id) ?? { ...none, cancelled: 0 },
+    trackedSeconds: timeByTask.get(row.task.id)?.trackedSeconds ?? 0,
+    timerStartedAt: timeByTask.get(row.task.id)?.timerStartedAt ?? null,
     isStuck: row.statusCountsForStuck && row.task.statusChangedAt <= stuckBefore,
   }));
 }
@@ -422,6 +427,13 @@ export function listTasks(db: DbOrTx, filters: TaskListFilters): { items: Task[]
  * which moves nothing. Subtasks are left out: their position is their place in their parent's
  * panel. Not recorded in the history, like other reordering.
  */
+/**
+ * Keeps a task's updatedAt as it is in an update, which the schema would otherwise set to now.
+ * Reordering doesn't change a task: the first drag numbers every top-level task, and they'd all
+ * look updated at that moment, which spoils the Updated sort.
+ */
+const keepUpdatedAt = { updatedAt: sql`${tasks.updatedAt}` };
+
 export function orderTasks(db: Db, { ids }: TaskOrder): void {
   db.transaction((tx) => {
     const positionsOf = () =>
@@ -465,7 +477,7 @@ export function orderTasks(db: Db, { ids }: TaskOrder): void {
       all.forEach(({ id }, index) =>
         tx
           .update(tasks)
-          .set({ position: index + 1 })
+          .set({ position: index + 1, ...keepUpdatedAt })
           .where(eq(tasks.id, id))
           .run(),
       );
@@ -474,7 +486,11 @@ export function orderTasks(db: Db, { ids }: TaskOrder): void {
 
     const free = [...positions.values()].sort((a, b) => a - b);
     ids.forEach((id, index) =>
-      tx.update(tasks).set({ position: free[index] }).where(eq(tasks.id, id)).run(),
+      tx
+        .update(tasks)
+        .set({ position: free[index], ...keepUpdatedAt })
+        .where(eq(tasks.id, id))
+        .run(),
     );
   });
 }
@@ -529,6 +545,7 @@ export function getTask(db: DbOrTx, id: number): TaskDetail {
     checklist,
     subtasks: subtasks.map((subtask) => ({ ...subtask, notes: notes.get(subtask.id)! })),
     events,
+    timeEntries: listTimeEntries(db, id),
   };
 }
 
@@ -881,6 +898,7 @@ export function updateTask(db: Db, id: number, input: TaskUpdate): TaskDetail {
       recordTaskEvent(tx, { taskId: id, createdAt: now, ...values });
     if (statusChanged) {
       record({ type: "status_changed", fromStatus: existing.status, toStatus: input.status });
+      if (isClosedCategory(target.category)) stopTimerOfClosedTask(tx, id, now);
     }
     for (const change of changes) {
       record({
@@ -949,6 +967,7 @@ export function moveTaskToStatus(tx: DbOrTx, taskId: number, to: StatusRow, now:
     toStatus: to.key,
     createdAt: now,
   });
+  if (isClosedCategory(to.category)) stopTimerOfClosedTask(tx, taskId, now);
 }
 
 type FieldChange = Pick<TaskEventValues, "field" | "fromValue" | "toValue">;

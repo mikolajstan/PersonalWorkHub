@@ -80,3 +80,12 @@ export function alertLabel(iso: string, now = dayjs()): string {
   if (days > 1 && days < 7) return at.format("ddd H:mm");
   return at.format(at.year() === now.year() ? "D MMM, H:mm" : "D MMM YYYY, H:mm");
 }
+
+/** A running timer's time so far, as a clock: "4:07", "1:05:12". */
+export function formatClock(totalSeconds: number): string {
+  const whole = Math.max(0, Math.floor(totalSeconds));
+  const h = Math.floor(whole / 3600);
+  const m = Math.floor((whole % 3600) / 60);
+  const s = String(whole % 60).padStart(2, "0");
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
+}

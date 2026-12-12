@@ -13,6 +13,8 @@ The rules for working on a task live in the app, so the user can change them in 
 
 Read them in that order. Where they disagree, the later, more specific one wins: the client's guidelines override the agent guidelines, and the project's override the client's. The user's CLAUDE.md files come before all of them, and what the user says in the chat before everything.
 
+**Track your time** on the task, as the agent guidelines say: start its timer when you start work (`POST /tasks/{id}/timer`), and stop it with a short note of what you did (`POST /tasks/{id}/timer/stop` `{"note": "..."}`) when you're done or stop to wait for the user. Stop every timer you started before you end your turn.
+
 Work only on a task marked **An agent can do this** (`agentAllowed: true` in the task). If it isn't, tell the user, and start only once it's marked.
 
 Send every request with a User-Agent naming you and the task, `curl -A 'claude-agent (task #<id>)' …`, so the server log shows which changes an agent made. The guidelines list the calls you'll need most; the whole API is described at `$WORKHUB_API_URL/openapi.json` (for the real data, http://localhost:4310/api/openapi.json).

@@ -50,6 +50,7 @@ import { TaskHistory } from "./TaskHistory";
 import listClasses from "./TaskList.module.css";
 import { TaskNotes } from "./TaskNotes";
 import { TaskRow } from "./TaskRow";
+import { TimeTracking } from "./TimeTracking";
 import { useOpenTask } from "./useOpenTask";
 import { useTaskStatus } from "./useTaskStatus";
 
@@ -136,6 +137,10 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
         isSubtask={task.parentId !== null}
         onChange={(agentAllowed) => save({ agentAllowed })}
       />
+
+      <Section title="Time">
+        <TimeTracking task={task} />
+      </Section>
 
       <Section title="Notes">
         <TaskNotes taskId={task.id} notes={task.notes} />

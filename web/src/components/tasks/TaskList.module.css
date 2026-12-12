@@ -30,8 +30,21 @@
   transform: rotate(90deg);
 }
 
-/* The handle a row is dragged by, where the list can be reordered (SortableRows). It shows when
-   the pointer is over the row, and always on a screen without one, such as a phone. */
+/* A row that can be dragged to reorder the list (SortableRows), from anywhere on it. On a touch
+   screen it's pressed and held first: no callout or text selection meanwhile. */
+.row[data-draggable] {
+  -webkit-touch-callout: none;
+}
+
+@media (hover: none) {
+  .row[data-draggable] {
+    user-select: none;
+  }
+}
+
+/* The grip at the start of a row that can be dragged: a hint that it can, and what the keyboard
+   moves it with (Space, then the arrow keys). It shows when the pointer is over the row, and
+   always on a screen without one, such as a phone. */
 .handle {
   display: flex;
   align-items: center;
@@ -76,4 +89,22 @@
 
 .dragging .handle {
   cursor: grabbing;
+}
+
+/* A row's button to start the task's timer (TimerButton): shown when the pointer is over the row,
+   or once it has focus, and always on a screen without a pointer. */
+.timerStart {
+  opacity: 0;
+  transition: opacity 100ms ease;
+}
+
+.row:hover .timerStart,
+.timerStart:focus-visible {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .timerStart {
+    opacity: 0.6;
+  }
 }

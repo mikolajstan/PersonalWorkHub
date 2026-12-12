@@ -19,6 +19,13 @@ import {
   TaskNoteUpdateSchema,
   TaskOrderSchema,
   TaskUpdateSchema,
+  TimeEntryCreateSchema,
+  TimeEntrySchema,
+  TimeEntryUpdateSchema,
+  TimerStartSchema,
+  TimerStopSchema,
+  formatDuration,
+  secondsBetween,
 } from "@workhub/shared";
 import type { Db } from "../db";
 import { defineRoute, type ApiContext } from "../http/route";
@@ -45,6 +52,14 @@ import {
   orderTasks,
   updateTask,
 } from "../services/tasks";
+import {
+  addTimeEntry,
+  getTimeEntry,
+  setTimeEntryDeleted,
+  startTimer,
+  stopTimer,
+  updateTimeEntry,
+} from "../services/time-entries";
 import { softDeleteRoutes } from "./soft-delete";
 
 const bodyErrors = {
@@ -201,6 +216,107 @@ export function taskRoutes(api: ApiContext, { db }: { db: Db }): void {
     },
     ({ params }) => deleteTaskPermanently(db, params.id),
   );
+
+  // ---- Time tracking ----
+
+  const time = "Time tracking";
+
+  defineRoute(
+    api,
+    {
+      method: "post",
+      path: "/tasks/:id/timer",
+      tag: time,
+      summary: "Start a task's timer",
+      description:
+        "Starts tracking the time spent on the task, from now: a time entry without an end. A task has one timer; another task's can run at the same time. An agent's entry names the agent (from its User-Agent). The task's timerStartedAt shows that it runs.",
+      params: IdParamsSchema,
+      body: TimerStartSchema,
+      response: TimeEntrySchema,
+      status: 201,
+      errors: {
+        404: "The task does not exist.",
+        409: "The task's timer is already running (timer_running).",
+      },
+    },
+    ({ params, body }) => startTimer(db, params.id, body),
+  );
+
+  defineRoute(
+    api,
+    {
+      method: "post",
+      path: "/tasks/:id/timer/stop",
+      tag: time,
+      summary: "Stop a task's timer",
+      description:
+        "Ends the running time entry now, with a short note of what was done. Closing the task (a done or cancelled status) stops its timer too.",
+      params: IdParamsSchema,
+      body: TimerStopSchema,
+      response: TimeEntrySchema,
+      errors: {
+        400: "The task's timer isn't running (timer_not_running).",
+        404: "The task does not exist.",
+      },
+    },
+    ({ params, body }) => stopTimer(db, params.id, body),
+  );
+
+  defineRoute(
+    api,
+    {
+      method: "post",
+      path: "/tasks/:id/time-entries",
+      tag: time,
+      summary: "Add time spent on a task by hand",
+      description:
+        "A finished stretch of work, from startedAt to endedAt, with a short note. The task's time entries are in GET /tasks/{id} (timeEntries), and its total in trackedSeconds.",
+      params: IdParamsSchema,
+      body: TimeEntryCreateSchema,
+      response: TimeEntrySchema,
+      status: 201,
+      errors: {
+        400: "The end is before the start (time_out_of_order) or in the future (time_in_future).",
+        404: "The task does not exist.",
+      },
+    },
+    ({ params, body }) => addTimeEntry(db, params.id, body),
+  );
+
+  defineRoute(
+    api,
+    {
+      method: "patch",
+      path: "/time-entries/:id",
+      tag: time,
+      summary: "Correct a time entry",
+      description:
+        "Changes its start, end or note. An end sent for a running timer stops it at that time.",
+      params: IdParamsSchema,
+      body: TimeEntryUpdateSchema,
+      response: TimeEntrySchema,
+      errors: {
+        400: "The end is before the start (time_out_of_order), a time is in the future (time_in_future), or the entry is deleted (time_entry_deleted).",
+        404: "The time entry does not exist.",
+      },
+    },
+    ({ params, body }) => updateTimeEntry(db, params.id, body),
+  );
+
+  softDeleteRoutes(api, {
+    db,
+    path: "/time-entries",
+    tag: time,
+    noun: "time entry",
+    schema: TimeEntrySchema,
+    get: (id) => getTimeEntry(db, id),
+    setDeleted: (id, deleted) => setTimeEntryDeleted(db, id, deleted),
+    describe: (entry) => ({
+      name: `Time entry of ${formatDuration(entry.endedAt ? secondsBetween(entry.startedAt, entry.endedAt) : 0)}${entry.note ? ` ("${entry.note}")` : ""}`,
+      taskId: entry.taskId,
+    }),
+    whatHappens: "It no longer counts in the task's time.",
+  });
 
   // ---- Notes ----
 

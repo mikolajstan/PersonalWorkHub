@@ -30,7 +30,10 @@ Use the API to keep the user's tasks in step with your work. The app shows chang
 | Write down a plan or findings           | `POST /tasks/{id}/notes` `{"label": "Plan", "body": "Markdown"}`                                        |
 | Add to that note later                  | `POST /task-notes/{noteId}/entries` `{"body": "Markdown"}`                                              |
 | Add a checklist step, then tick it      | `POST /tasks/{id}/checklist` `{"text": "..."}`, then `PATCH /checklist-items/{itemId}` `{"done": true}` |
+| Start the task's timer                  | `POST /tasks/{id}/timer` `{}`                                                                           |
+| Stop it, saying what you did            | `POST /tasks/{id}/timer/stop` `{"note": "Short note"}`                                                  |
 
+- Track the time you spend on a task: start its timer when you start work, and stop it with a note of what you did when you're done or stop to wait for the user, always before you end your turn (see the agent guidelines).
 - Read GitHub issues with `gh issue view <number>` and `gh issue list`.
 - Don't delete tasks, notes or anything else through the API unless the user asks.
 - When to work on your own, and what needs the user's go-ahead first, is still to be agreed (issue #20). Until then, do what the user asks in the chat.

@@ -15,6 +15,7 @@ import {
   TASK_PRIORITIES,
 } from "./domain";
 import { StatusCategorySchema } from "./task-statuses";
+import { TimeEntrySchema } from "./time-tracking";
 
 export const TaskStatusSchema = z.string().regex(STATUS_KEY_PATTERN).meta({
   id: "TaskStatus",
@@ -96,6 +97,14 @@ export const TaskSchema = z
     tags: z.array(TaskTagSchema),
     checklistProgress: ProgressSchema,
     subtaskProgress: SubtaskProgressSchema,
+    trackedSeconds: z.number().int().meta({
+      description:
+        "Time spent on the task, in seconds: its finished time entries added up, without its subtasks' or a running timer's. Read-only.",
+    }),
+    timerStartedAt: TimestampSchema.nullable().meta({
+      description:
+        "When the task's running timer started, or null when none runs. The time so far is now minus this. Read-only.",
+    }),
     isStuck: z.boolean().meta({
       description:
         "In a status that counts for stuck (in progress and waiting ones by default), with no status change for the number of days set in Settings (14 by default).",
@@ -210,6 +219,9 @@ export const TaskDetailSchema = TaskSchema.extend({
     .array(SubtaskSchema)
     .meta({ description: "In the task panel's order, each with its notes." }),
   events: z.array(TaskEventSchema).meta({ description: "History, oldest first." }),
+  timeEntries: z.array(TimeEntrySchema).meta({
+    description: "Time spent, newest first, a running timer included. Deleted ones are left out.",
+  }),
 }).meta({ id: "TaskDetail" });
 export type TaskDetail = z.infer<typeof TaskDetailSchema>;
 

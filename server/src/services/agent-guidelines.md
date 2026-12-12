@@ -31,12 +31,25 @@ Work only on a task marked **An agent can do this** in the app (`agentAllowed: t
 | Write down a plan or findings           | `POST /tasks/{id}/notes` `{"label": "Plan", "body": "Markdown"}`                                                         |
 | Add to that note later                  | `POST /task-notes/{noteId}/entries` `{"body": "Markdown"}`                                                               |
 | Add a checklist step, then tick it      | `POST /tasks/{id}/checklist` `{"text": "..."}`, then `PATCH /checklist-items/{itemId}` `{"done": true}`                  |
+| Start the task's timer                  | `POST /tasks/{id}/timer` `{}`                                                                                            |
+| Stop it, saying what you did            | `POST /tasks/{id}/timer/stop` `{"note": "Short note"}`                                                                   |
 
 ## Before you start
 
 1. Read the task: `GET /tasks/{id}` (its notes, checklist, subtasks and history).
 2. Read its client, `GET /clients/{clientId}`, and its project, `GET /projects/{projectId}`, if it has one: their `guidelines` and `passportFields` (domains, the path to the local repository, connectors).
 3. Set the task's status to in progress (`PATCH /tasks/{id}` `{"status": "in_progress"}`) and write your plan as a note (`POST /tasks/{id}/notes` `{"label": "Plan", ...}`). For several steps, add them to the checklist and tick them as you go.
+4. Start the task's timer (see "Tracking your time").
+
+## Tracking your time
+
+The app tracks the time spent on each task, as entries, each with a short note of what was done. Track yours too:
+
+- **Start** the task's timer when you start working on it: `POST /tasks/{id}/timer` `{}`. If it answers 409 (`timer_running`), a timer already runs on it, the user's or another agent's: leave that one alone.
+- **Stop** it with a short note of what you did, `POST /tasks/{id}/timer/stop` `{"note": "Added the API and its tests"}`, when you've finished, and whenever you stop to wait for the user (a question, an approval, something for them to test). Start it again when you carry on.
+- **Before you end your turn**, stop every timer you started: while you wait for the user, the time isn't work on the task. A task's `timerStartedAt` shows whether its timer still runs.
+- Work on a **subtask** goes on the subtask's timer, not its parent's. Working on several tasks in one go, run the timer of the one you're on, and move it when you move on.
+- Closing a task (a done or cancelled status) stops its timer by itself.
 
 ## Before you change code
 
