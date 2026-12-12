@@ -10,6 +10,12 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 0.22.0 (2026-12-12)
+
+### Changed
+
+- **The dashboard shows the time actually spent on tasks.** The _Time to finish_ card, which counted the days from a task's first move to In progress until Done, is now _Time spent_: the time tracked on each task finished in the period, its median, and how many tasks fell in each range, from under 15 minutes to over 8 hours. A subtask's time counts for the subtask, not again for its parent. Tasks finished with no time tracked are left out, and the card says how many. In `GET /api/dashboard`, `durations` now has `tracked`, `notTracked`, `medianSeconds`, and buckets with `minSeconds` and `maxSeconds` (it had `started`, `notStarted`, `medianDays`, `minDays` and `maxDays`) (#90).
+
 ## 0.21.1 (2026-12-12)
 
 ### Changed

@@ -199,8 +199,8 @@ The app is expected to stay open in a browser tab during the workday (a pinned t
 ## 9. Dashboard
 
 - **Now**: four numbers (open tasks, due today including overdue ones, stuck, done this week), each opening its list of tasks. The open number also says how many of those tasks are subtasks. Open tasks per client, most first, with bars in the colour of the client's group; clicking a client opens it. The five tasks stuck the longest.
-- **Over the last 4 weeks, 12 weeks, 6 months or a year**: tasks finished per week, split by group, and how long tasks took from their first move to In progress until Done (the median, and how many fell in each range from "under a day" to "over 4 weeks"). Cancelled tasks don't count as finished.
-- Subtasks count like any other task in every number and chart.
+- **Over the last 4 weeks, 12 weeks, 6 months or a year**: tasks finished per week, split by group, and the time spent on the tasks finished: the time tracked on each one (its time entries), not the days from its start to Done (the median, and how many fell in each range from "under 15 minutes" to "over 8 hours"; tasks finished with no time tracked are left out and counted apart). Cancelled tasks don't count as finished.
+- Subtasks count like any other task in every number and chart. A subtask's tracked time counts for the subtask, not again for its parent.
 - Days and weeks are counted in the browser's time zone, and weeks start on Monday.
 - Hovering a bar, or moving to it with the keyboard, shows the numbers behind it; on a phone, tap a week. The weekly chart and the per-client chart can also be switched to a table of the same numbers.
 - Colours follow the groups. Tasks without a group are gray, so new groups get a colour from an order that stays easy to tell apart, also for colour-blind eyes, and the starting Internal group became orange (it was gray before the dashboard came).

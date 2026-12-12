@@ -2,27 +2,25 @@ import { and, asc, desc, eq, gte, inArray, isNotNull, lt, lte, sql, type SQL } f
 import { OPEN_STATUS_CATEGORIES, type Dashboard, type DashboardGroup } from "@workhub/shared";
 import type { DbOrTx } from "../db";
 import { clients, tasks } from "../db/schema";
-import {
-  addDays,
-  dateInZone,
-  daysBefore,
-  daysBetween,
-  mondayOf,
-  serverTimeZone,
-} from "../lib/time";
+import { addDays, dateInZone, daysBefore, mondayOf, serverTimeZone } from "../lib/time";
 import { listGroups } from "./groups";
 import { getSettings } from "./settings";
 import { listTasks } from "./tasks";
 import { statusIn, statusCountsForStuck } from "./task-statuses";
+import { trackedTime } from "./time-entries";
 
-/** The ranges for "how long tasks take from start to Done". */
+const MINUTE = 60;
+const HOUR = 60 * MINUTE;
+
+/** The ranges for "how much time was tracked on a finished task". */
 const DURATION_BUCKETS = [
-  { label: "Under a day", minDays: 0, maxDays: 1 },
-  { label: "1–3 days", minDays: 1, maxDays: 3 },
-  { label: "3–7 days", minDays: 3, maxDays: 7 },
-  { label: "1–2 weeks", minDays: 7, maxDays: 14 },
-  { label: "2–4 weeks", minDays: 14, maxDays: 28 },
-  { label: "Over 4 weeks", minDays: 28, maxDays: null },
+  { label: "Under 15 minutes", minSeconds: 0, maxSeconds: 15 * MINUTE },
+  { label: "15–30 minutes", minSeconds: 15 * MINUTE, maxSeconds: 30 * MINUTE },
+  { label: "30 minutes–1 hour", minSeconds: 30 * MINUTE, maxSeconds: HOUR },
+  { label: "1–2 hours", minSeconds: HOUR, maxSeconds: 2 * HOUR },
+  { label: "2–4 hours", minSeconds: 2 * HOUR, maxSeconds: 4 * HOUR },
+  { label: "4–8 hours", minSeconds: 4 * HOUR, maxSeconds: 8 * HOUR },
+  { label: "Over 8 hours", minSeconds: 8 * HOUR, maxSeconds: null },
 ];
 
 /**
@@ -61,14 +59,13 @@ export function getDashboard(
   // Tasks and subtasks moved to a done status in the period (not cancelled ones). endedAt is in UTC,
   // so the query starts a day early, and then each task is placed by its date where you are.
   const finished = db
-    .select({ startedAt: tasks.startedAt, endedAt: tasks.endedAt, groupId: clients.groupId })
+    .select({ id: tasks.id, endedAt: tasks.endedAt, groupId: clients.groupId })
     .from(tasks)
     .leftJoin(clients, eq(tasks.clientId, clients.id))
     .where(and(statusIn(["done"]), gte(tasks.endedAt, addDays(firstWeek, -1))))
     .all()
     .map((row) => ({
-      startedAt: row.startedAt,
-      endedAt: row.endedAt!,
+      id: row.id,
       endedOn: dateInZone(new Date(row.endedAt!), timeZone),
       groupId: groupOf(row.groupId),
     }))
@@ -88,15 +85,22 @@ export function getDashboard(
       .map((group) => ({ groupId: group.id, count: counts.get(group.id)! })),
   }));
 
-  // How long the finished tasks took from their first move to In progress until Done.
+  // The time actually spent on the finished tasks: each one's own tracked time (#90), not the days
+  // between its start and Done. A subtask's time is its own, so a parent doesn't count it again.
+  // Closing a task stops its timer, so only finished entries count. Tasks with no time are left out.
+  const tracked = trackedTime(
+    db,
+    finished.map((row) => row.id),
+  );
   const durations = finished
-    .filter((row) => row.startedAt !== null)
-    .map((row) => Math.max(0, daysBetween(row.startedAt!, row.endedAt)))
+    .map((row) => tracked.get(row.id)?.trackedSeconds ?? 0)
+    .filter((seconds) => seconds > 0)
     .sort((a, b) => a - b);
   const buckets = DURATION_BUCKETS.map((bucket) => ({
     ...bucket,
     count: durations.filter(
-      (days) => days >= bucket.minDays && (bucket.maxDays === null || days < bucket.maxDays),
+      (seconds) =>
+        seconds >= bucket.minSeconds && (bucket.maxSeconds === null || seconds < bucket.maxSeconds),
     ).length,
   }));
 
@@ -164,20 +168,20 @@ export function getDashboard(
     finishedPerWeek,
     openPerClient,
     durations: {
-      started: durations.length,
-      notStarted: finished.length - durations.length,
-      medianDays: median(durations),
+      tracked: durations.length,
+      notTracked: finished.length - durations.length,
+      medianSeconds: median(durations),
       buckets,
     },
     stuckTasks,
   };
 }
 
-/** The middle value of sorted numbers, rounded to one decimal; null when there are none. */
+/** The middle value of sorted numbers, rounded to a whole number; null when there are none. */
 function median(sorted: number[]): number | null {
   if (sorted.length === 0) return null;
   const middle = Math.floor(sorted.length / 2);
   const value =
     sorted.length % 2 === 1 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
-  return Math.round(value * 10) / 10;
+  return Math.round(value);
 }
