@@ -69,6 +69,14 @@ describe("settings", () => {
     }
   });
 
+  it("count guidelines saved before the built-in text caught up with them as the built-in text", async () => {
+    // As when a change is saved in Settings, then the same text ships as the app's own.
+    const builtIn = (await api().get("/api/settings")).body.agentGuidelines as string;
+    test.sqlite.prepare("update settings set agent_guidelines = ?").run(`${builtIn.trim()}\n`);
+    const res = (await api().get("/api/settings").expect(200)).body;
+    expect(res).toMatchObject({ agentGuidelines: builtIn, agentGuidelinesDefault: true });
+  });
+
   it("refuse agent guidelines that are too long", async () => {
     const agentGuidelines = "x".repeat(50_001);
     await api().patch("/api/settings").send({ agentGuidelines }).expect(400);

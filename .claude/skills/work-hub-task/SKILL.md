@@ -13,7 +13,7 @@ The rules for working on a task live in the app, so the user can change them in 
 
 Read them in that order. Where they disagree, the later, more specific one wins: the client's guidelines override the agent guidelines, and the project's override the client's. The user's CLAUDE.md files come before all of them, and what the user says in the chat before everything.
 
-**Track your time** on the task, as the agent guidelines say: start its timer when you start work (`POST /tasks/{id}/timer`), and stop it with a short note of what you did (`POST /tasks/{id}/timer/stop` `{"note": "..."}`) when you're done or stop to wait for the user. Stop every timer you started before you end your turn.
+**Track your time** on the task, as the agent guidelines say: start its timer when you start work (`POST /tasks/{id}/timer`), and stop it with a short note of what you did (`POST /tasks/{id}/timer/stop` `{"note": "..."}`) when you're done or stop to wait for the user. If the user's timer already runs on the task (409 `timer_running`, and the running entry has no `agent`), take it over instead of starting one: the time they spent on the request counts, and they won't be there to stop it. Leave another agent's timer alone. Stop every timer you started or took over before you end your turn.
 
 Work only on a task marked **An agent can do this** (`agentAllowed: true` in the task). If it isn't, tell the user, and start only once it's marked.
 

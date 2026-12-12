@@ -10,6 +10,16 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 0.21.1 (2026-12-12)
+
+### Changed
+
+- **An agent takes over the timer you started.** When you start a task's timer and then ask an agent to do the task, the agent guidelines now tell it to carry on with your timer instead of leaving it alone, and to stop it with a note of what it did when it finishes or waits for you. So the time you spent writing the request counts, and the timer doesn't keep running after the agent is done. Another agent's timer is still left alone. The same in the `work-hub-task` skill and [CLAUDE.md](CLAUDE.md).
+
+### Fixed
+
+- **Agent guidelines saved with the app's own text count as the built-in ones.** Guidelines changed in Settings before the same text shipped with the app now show as built-in, and follow the app's later updates, instead of staying a copy of their own.
+
 ## 0.21.0 (2026-12-12)
 
 ### Added
