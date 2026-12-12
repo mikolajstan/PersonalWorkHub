@@ -16,6 +16,7 @@ import {
   IconCalendar,
   IconChevronRight,
   IconCircle,
+  IconClockHour4,
   IconCircleCheckFilled,
   IconCircleXFilled,
   IconFlag3Filled,
@@ -23,7 +24,13 @@ import {
   IconRobot,
   IconSubtask,
 } from "@tabler/icons-react";
-import { isClosedCategory, TASK_PRIORITY_LABELS, type Color, type Task } from "@workhub/shared";
+import {
+  formatDuration,
+  isClosedCategory,
+  TASK_PRIORITY_LABELS,
+  type Color,
+  type Task,
+} from "@workhub/shared";
 import dayjs from "dayjs";
 import { useState, type HTMLAttributes, type ReactNode } from "react";
 import { useTasks } from "../../api/tasks";
@@ -39,6 +46,7 @@ import {
   taskLabel,
 } from "../../lib/format";
 import { StatusMenu } from "./StatusMenu";
+import { TimerButton } from "./TimerButton";
 import classes from "./TaskList.module.css";
 import { useOpenTask } from "./useOpenTask";
 import { useTaskStatus } from "./useTaskStatus";
@@ -157,6 +165,14 @@ export function TaskRow({
         <IconSubtask size={12} />
         <Text size="xs">{subtaskCount(task.subtaskProgress)} subtasks</Text>
       </Group>
+    ),
+    task.trackedSeconds > 0 && (
+      <Tooltip key="time" label="Time tracked">
+        <Group gap={2} c="dimmed" wrap="nowrap">
+          <IconClockHour4 size={12} />
+          <Text size="xs">{formatDuration(task.trackedSeconds)}</Text>
+        </Group>
+      </Tooltip>
     ),
     task.agentAllowed && (
       <Tooltip key="agent" label="An agent can do this">
@@ -289,9 +305,10 @@ export function TaskRow({
             )}
           </UnstyledButton>
 
-          <Box pt={nested ? 0 : 2} style={{ flexShrink: 0 }}>
+          <Group gap={6} wrap="nowrap" pt={nested ? 0 : 2} style={{ flexShrink: 0 }}>
+            <TimerButton task={task} />
             <StatusMenu status={task.status} onChange={setStatus} />
-          </Box>
+          </Group>
         </Group>
       </Box>
 

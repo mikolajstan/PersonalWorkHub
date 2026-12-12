@@ -18,6 +18,9 @@ import type {
   TaskNoteEntry,
   TaskNoteUpdate,
   TaskUpdate,
+  TimeEntry,
+  TimeEntryCreate,
+  TimeEntryUpdate,
 } from "@workhub/shared";
 import { queryString } from "../lib/query-string";
 import { api } from "./client";
@@ -121,6 +124,30 @@ export const useSetNoteEntryDeleted = () =>
       ? api.delete<TaskNoteEntry>(`/task-note-entries/${id}`)
       : api.post<TaskNoteEntry>(`/task-note-entries/${id}/restore`, {}),
   );
+
+// ---- Time tracking ----
+
+export const useStartTimer = () =>
+  useApiMutation((taskId: number) => api.post<TimeEntry>(`/tasks/${taskId}/timer`, {}));
+
+/** Stops a task's timer. A note left out keeps the one given at the start. */
+export const useStopTimer = () =>
+  useApiMutation(({ taskId, note }: { taskId: number; note?: string }) =>
+    api.post<TimeEntry>(`/tasks/${taskId}/timer/stop`, note === undefined ? {} : { note }),
+  );
+
+export const useAddTimeEntry = () =>
+  useApiMutation(({ taskId, ...body }: TimeEntryCreate & { taskId: number }) =>
+    api.post<TimeEntry>(`/tasks/${taskId}/time-entries`, body),
+  );
+
+export const useUpdateTimeEntry = () =>
+  useApiMutation(({ id, ...body }: TimeEntryUpdate & { id: number }) =>
+    api.patch<TimeEntry>(`/time-entries/${id}`, body),
+  );
+
+export const useDeleteTimeEntry = () =>
+  useApiMutation((id: number) => api.delete<TimeEntry>(`/time-entries/${id}`));
 
 /**
  * Deletes a cancelled task for good. Nothing is reloaded here: the task's panel has to close

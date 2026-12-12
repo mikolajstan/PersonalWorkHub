@@ -90,3 +90,21 @@
 .dragging .handle {
   cursor: grabbing;
 }
+
+/* A row's button to start the task's timer (TimerButton): shown when the pointer is over the row,
+   or once it has focus, and always on a screen without a pointer. */
+.timerStart {
+  opacity: 0;
+  transition: opacity 100ms ease;
+}
+
+.row:hover .timerStart,
+.timerStart:focus-visible {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .timerStart {
+    opacity: 0.6;
+  }
+}
