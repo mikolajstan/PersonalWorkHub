@@ -22,7 +22,7 @@ Use the API to keep the user's tasks in step with your work. The app shows chang
 
 | To                                      | Call                                                                                                    |
 | --------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| List open tasks marked for an agent     | `GET /tasks?view=open&agentAllowed=true`                                                                |
+| List open tasks marked for an agent     | `GET /tasks?view=open&agentAllowed=true&includeSubtasks=true`                                           |
 | Read a task (checklist, notes, history) | `GET /tasks/{id}`                                                                                       |
 | Add a task, e.g. for a GitHub issue     | `POST /tasks` `{"title": "...", "externalUrl": "<issue URL>", "agentAllowed": true}`; `notes` too       |
 | Add a subtask                           | `POST /tasks` `{"title": "...", "parentId": 12}`                                                        |

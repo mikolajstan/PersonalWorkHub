@@ -10,7 +10,7 @@ Above all of them come the user's CLAUDE.md files (for example: no changes on a 
 
 ## Which tasks
 
-Work only on a task marked **An agent can do this** in the app (`agentAllowed: true`). `GET /tasks?view=open&agentAllowed=true` lists the open ones. If you're asked to work on a task that isn't marked, say so, and start only once it's marked. A subtask needs its own mark.
+Work only on a task marked **An agent can do this** in the app (`agentAllowed: true`). `GET /tasks?view=open&agentAllowed=true&includeSubtasks=true` lists the open ones. If you're asked to work on a task that isn't marked, say so, and start only once it's marked. A subtask needs its own mark.
 
 ## The Work Hub API
 
@@ -22,7 +22,7 @@ Work only on a task marked **An agent can do this** in the app (`agentAllowed: t
 
 | To                                      | Call                                                                                                                     |
 | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| List open tasks marked for an agent     | `GET /tasks?view=open&agentAllowed=true`                                                                                 |
+| List open tasks marked for an agent     | `GET /tasks?view=open&agentAllowed=true&includeSubtasks=true`                                                            |
 | Read a task (checklist, notes, history) | `GET /tasks/{id}`                                                                                                        |
 | Read its client, and its project        | `GET /clients/{id}`, `GET /projects/{id}`                                                                                |
 | Add a task, e.g. for a bug found        | `POST /tasks` `{"title": "...", "clientId": 3, "projectId": 7, "notes": [{"label": "Description", "body": "Markdown"}]}` |

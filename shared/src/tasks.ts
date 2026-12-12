@@ -375,7 +375,8 @@ export const TaskListQuerySchema = z.object({
     .optional()
     .meta({ description: "Only these statuses. Repeat the parameter for several." }),
   agentAllowed: z.enum(["true", "false"]).optional().meta({
-    description: "true: only tasks marked as work an AI agent may do. false: only the others.",
+    description:
+      "true: only tasks marked as work an AI agent may do. false: only the others. Add includeSubtasks=true to get marked subtasks of tasks in the view too.",
   }),
   priority: TaskPrioritySchema.optional(),
   groupId: IdQuerySchema.optional(),
