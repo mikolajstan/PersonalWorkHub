@@ -10,6 +10,12 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 0.23.0 (2026-12-13)
+
+### Added
+
+- **A Liquid Glass look.** _Settings → App → Look_ switches the app between _Classic_ and _Liquid Glass_: see-through frosted panels (top bar, side menu, cards, the task panel, menus) over a soft coloured background, Apple's blue, rounder corners and pill-shaped buttons. It works in light and dark, and the same card also picks light, dark or like the system. The choice is kept in this browser, so another computer keeps its own. It's a test: the styles are in `web/src/glass.css` and only apply while the look is on.
+
 ## 0.22.1 (2026-12-12)
 
 ### Changed
