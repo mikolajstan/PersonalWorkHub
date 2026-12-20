@@ -70,10 +70,11 @@ const server = app.listen(config.port, config.host, (error) => {
     log("server", `Built app:    ${url}`);
   }
   if (config.backupDir) {
-    log(
-      "server",
-      `Backups:      ${config.backupDir} (kept ${getSettings(db).backupRetentionDays} days, changed in Settings)`,
-    );
+    // The dev copy gets no daily copies, only those made with Back up now in Settings.
+    const when = stopBackups
+      ? `a copy a day, kept ${getSettings(db).backupRetentionDays} days, changed in Settings`
+      : "only when you press Back up now in Settings";
+    log("server", `Backups:      ${config.backupDir} (${when})`);
   } else {
     log("server", `Backups:      off`);
   }

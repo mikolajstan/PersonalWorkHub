@@ -142,10 +142,10 @@ export function BackupsCard() {
               How to restore
             </Text>
             <Text size="sm" c="dimmed">
-              Stop the app (Ctrl+C in its terminal). Copy the copy you want, from the folder above,
-              over <Code>data/workhub.sqlite</Code>, and delete <Code>workhub.sqlite-wal</Code> and{" "}
-              <Code>workhub.sqlite-shm</Code> next to it if they are there. Then start the app again
-              with <Code>npm start</Code>.
+              Stop the app (Ctrl+C in its terminal). Copy the backup you want, from the folder
+              above, over <Code>data/workhub.sqlite</Code>, and delete{" "}
+              <Code>workhub.sqlite-wal</Code> and <Code>workhub.sqlite-shm</Code> next to it if they
+              are there. Then start the app again with <Code>npm start</Code>.
             </Text>
           </div>
         </Stack>
