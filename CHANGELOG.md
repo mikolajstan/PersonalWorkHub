@@ -10,6 +10,12 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 0.26.1 (2026-12-20)
+
+### Changed
+
+- **Back to the parent task.** A subtask opened from its parent's panel now closes (Escape, a click outside, the ×) back to the parent's panel instead of the whole list, one step back in the browser's history. Its header has a back arrow to the parent too. A subtask opened from the list still closes to the list.
+
 ## 0.26.0 (2026-12-20)
 
 ### Added

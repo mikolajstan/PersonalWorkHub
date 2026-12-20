@@ -11,9 +11,11 @@ import {
   TagsInput,
   Text,
   TextInput,
+  Tooltip,
 } from "@mantine/core";
 import {
   IconAlertTriangle,
+  IconArrowLeft,
   IconArrowBackUp,
   IconExternalLink,
   IconPlus,
@@ -174,7 +176,12 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
               >
                 <SortableRows
                   tasks={task.subtasks}
-                  rowProps={() => ({ hideClient: true, hideProject: true, hideParent: true })}
+                  rowProps={() => ({
+                    hideClient: true,
+                    hideProject: true,
+                    hideParent: true,
+                    openedFrom: task.id,
+                  })}
                   onMove={moveSubtasks}
                   subtasks
                 />
@@ -278,21 +285,39 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
 export function TaskHeader({ task }: { task: TaskDetail }) {
   const updateTask = useUpdateTask();
   const { setStatus, dialog } = useTaskStatus(task);
-  const { openTask } = useOpenTask();
+  const { openTask, closeTask, backTo } = useOpenTask();
+  // Opened from its parent's panel: going to the parent is a step back, like closing this one.
+  const backToParent = task.parent !== null && backTo === task.parent.id;
+  const toParent = () => (backToParent ? closeTask() : openTask(task.parent!.id));
 
   return (
     <Stack gap={4}>
-      <Text size="xs" c="dimmed">
-        Task #{task.id}
-        {task.parent && (
-          <>
-            {" · subtask of "}
-            <Anchor size="xs" component="button" onClick={() => openTask(task.parent!.id)}>
-              {taskLabel(task.parent.id, task.parent.title)}
-            </Anchor>
-          </>
+      <Group gap={4} wrap="nowrap">
+        {backToParent && (
+          <Tooltip label={`Back to #${task.parent!.id}`}>
+            <ActionIcon
+              variant="subtle"
+              color="gray"
+              size="sm"
+              onClick={toParent}
+              aria-label={`Back to the parent task, #${task.parent!.id}`}
+            >
+              <IconArrowLeft size={16} />
+            </ActionIcon>
+          </Tooltip>
         )}
-      </Text>
+        <Text size="xs" c="dimmed">
+          Task #{task.id}
+          {task.parent && (
+            <>
+              {" · subtask of "}
+              <Anchor size="xs" component="button" onClick={toParent}>
+                {taskLabel(task.parent.id, task.parent.title)}
+              </Anchor>
+            </>
+          )}
+        </Text>
+      </Group>
       <EditableText
         value={task.title}
         onSave={(title) => updateTask.mutateAsync({ id: task.id, title })}
