@@ -1,6 +1,7 @@
 import {
   ActionIcon,
   Button,
+  Divider,
   Group,
   Paper,
   Stack,
@@ -252,8 +253,8 @@ function NoteCard({ note }: { note: TaskNote }) {
         )}
 
         <Stack gap="sm">
-          {note.entries.map((entry) => (
-            <Entry key={entry.id} entry={entry} />
+          {note.entries.map((entry, index) => (
+            <Entry key={entry.id} entry={entry} last={index === note.entries.length - 1} />
           ))}
         </Stack>
       </Stack>
@@ -261,7 +262,8 @@ function NoteCard({ note }: { note: TaskNote }) {
   );
 }
 
-function Entry({ entry }: { entry: TaskNoteEntry }) {
+/** One dated entry of a note; a thin line parts it from the next one (`last` has none). */
+function Entry({ entry, last }: { entry: TaskNoteEntry; last: boolean }) {
   const updateEntry = useUpdateNoteEntry();
   const setDeleted = useSetNoteEntryDeleted();
   const [editing, setEditing] = useState(false);
@@ -353,10 +355,11 @@ function Entry({ entry }: { entry: TaskNoteEntry }) {
           </Group>
         </Stack>
       ) : (
-        <Shortened>
+        <Shortened divider={!last}>
           <Markdown>{entry.body}</Markdown>
         </Shortened>
       )}
+      {editing && !last && <Divider mt={6} />}
     </Stack>
   );
 }

@@ -19,10 +19,16 @@ export const useExpandAll = () => useContext(ExpandAllContext);
 
 /**
  * Text cut after about four lines, with a fade and a "Show more" button on a thin line under it
- * when there's more. "Expand all"
- * in the panel shows every one in full.
+ * when there's more. "Expand all" in the panel shows every one in full. With `divider`, the thin
+ * line is there even when nothing is cut (it parts a note's entries), without the button.
  */
-export function Shortened({ children }: { children: ReactNode }) {
+export function Shortened({
+  children,
+  divider = false,
+}: {
+  children: ReactNode;
+  divider?: boolean;
+}) {
   const expandAll = useExpandAll();
   const [open, setOpen] = useState(false);
   const [overflows, setOverflows] = useState(false);
@@ -43,7 +49,7 @@ export function Shortened({ children }: { children: ReactNode }) {
       >
         {children}
       </Box>
-      {overflows && !expandAll && (
+      {overflows && !expandAll ? (
         // A thin line with a button in its middle, so it reads as part of the entry's end.
         <Divider
           mt={6}
@@ -60,6 +66,8 @@ export function Shortened({ children }: { children: ReactNode }) {
             </Button>
           }
         />
+      ) : (
+        divider && <Divider mt={6} />
       )}
     </div>
   );

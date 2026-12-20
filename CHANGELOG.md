@@ -10,6 +10,12 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 0.26.5 (2026-12-20)
+
+### Changed
+
+- **A thin line between every entry of a note**, not only under the ones long enough for Show more (there, the button sits on that line). The last entry has none.
+
 ## 0.26.4 (2026-12-20)
 
 ### Fixed
