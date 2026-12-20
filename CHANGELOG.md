@@ -10,6 +10,12 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 0.29.0 (2026-12-20)
+
+### Added
+
+- **Smoke tests in a real browser** (`npm run test:e2e`, with [Playwright](https://playwright.dev)): every page opens without errors, a task is added from the New task panel, its timer starts and stops with a note, and on a wide window the task panel sits beside the list and switches tasks. They start their own server on port 4330 with an empty in-memory database, so they never touch your data. CI runs them in Chromium on Linux, and keeps the report when one fails. To run them on your computer, install the browser once with `npx playwright install chromium`.
+
 ## 0.28.0 (2026-12-20)
 
 ### Added

@@ -37,18 +37,19 @@ Alerts only come while the app is open in a browser tab, so keep it open while y
 
 ## Commands
 
-| Command                | What it does                                                                                                                                             |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run dev`          | Development mode: API on port 4320, web app with live reload on port 5310, on the dev database. `--db=prod` first makes it a fresh copy of the live one. |
-| `npm start`            | Builds the web app if its code changed, then serves the app and the API on port 4310, on the live database.                                              |
-| `npm run build`        | Builds the web app, always.                                                                                                                              |
-| `npm run db:copy-live` | Makes the dev database a fresh copy of the live one. The old copy is kept as `data/workhub-dev.previous.sqlite`.                                         |
-| `npm test`             | Runs the automated tests.                                                                                                                                |
-| `npm run typecheck`    | Checks the TypeScript types in every package.                                                                                                            |
-| `npm run lint`         | Looks for likely bugs with oxlint, including the React hooks rules (missed effect dependencies, hooks called conditionally).                             |
-| `npm run format`       | Formats every file with Prettier.                                                                                                                        |
-| `npm run db:generate`  | Creates a migration after you change `server/src/db/schema.ts`.                                                                                          |
-| `npm run db:studio`    | Opens Drizzle Studio, a browser tool to look at and edit the database.                                                                                   |
+| Command                | What it does                                                                                                                                                  |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run dev`          | Development mode: API on port 4320, web app with live reload on port 5310, on the dev database. `--db=prod` first makes it a fresh copy of the live one.      |
+| `npm start`            | Builds the web app if its code changed, then serves the app and the API on port 4310, on the live database.                                                   |
+| `npm run build`        | Builds the web app, always.                                                                                                                                   |
+| `npm run db:copy-live` | Makes the dev database a fresh copy of the live one. The old copy is kept as `data/workhub-dev.previous.sqlite`.                                              |
+| `npm test`             | Runs the automated tests.                                                                                                                                     |
+| `npm run test:e2e`     | Smoke tests in a real browser: every page opens, a task is added, its timer runs. They use their own empty database. Once: `npx playwright install chromium`. |
+| `npm run typecheck`    | Checks the TypeScript types in every package.                                                                                                                 |
+| `npm run lint`         | Looks for likely bugs with oxlint, including the React hooks rules (missed effect dependencies, hooks called conditionally).                                  |
+| `npm run format`       | Formats every file with Prettier.                                                                                                                             |
+| `npm run db:generate`  | Creates a migration after you change `server/src/db/schema.ts`.                                                                                               |
+| `npm run db:studio`    | Opens Drizzle Studio, a browser tool to look at and edit the database.                                                                                        |
 
 ## Settings
 
@@ -115,6 +116,8 @@ The repository is split into three packages (npm "workspaces"), each with its ow
   - `src/api/` has a small hook for each API call, such as `useTasks()` or `useUpdateTask()`. Pages never call `fetch` themselves.
   - `src/components/` has the pieces pages share. `components/tasks/` holds the task list, the task side panel and its editors.
   - `src/lib/` has helpers with no screen of their own, such as date formatting.
+
+Outside the packages, `e2e/` has the smoke tests that click through the app in a browser ([Playwright](https://playwright.dev), set up in `playwright.config.ts`), and `scripts/` the scripts behind `npm run dev` and `npm start`.
 
 In development, Vite serves the web app on port 5310 and forwards every `/api` request to the API server on port 4320. With `npm start`, the API server serves the built web app itself, so there is only one port.
 

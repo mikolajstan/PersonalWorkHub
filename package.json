@@ -1,6 +1,6 @@
 {
   "name": "personal-work-hub",
-  "version": "0.28.0",
+  "version": "0.29.0",
   "private": true,
   "description": "A local personal dashboard for managing projects, clients and everyday tasks.",
   "type": "module",
@@ -16,8 +16,9 @@
     "dev": "node scripts/dev.mjs",
     "build": "node scripts/build-web.mjs",
     "start": "node scripts/build-web.mjs --if-changed && npm run start -w @workhub/server",
-    "typecheck": "npm run typecheck --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present && tsc --noEmit -p e2e",
     "test": "npm run test --workspaces --if-present",
+    "test:e2e": "playwright test",
     "db:generate": "npm run db:generate -w @workhub/server",
     "db:studio": "npm run db:studio -w @workhub/server",
     "db:copy-live": "npm run db:copy-live -w @workhub/server",
@@ -26,6 +27,7 @@
     "lint": "oxlint"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@types/node": "^26.6.6",
     "concurrently": "^10.0.7",
     "oxlint": "^1.96.0",
