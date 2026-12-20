@@ -15,6 +15,11 @@
   --input-padding-inline-end: 6px;
 }
 
+/* With the pencil at the end, the text keeps clear of it, also when it wraps onto more lines. */
+.inline.inline[data-variant="unstyled"][data-with-right-section] {
+  --input-padding-inline-end: calc(var(--input-right-section-size) + 4px);
+}
+
 .inline.inline[data-variant="unstyled"] :is(input, textarea) {
   border-radius: var(--mantine-radius-sm);
   cursor: text;

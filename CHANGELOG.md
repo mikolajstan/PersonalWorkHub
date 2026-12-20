@@ -10,6 +10,12 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 0.26.3 (2026-12-20)
+
+### Fixed
+
+- **Text edited in place keeps clear of its pencil.** A long checklist step (or title) ran under the pencil at its end; it now wraps before it.
+
 ## 0.26.2 (2026-12-20)
 
 ### Changed
