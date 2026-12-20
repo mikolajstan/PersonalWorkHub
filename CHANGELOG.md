@@ -10,6 +10,12 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 0.26.4 (2026-12-20)
+
+### Fixed
+
+- **A checklist step's grip lines up with its checkbox.** On a step that wraps onto more lines, the grip (⋮⋮) sat in the middle of the row while the checkbox stayed at the first line; now the grip, the checkbox and the × are level with the first line.
+
 ## 0.26.3 (2026-12-20)
 
 ### Fixed

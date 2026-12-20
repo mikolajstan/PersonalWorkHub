@@ -32,6 +32,12 @@ interface SortableListProps<T extends { id: number }> {
   gripLabel: (item: T) => string;
   /** Space between the rows, as in Mantine's Stack. */
   gap?: number | string;
+  /**
+   * Puts the grip at the top of its row, this many pixels down, rather than in the middle: for
+   * rows that can grow onto more lines (a long checklist step), so the grip stays level with the
+   * first line and what sits there (the step's checkbox).
+   */
+  gripTop?: number;
 }
 
 /**
@@ -49,6 +55,7 @@ export function SortableList<T extends { id: number }>({
   locked,
   gripLabel,
   gap = 6,
+  gripTop,
 }: SortableListProps<T>) {
   const [dropped, setDropped] = useState<number[] | null>(null);
   // Once the items come back in another order (the saved one), the list follows them again.
@@ -90,6 +97,7 @@ export function SortableList<T extends { id: number }>({
               id={item.id}
               locked={locked?.(item) ?? false}
               label={gripLabel(item)}
+              top={gripTop}
             >
               {children(item)}
             </SortableItem>
@@ -104,11 +112,13 @@ function SortableItem({
   id,
   locked,
   label,
+  top,
   children,
 }: {
   id: number;
   locked: boolean;
   label: string;
+  top: number | undefined;
   children: ReactNode;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -126,11 +136,12 @@ function SortableItem({
         zIndex: isDragging ? 1 : undefined,
       }}
     >
-      <Group gap={4} wrap="nowrap" align="center">
+      <Group gap={4} wrap="nowrap" align={top === undefined ? "center" : "flex-start"}>
         <ActionIcon
           variant="subtle"
           color="gray"
           size="sm"
+          mt={top}
           style={{
             cursor: "grab",
             touchAction: "none",

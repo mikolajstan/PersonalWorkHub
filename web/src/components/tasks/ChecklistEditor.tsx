@@ -20,6 +20,7 @@ export function ChecklistEditor({ taskId, items }: { taskId: number; items: Chec
       <SortableList
         items={items}
         gap={2}
+        gripTop={3}
         onReorder={(next, item) =>
           updateItem.mutate({ id: item.id, position: droppedPosition(next, item) })
         }
@@ -63,7 +64,7 @@ function ChecklistLine({ item }: { item: ChecklistItem }) {
         {...KEEP_PANEL_ON_ESCAPE}
       />
       <CloseButton
-        mt={2}
+        mt={3}
         size="sm"
         onClick={() => deleteItem.mutate(item.id)}
         aria-label="Remove step"
