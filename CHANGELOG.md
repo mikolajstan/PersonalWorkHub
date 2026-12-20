@@ -10,6 +10,12 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 1.1.1 (2026-12-20)
+
+### Fixed
+
+- The app didn't build on Windows, and wouldn't on a Mac either: two files, `MorningSummary.tsx` and `morningSummary.ts`, had names that differ only in upper and lower case, which those systems treat as the same file. The second one is now `summaryLines.ts`.
+
 ## 1.1.0 (2026-12-20)
 
 Batch 3 (collective) from the polish and ideas brief: the small additions, on one branch.

@@ -8,7 +8,7 @@ import { tasksQuery } from "../api/tasks";
 import { useOpenTask } from "../components/tasks/useOpenTask";
 import { todayDate } from "../lib/format";
 import { useNow } from "../lib/useNow";
-import { summaryLines, type SummaryLine } from "./morningSummary";
+import { summaryLines, type SummaryLine } from "./summaryLines";
 
 /** The day (YYYY-MM-DD) this browser last showed the summary. */
 const SHOWN_KEY = "workhub.morningSummaryShown";
