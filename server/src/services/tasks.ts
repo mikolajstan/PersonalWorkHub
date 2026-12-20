@@ -370,20 +370,30 @@ export function listTasks(db: DbOrTx, filters: TaskListFilters): { items: Task[]
   if (filters.status) conditions.push(inArray(tasks.status, [filters.status].flat()));
   if (filters.agentAllowed)
     conditions.push(eq(tasks.agentAllowed, filters.agentAllowed === "true"));
-  if (filters.priority) conditions.push(eq(tasks.priority, filters.priority));
-  if (filters.groupId) conditions.push(eq(clients.groupId, filters.groupId));
-  if (filters.clientId) conditions.push(eq(tasks.clientId, filters.clientId));
-  if (filters.projectId) conditions.push(eq(tasks.projectId, filters.projectId));
+  // Each of these filters takes one value or a list; a task matches any value in the list.
+  const list = <T>(value: T | T[] | undefined) => (value === undefined ? [] : [value].flat());
+  const priorities = list(filters.priority);
+  if (priorities.length) conditions.push(inArray(tasks.priority, priorities));
+  const groupIds = list(filters.groupId);
+  if (groupIds.length) conditions.push(inArray(clients.groupId, groupIds));
+  const clientIds = list(filters.clientId);
+  if (clientIds.length) conditions.push(inArray(tasks.clientId, clientIds));
+  const projectIds = list(filters.projectId);
+  if (projectIds.length) conditions.push(inArray(tasks.projectId, projectIds));
   if (filters.parentId) conditions.push(eq(tasks.parentId, filters.parentId));
-  if (filters.tagId) {
-    conditions.push(
-      exists(
-        db
-          .select({ one: sql`1` })
-          .from(taskTags)
-          .where(and(eq(taskTags.taskId, tasks.id), eq(taskTags.tagId, filters.tagId))),
-      ),
+  const tagIds = list(filters.tagId);
+  const hasTags = (ids: number[]) =>
+    exists(
+      db
+        .select({ one: sql`1` })
+        .from(taskTags)
+        .where(and(eq(taskTags.taskId, tasks.id), inArray(taskTags.tagId, ids))),
     );
+  if (tagIds.length && filters.tagMatch === "all") {
+    // Every tag: one check for each.
+    for (const tagId of tagIds) conditions.push(hasTags([tagId]));
+  } else if (tagIds.length) {
+    conditions.push(hasTags(tagIds));
   }
   if (filters.q) {
     // Every word must match somewhere: "garett waiting" finds Garett's waiting tasks.

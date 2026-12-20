@@ -10,6 +10,18 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 0.25.0 (2026-12-20)
+
+### Changed
+
+- **One Filters button on the Tasks page.** The search box takes the row, beside a _Filters_ button that counts the filters in use. It opens a pop-up with Group, Client, Project, Tags and Priority (on a phone, the panel opens under the button). The filters in use show as chips under the search; × on a chip drops it, _Clear all_ drops them all.
+- **Several values per filter.** Pick several clients, projects, groups, tags or priorities: a task matches any of them. With two tags or more, _Match_ chooses whether a task needs any of them or all.
+- **Filters are kept in the address**, such as `/tasks?clientId=3&priority=high&q=header`, so a reload, a bookmark or a link keeps them. The Tasks item in the menu clears them.
+
+### API
+
+- `GET /api/tasks` takes `priority`, `groupId`, `clientId`, `projectId` and `tagId` more than once (`?tagId=1&tagId=2`), and `tagMatch=all` for tasks with every tag listed. One value works as before.
+
 ## 0.24.1 (2026-12-20)
 
 ### Changed

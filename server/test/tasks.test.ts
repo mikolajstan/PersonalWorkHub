@@ -509,6 +509,28 @@ describe("listing tasks", () => {
     expect(titles(await api().get("/api/tasks?hasAlert=false"))).toEqual(["No alert"]);
   });
 
+  it("takes several values for a filter, and any or all tags", async () => {
+    await createTask({ title: "Bug", priority: "high", tags: ["bug"] });
+    await createTask({ title: "Urgent bug", priority: "medium", tags: ["bug", "urgent"] });
+    await createTask({ title: "Plain", priority: "low" });
+    const tags = (await api().get("/api/tags")).body.items as { id: number; name: string }[];
+    const bug = tags.find((t) => t.name === "bug")!.id;
+    const urgent = tags.find((t) => t.name === "urgent")!.id;
+
+    expect(titles(await api().get("/api/tasks?priority=high&priority=low"))).toEqual([
+      "Bug",
+      "Plain",
+    ]);
+    expect(titles(await api().get(`/api/tasks?tagId=${bug}&tagId=${urgent}`))).toEqual([
+      "Bug",
+      "Urgent bug",
+    ]);
+    expect(titles(await api().get(`/api/tasks?tagId=${bug}&tagId=${urgent}&tagMatch=all`))).toEqual(
+      ["Urgent bug"],
+    );
+    await api().get("/api/tasks?tagMatch=some").expect(400);
+  });
+
   it("filters by group, client, tag, priority and text", async () => {
     const { body: acme } = await api().post("/api/clients").send({ name: "Acme", groupId: 1 });
     await createTask({ title: "Netivo work", clientId: acme.id, tags: ["SEO"] });

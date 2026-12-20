@@ -384,6 +384,12 @@ export const TASK_SORTS = [
 ] as const;
 export type TaskSort = (typeof TASK_SORTS)[number];
 
+/** A query parameter that may be repeated: ?tagId=1&tagId=2 arrives as a list, ?tagId=1 as one value. */
+function oneOrMany<T extends z.ZodType>(item: T) {
+  // The list is tried first: a number check could turn a one-item list ["5"] into 5.
+  return z.union([z.array(item), item]);
+}
+
 export const TaskListQuerySchema = z.object({
   view: z.enum(TASK_VIEWS).optional().meta({
     description:
@@ -397,14 +403,28 @@ export const TaskListQuerySchema = z.object({
     description:
       "true: only tasks marked as work an AI agent may do. false: only the others. Add includeSubtasks=true to get marked subtasks of tasks in the view too.",
   }),
-  priority: TaskPrioritySchema.optional(),
-  groupId: IdQuerySchema.optional(),
-  clientId: IdQuerySchema.optional(),
-  projectId: IdQuerySchema.optional(),
+  priority: oneOrMany(TaskPrioritySchema)
+    .optional()
+    .meta({ description: "Only these priorities. Repeat the parameter for several." }),
+  groupId: oneOrMany(IdQuerySchema)
+    .optional()
+    .meta({ description: "Only tasks of clients in these groups. Repeat for several." }),
+  clientId: oneOrMany(IdQuerySchema)
+    .optional()
+    .meta({ description: "Only tasks of these clients. Repeat for several." }),
+  projectId: oneOrMany(IdQuerySchema)
+    .optional()
+    .meta({ description: "Only tasks of these projects. Repeat for several." }),
   parentId: IdQuerySchema.optional().meta({
     description: "Only the subtasks of this task. They're listed without includeSubtasks.",
   }),
-  tagId: IdQuerySchema.optional(),
+  tagId: oneOrMany(IdQuerySchema).optional().meta({
+    description: "Only tasks with these tags. Repeat for several; tagMatch says any or all.",
+  }),
+  tagMatch: z.enum(["any", "all"]).optional().meta({
+    description:
+      "With several tagId: any (default) lists tasks with at least one of them, all only tasks with every one.",
+  }),
   q: z.string().trim().max(200).optional().meta({
     description:
       'Search. Each word must match somewhere: the task\'s number ("42" or "#42"), title, client, project, tag names, status label, priority (high, medium, low), CRM link or external id, due date or alert date (as stored, "2026-12-15" or "12-15", or written "15.12", "15.12.2026", "15 Dec", "15 Dec 2026"), or a note\'s label or entries.',
