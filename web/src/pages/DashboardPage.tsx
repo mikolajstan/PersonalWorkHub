@@ -97,7 +97,7 @@ export function DashboardPage() {
           <StatTile
             label="Done this week"
             value={data.summary.doneThisWeek}
-            to="/tasks?view=closed"
+            to="/tasks?view=done"
             note="Since Monday"
           />
         </SimpleGrid>

@@ -3,8 +3,26 @@
   border-top: 1px solid var(--mantine-color-default-border);
 }
 
+/* A row lights up under the pointer: a faint tint of the primary colour, so it differs from the
+   grey band of subtasks shown under their parent, and from the stronger tint of the open task. Not
+   on a touch screen, where a tap would leave it lit. */
+.row {
+  transition: background-color 100ms ease;
+}
+
+@media (hover: hover) {
+  .row:hover {
+    background-color: color-mix(in srgb, var(--mantine-primary-color-filled) 8%, transparent);
+  }
+
+  :where([data-mantine-color-scheme="dark"]) .row:hover {
+    background-color: color-mix(in srgb, var(--mantine-primary-color-filled) 12%, transparent);
+  }
+}
+
 /* The task that's open in the panel. */
-.row[data-active] {
+.row[data-active],
+.row[data-active]:hover {
   background-color: var(--mantine-primary-color-light);
 }
 
@@ -28,4 +46,52 @@
 
 .chevron[data-open] {
   transform: rotate(90deg);
+}
+
+/* A row that can be dragged to reorder the list (SortableRows), from anywhere on it. On a touch
+   screen it's pressed and held first: no callout or text selection meanwhile. */
+.row[data-draggable] {
+  -webkit-touch-callout: none;
+}
+
+@media (hover: none) {
+  .row[data-draggable] {
+    user-select: none;
+  }
+}
+
+/* The row being dragged: above the others, on the page's background, with a shadow. */
+.dragging {
+  position: relative;
+  z-index: 2;
+  background-color: var(--mantine-color-body);
+  box-shadow: var(--mantine-shadow-md);
+}
+
+.dragging .row {
+  cursor: grabbing;
+}
+
+/* With the keyboard, a row that can be dragged takes focus (Space, then the arrow keys). */
+.row[data-draggable]:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: -2px;
+}
+
+/* A row's button to start the task's timer (TimerButton): shown when the pointer is over the row,
+   or once it has focus, and always on a screen without a pointer. */
+.timerStart {
+  opacity: 0;
+  transition: opacity 100ms ease;
+}
+
+.row:hover .timerStart,
+.timerStart:focus-visible {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .timerStart {
+    opacity: 0.6;
+  }
 }

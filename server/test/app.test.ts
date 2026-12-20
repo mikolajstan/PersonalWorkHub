@@ -16,7 +16,7 @@ describe("GET /api/health", () => {
     const { app, config } = setup();
     const res = await request(app).get("/api/health").expect(200);
 
-    expect(res.body).toMatchObject({ status: "ok", version: config.version });
+    expect(res.body).toMatchObject({ status: "ok", version: config.version, database: "live" });
     expect(new Date(res.body.time).toString()).not.toBe("Invalid Date");
   });
 });

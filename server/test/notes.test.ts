@@ -103,6 +103,54 @@ describe("task notes", () => {
     expect((await getTask(task.id)).notes[0].entries).toHaveLength(2);
   });
 
+  it("deletes a deleted note or entry permanently, and the bell stops offering Undo (#76)", async () => {
+    const task = await createTask();
+    const { body: note } = await api()
+      .post(`/api/tasks/${task.id}/notes`)
+      .send({ label: "Scratch", body: "First" });
+    const { body: entry } = await api()
+      .post(`/api/task-notes/${note.id}/entries`)
+      .send({ body: "Second" });
+    const { body: other } = await api()
+      .post(`/api/tasks/${task.id}/notes`)
+      .send({ label: "Keep", body: "Kept" });
+    const otherEntry = other.entries[0];
+
+    // Only what is deleted already.
+    const notDeleted = await api().delete(`/api/task-notes/${note.id}/permanently`).expect(400);
+    expect(notDeleted.body.error.code).toBe("note_not_deleted");
+    const entryNotDeleted = await api()
+      .delete(`/api/task-note-entries/${otherEntry.id}/permanently`)
+      .expect(400);
+    expect(entryNotDeleted.body.error.code).toBe("entry_not_deleted");
+
+    await api().delete(`/api/task-note-entries/${entry.id}`).expect(200);
+    await api().delete(`/api/task-notes/${note.id}`).expect(200);
+    // The two refused requests are in the bell too, as errors.
+    const bell = async () => (await api().get("/api/notifications?kind=deleted")).body.items;
+    expect((await bell()).map((n: { purgePath: string | null }) => n.purgePath)).toEqual([
+      `/api/task-notes/${note.id}/permanently`,
+      `/api/task-note-entries/${entry.id}/permanently`,
+    ]);
+
+    // The note goes with its entries, and both of their notifications say so.
+    await api().delete(`/api/task-notes/${note.id}/permanently`).expect(204);
+    await api().get(`/api/task-notes/${note.id}`).expect(404);
+    const notes = (await api().get(`/api/tasks/${task.id}/notes?includeDeleted=true`)).body.items;
+    expect(notes.map((n: { label: string }) => n.label)).toEqual(["Keep"]);
+    for (const notification of await bell()) {
+      expect(notification.purgePath).toBeNull();
+      expect(notification.purgedAt).not.toBeNull();
+    }
+
+    await api().delete(`/api/task-note-entries/${otherEntry.id}`).expect(200);
+    await api().delete(`/api/task-note-entries/${otherEntry.id}/permanently`).expect(204);
+    expect((await getTask(task.id)).notes[0].entries).toEqual([]);
+
+    const history = (await getTask(task.id)).events.map((e: { type: string }) => e.type);
+    expect(history.slice(-3)).toEqual(["note_purged", "entry_deleted", "entry_purged"]);
+  });
+
   it("reads a task's notes on their own, and one note by id", async () => {
     const task = await createTask();
     const { body: kept } = await api()

@@ -4,15 +4,15 @@ import {
   desc,
   eq,
   getTableColumns,
+  inArray,
   isNotNull,
   isNull,
   lte,
-  notInArray,
   sql,
   type SQL,
 } from "drizzle-orm";
 import {
-  CLOSED_TASK_STATUSES,
+  OPEN_STATUS_CATEGORIES,
   type Notification,
   type NotificationList,
   type NotificationListQuery,
@@ -21,6 +21,7 @@ import type { Db, DbOrTx } from "../db";
 import { clients, notifications, projects, tasks } from "../db/schema";
 import { nowIso } from "../lib/time";
 import { conflict, notFound } from "./errors";
+import { statusIn } from "./task-statuses";
 
 // The notifications the bell lists. They're added three ways:
 // - alerts, when a task's alert time comes (recordDueAlerts, run each time the list is read);
@@ -42,9 +43,16 @@ const canSnooze = sql<number>`exists (
     and t.status not in ('done', 'cancelled')
 )`;
 
+/** What can be deleted permanently from the bell: a deleted note or note entry (#76). */
+const PURGEABLE = /^\/api\/(task-notes|task-note-entries)\/\d+\/restore$/;
+
 const toApi = (row: NotificationRow & { canSnooze: number }): Notification => ({
   ...row,
   canSnooze: row.kind === "alert" && Boolean(row.canSnooze),
+  purgePath:
+    row.undoPath && PURGEABLE.test(row.undoPath) && !row.undoneAt && !row.purgedAt
+      ? row.undoPath.replace(/\/restore$/, "/permanently")
+      : null,
 });
 
 const selection = { ...getTableColumns(notifications), canSnooze };
@@ -71,7 +79,7 @@ export function recordDueAlerts(db: DbOrTx, now = nowIso()): number {
       and(
         isNotNull(tasks.remindAt),
         lte(tasks.remindAt, now),
-        notInArray(tasks.status, [...CLOSED_TASK_STATUSES]),
+        statusIn(OPEN_STATUS_CATEGORIES),
         sql`not exists (
           select 1 from notifications n
           where n.kind = 'alert' and n.task_id = tasks.id and n.remind_at = tasks.remind_at
@@ -194,6 +202,18 @@ export function markUndone(db: DbOrTx, undoPath: string): void {
     .run();
 }
 
+/**
+ * Something deleted was deleted permanently: its "deleted" notifications stop offering Undo and
+ * Delete permanently.
+ */
+export function markPurged(db: DbOrTx, undoPaths: string[]): void {
+  if (undoPaths.length === 0) return;
+  db.update(notifications)
+    .set({ purgedAt: nowIso() })
+    .where(and(inArray(notifications.undoPath, undoPaths), isNull(notifications.purgedAt)))
+    .run();
+}
+
 /** Notes a change the API refused, such as an invalid value. */
 export function recordError(
   db: DbOrTx,
@@ -205,10 +225,19 @@ export function recordError(
       kind: "error",
       title: "That didn't work",
       message: `${input.message} (${input.request})`,
-      taskId: input.taskId ?? null,
+      taskId: input.taskId != null && taskExists(db, input.taskId) ? input.taskId : null,
       createdAt: now,
       poppedUpAt: now,
       readAt: now,
     })
     .run();
+}
+
+/**
+ * Whether a task with this id is in the database, deleted or not. A refused change to a task that
+ * doesn't exist (PATCH /tasks/99) is still recorded, only without a link to the task: the link
+ * must point to a real task.
+ */
+function taskExists(db: DbOrTx, id: number): boolean {
+  return db.select({ id: tasks.id }).from(tasks).where(eq(tasks.id, id)).get() !== undefined;
 }

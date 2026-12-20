@@ -3,15 +3,18 @@
 // the API schemas, and types disappear when the code is built).
 
 /**
- * Task statuses, in the order a task usually moves through them.
- * - "waiting" is for tasks blocked on someone else (a client's reply, a review...).
- * - "cancelled" closes a task without counting it as done in the statistics.
+ * What a status means to the app. Every task status belongs to one category, and the app's rules
+ * check the category, never the status itself, so statuses can be added and renamed in Settings.
+ * - "todo": open, not started.
+ * - "in_progress": open; the first move into it sets the task's `startedAt`.
+ * - "waiting": open, blocked on someone else (a client's reply, a review...).
+ * - "done": closed (sets `endedAt`), and counted as done in the statistics.
+ * - "cancelled": closed (sets `endedAt`), without counting as done.
  */
-export const TASK_STATUSES = ["todo", "in_progress", "waiting", "done", "cancelled"] as const;
+export const STATUS_CATEGORIES = ["todo", "in_progress", "waiting", "done", "cancelled"] as const;
+export type StatusCategory = (typeof STATUS_CATEGORIES)[number];
 
-export type TaskStatus = (typeof TASK_STATUSES)[number];
-
-export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
+export const STATUS_CATEGORY_LABELS: Record<StatusCategory, string> = {
   todo: "To do",
   in_progress: "In progress",
   waiting: "Waiting",
@@ -19,14 +22,53 @@ export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
   cancelled: "Cancelled",
 };
 
-/** Statuses of tasks still to be finished. */
-export const OPEN_TASK_STATUSES: readonly TaskStatus[] = ["todo", "in_progress", "waiting"];
+/** Categories of tasks still to be finished. */
+export const OPEN_STATUS_CATEGORIES: readonly StatusCategory[] = ["todo", "in_progress", "waiting"];
 
-/** Statuses that end a task. Moving into one of them sets the task's `endedAt`. */
-export const CLOSED_TASK_STATUSES: readonly TaskStatus[] = ["done", "cancelled"];
+/** Categories that end a task. Moving into one of them sets the task's `endedAt`. */
+export const CLOSED_STATUS_CATEGORIES: readonly StatusCategory[] = ["done", "cancelled"];
 
-/** A task in one of these statuses counts as stuck when its status hasn't changed for a while. */
-export const STUCK_TASK_STATUSES: readonly TaskStatus[] = ["in_progress", "waiting"];
+export const isClosedCategory = (category: StatusCategory): boolean =>
+  CLOSED_STATUS_CATEGORIES.includes(category);
+
+/**
+ * A task's status: the key of one of the statuses listed in Settings (GET /api/task-statuses),
+ * e.g. "in_progress" or a key of your own like "in_review".
+ */
+export type TaskStatus = string;
+
+/** A status key: lowercase letters, digits and underscores, starting with a letter. */
+export const STATUS_KEY_PATTERN = /^[a-z][a-z0-9_]{0,39}$/;
+
+/**
+ * The five statuses every database starts with (migration 0009), one per category, with the
+ * same key as their category. They can be renamed, recoloured or retired like any other.
+ */
+export const BUILT_IN_STATUSES = [
+  { key: "todo", label: "To do", color: "gray", category: "todo", countsForStuck: false },
+  {
+    key: "in_progress",
+    label: "In progress",
+    color: "blue",
+    category: "in_progress",
+    countsForStuck: true,
+  },
+  { key: "waiting", label: "Waiting", color: "yellow", category: "waiting", countsForStuck: true },
+  { key: "done", label: "Done", color: "green", category: "done", countsForStuck: false },
+  {
+    key: "cancelled",
+    label: "Cancelled",
+    color: "#495057",
+    category: "cancelled",
+    countsForStuck: false,
+  },
+] as const satisfies readonly {
+  key: string;
+  label: string;
+  color: string;
+  category: StatusCategory;
+  countsForStuck: boolean;
+}[];
 
 /**
  * How many days without a status change make an in-progress or waiting task "stuck", unless
@@ -35,6 +77,11 @@ export const STUCK_TASK_STATUSES: readonly TaskStatus[] = ["in_progress", "waiti
 export const DEFAULT_STUCK_AFTER_DAYS = 14;
 export const STUCK_AFTER_DAYS_MIN = 1;
 export const STUCK_AFTER_DAYS_MAX = 365;
+
+/** How many days of daily log files the server keeps, unless changed in Settings. */
+export const DEFAULT_LOG_RETENTION_DAYS = 14;
+export const LOG_RETENTION_DAYS_MIN = 1;
+export const LOG_RETENTION_DAYS_MAX = 365;
 
 /** Same levels as the macOS Reminders app, so nothing gets lost when switching. */
 export const TASK_PRIORITIES = ["none", "low", "medium", "high"] as const;
@@ -48,9 +95,76 @@ export const TASK_PRIORITY_LABELS: Record<TaskPriority, string> = {
   high: "High",
 };
 
-/** Kinds of entries in a task's history (the `task_events` table). More will be added later. */
-export const TASK_EVENT_TYPES = ["created", "status_changed", "date_changed"] as const;
+/**
+ * Kinds of entries in a task's history (the `task_events` table). Every change to a task is
+ * one, and each is also written to the server log. Reordering (positions) isn't recorded.
+ */
+export const TASK_EVENT_TYPES = [
+  "created",
+  "status_changed",
+  // A corrected created, started or ended date.
+  "date_changed",
+  // One of TASK_CHANGE_FIELDS, e.g. the title or the due date.
+  "field_changed",
+  "tag_added",
+  "tag_removed",
+  // On the parent, when a subtask is added to it, or deleted permanently.
+  "subtask_added",
+  "subtask_deleted",
+  "note_added",
+  "note_renamed",
+  "note_deleted",
+  "note_restored",
+  // A deleted note or entry, deleted permanently.
+  "note_purged",
+  "entry_added",
+  "entry_edited",
+  "entry_deleted",
+  "entry_restored",
+  "entry_purged",
+  "checklist_added",
+  "checklist_edited",
+  "checklist_checked",
+  "checklist_unchecked",
+  "checklist_removed",
+  // Time tracking (#84). The values are lengths of time in seconds.
+  "timer_started",
+  "timer_stopped",
+  "time_added",
+  "time_edited",
+  "time_deleted",
+  "time_restored",
+] as const;
 export type TaskEventType = (typeof TASK_EVENT_TYPES)[number];
+
+/**
+ * A task's fields whose changes go into its history as "field_changed". Client, project and
+ * parent are recorded by name (title), as they were at the time.
+ */
+export const TASK_CHANGE_FIELDS = [
+  "title",
+  "priority",
+  "dueDate",
+  "remindAt",
+  "client",
+  "project",
+  "parent",
+  "externalUrl",
+  "agentAllowed",
+] as const;
+export type TaskChangeField = (typeof TASK_CHANGE_FIELDS)[number];
+
+export const TASK_CHANGE_FIELD_LABELS: Record<TaskChangeField, string> = {
+  title: "Title",
+  priority: "Priority",
+  dueDate: "Due date",
+  remindAt: "Alert",
+  client: "Client",
+  project: "Project",
+  parent: "Parent task",
+  externalUrl: "CRM link",
+  agentAllowed: "Agent flag",
+};
 
 /**
  * A task's dates that the server records by itself and that you can correct afterwards, e.g.

@@ -1,7 +1,9 @@
-import { keepPreviousData, queryOptions, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions, useMutation, useQuery } from "@tanstack/react-query";
 import type {
   ChecklistItem,
   ChecklistItemUpdate,
+  TaskActivityList,
+  TaskActivityQuery,
   TaskCreate,
   TaskDetail,
   TaskList,
@@ -11,10 +13,13 @@ import type {
   TaskNoteEntry,
   TaskNoteUpdate,
   TaskUpdate,
+  TimeEntry,
+  TimeEntryCreate,
+  TimeEntryUpdate,
 } from "@workhub/shared";
 import { queryString } from "../lib/query-string";
 import { api } from "./client";
-import { useApiMutation } from "./mutation";
+import { showApiError, useApiMutation } from "./mutation";
 
 /** How to load a list of tasks, for useQuery. Shared by useTasks and the alert watcher. */
 export const tasksQuery = (query: TaskListQuery) =>
@@ -39,6 +44,20 @@ export function useTask(id: number | null) {
   });
 }
 
+/**
+ * The latest changes to all tasks, newest first, 50 at a time: fetchNextPage loads the 50 before
+ * the last one shown.
+ */
+/** One page of the change log (#67): changes to all tasks, newest first, filtered. */
+export function useTaskActivity(query: TaskActivityQuery) {
+  return useQuery({
+    queryKey: ["task-events", query],
+    queryFn: () => api.get<TaskActivityList>(`/task-events${queryString(query)}`),
+    // Keep the page on screen while the next one loads, so the table doesn't jump.
+    placeholderData: keepPreviousData,
+  });
+}
+
 export const useCreateTask = () =>
   useApiMutation((body: TaskCreate) => api.post<TaskDetail>("/tasks", body));
 
@@ -46,6 +65,10 @@ export const useUpdateTask = () =>
   useApiMutation(({ id, ...body }: TaskUpdate & { id: number }) =>
     api.patch<TaskDetail>(`/tasks/${id}`, body),
   );
+
+/** The order set by dragging: these top-level tasks in this order among themselves. */
+export const useOrderTasks = () =>
+  useApiMutation((ids: number[]) => api.post<void>("/tasks/order", { ids }));
 
 export const useAddChecklistItem = () =>
   useApiMutation(({ taskId, text }: { taskId: number; text: string }) =>
@@ -95,3 +118,37 @@ export const useSetNoteEntryDeleted = () =>
       ? api.delete<TaskNoteEntry>(`/task-note-entries/${id}`)
       : api.post<TaskNoteEntry>(`/task-note-entries/${id}/restore`, {}),
   );
+
+// ---- Time tracking ----
+
+export const useStartTimer = () =>
+  useApiMutation((taskId: number) => api.post<TimeEntry>(`/tasks/${taskId}/timer`, {}));
+
+/** Stops a task's timer. A note left out keeps the one given at the start. */
+export const useStopTimer = () =>
+  useApiMutation(({ taskId, note }: { taskId: number; note?: string }) =>
+    api.post<TimeEntry>(`/tasks/${taskId}/timer/stop`, note === undefined ? {} : { note }),
+  );
+
+export const useAddTimeEntry = () =>
+  useApiMutation(({ taskId, ...body }: TimeEntryCreate & { taskId: number }) =>
+    api.post<TimeEntry>(`/tasks/${taskId}/time-entries`, body),
+  );
+
+export const useUpdateTimeEntry = () =>
+  useApiMutation(({ id, ...body }: TimeEntryUpdate & { id: number }) =>
+    api.patch<TimeEntry>(`/time-entries/${id}`, body),
+  );
+
+export const useDeleteTimeEntry = () =>
+  useApiMutation((id: number) => api.delete<TimeEntry>(`/time-entries/${id}`));
+
+/**
+ * Deletes a cancelled task for good. Nothing is reloaded here: the task's panel has to close
+ * first, or it would ask for the task again and find it gone. The caller reloads afterwards.
+ */
+export const useDeleteTaskPermanently = () =>
+  useMutation({
+    mutationFn: (id: number) => api.delete(`/tasks/${id}/permanently`),
+    onError: showApiError,
+  });

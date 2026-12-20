@@ -1,10 +1,13 @@
 import { ActionIcon, Box, Card, Group, Text, Title, Tooltip } from "@mantine/core";
 import { IconChartBar, IconTable } from "@tabler/icons-react";
 import { useState, type ReactNode } from "react";
+import { HelpTip } from "../HelpTip";
 
 interface DashboardCardProps {
   title: string;
   description?: ReactNode;
+  /** The longer explanation, behind an "i" next to the title. */
+  help?: ReactNode;
   /** Shown under the title, e.g. the chart's legend. Hidden while the table is shown. */
   legend?: ReactNode;
   /**
@@ -21,6 +24,7 @@ interface DashboardCardProps {
 export function DashboardCard({
   title,
   description,
+  help,
   legend,
   table,
   action,
@@ -33,7 +37,10 @@ export function DashboardCard({
     <Card withBorder padding="md" h="100%">
       <Group justify="space-between" align="flex-start" wrap="nowrap" gap="xs">
         <div>
-          <Title order={4}>{title}</Title>
+          <Group gap={4} wrap="nowrap">
+            <Title order={4}>{title}</Title>
+            {help && <HelpTip>{help}</HelpTip>}
+          </Group>
           {description && (
             <Text size="sm" c="dimmed" mt={2}>
               {description}

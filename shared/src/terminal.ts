@@ -1,0 +1,143 @@
+import { z } from "zod";
+import { TimestampSchema } from "./common";
+
+// The terminal module: shells on this computer, opened from the button in the app's top bar. Each
+// one starts `claude` (or the command set with TERMINAL_COMMAND in .env), so you can steer agents
+// from the app. The browser talks to them over a WebSocket at /api/terminal, with the messages
+// below. Several can be open at once, one per claude chat.
+
+export const TerminalStatusSchema = z
+  .object({
+    enabled: z.boolean().meta({
+      description:
+        "Whether the terminal module is switched on in Settings. When off, it can't open.",
+    }),
+    available: z.boolean().meta({
+      description:
+        "Whether this computer can run it. It needs node-pty, which npm installs with the app.",
+    }),
+    unavailableReason: z.string().nullable().meta({
+      description: "Why it can't run here, when available is false.",
+    }),
+    running: z.number().int().meta({ description: "How many terminals are running right now." }),
+    folder: z.string().meta({
+      description:
+        "The folder terminals start in unless you pick another (TERMINAL_FOLDER in .env).",
+      example: "/Users/me/PersonalWorkHub",
+    }),
+    command: z.string().meta({
+      description:
+        "What a terminal runs when it opens (TERMINAL_COMMAND in .env). Empty means just the shell.",
+      example: "claude",
+    }),
+    chats: z.boolean().meta({
+      description:
+        "Whether the command is claude, so terminals can resume claude chats (GET /api/terminal/chats).",
+    }),
+  })
+  .meta({ id: "TerminalStatus", description: "The terminal module." });
+export type TerminalStatus = z.infer<typeof TerminalStatusSchema>;
+
+export const TerminalChatSchema = z
+  .object({
+    id: z.string().meta({ description: "claude's session id.", example: "3f2c…" }),
+    title: z.string().meta({
+      description: "claude's summary of the chat, or its first message.",
+      example: "Add a timer to tasks",
+    }),
+    updatedAt: TimestampSchema.meta({ description: "When the chat last changed." }),
+  })
+  .meta({ id: "TerminalChat", description: "A claude chat started in the terminal's folder." });
+export type TerminalChat = z.infer<typeof TerminalChatSchema>;
+
+export const TerminalChatListSchema = z
+  .object({ items: z.array(TerminalChatSchema) })
+  .meta({ id: "TerminalChatList" });
+
+export const TerminalChatQuerySchema = z.object({
+  folder: z.string().max(4096).optional().meta({
+    description:
+      "The folder whose chats to list, absolute or starting with ~. Without it, the terminal's usual folder.",
+    example: "~/work/website",
+  }),
+});
+export type TerminalChatList = z.infer<typeof TerminalChatListSchema>;
+
+/** One open terminal. */
+export interface TerminalSessionInfo {
+  id: string;
+  /** The claude chat it runs, when the command is claude. */
+  chatId: string | null;
+  /** The folder it runs in. */
+  folder: string;
+  /** Other folders claude was given (--add-dir). */
+  addDirs: string[];
+  running: boolean;
+  /** The shell's exit code once it ended (null while running, or when it was stopped). */
+  exitCode: number | null;
+  startedAt: string;
+}
+
+/** The most terminals open at once. */
+export const TERMINAL_MAX_SESSIONS = 8;
+
+/** Sizes the browser may ask for, in characters. */
+const cols = z.number().int().min(2).max(1000);
+const rows = z.number().int().min(2).max(500);
+const sessionId = z.string().min(1).max(100);
+/** A folder on this computer: absolute, or starting with ~. The server checks that it exists. */
+const folderPath = z.string().trim().min(1).max(4096);
+
+/** What the browser sends over the WebSocket. */
+export const TerminalClientMessageSchema = z.discriminatedUnion("type", [
+  /**
+   * Open a new terminal: a new claude chat, or `resume` an earlier one. It runs in `folder`, or the
+   * terminal's usual folder. A new claude chat may also reach the folders in `addDirs`.
+   */
+  z.object({
+    type: z.literal("open"),
+    cols,
+    rows,
+    resume: z
+      .string()
+      .regex(/^[\w-]{1,100}$/)
+      .optional(),
+    folder: folderPath.optional(),
+    addDirs: z.array(folderPath).max(20).optional(),
+  }),
+  /** Keys you typed or text you pasted. */
+  z.object({ type: z.literal("input"), sessionId, data: z.string().max(1_000_000) }),
+  /** The terminal's size changed. */
+  z.object({ type: z.literal("resize"), sessionId, cols, rows }),
+  /** Close a terminal: ends what runs in it, and takes it off the list. */
+  z.object({ type: z.literal("close"), sessionId }),
+]);
+export type TerminalClientMessage = z.infer<typeof TerminalClientMessageSchema>;
+
+/** What the server sends over the WebSocket. */
+export type TerminalServerMessage =
+  /** The open terminals. Sent first, and again whenever one opens, ends or closes. */
+  | { type: "sessions"; sessions: TerminalSessionInfo[] }
+  /** What a terminal shows so far. Sent for each one when you connect, and when one opens. */
+  | { type: "snapshot"; sessionId: string; output: string }
+  /** The terminal you asked for with "open" is this one. */
+  | { type: "opened"; sessionId: string }
+  /** Text a terminal printed. */
+  | { type: "output"; sessionId: string; data: string }
+  /** Something went wrong, e.g. the folder doesn't exist. */
+  | { type: "error"; message: string }
+  /** Something other than this page changed data through the API (claude, a script): reload it. */
+  | { type: "changed" };
+
+/**
+ * Header the web app adds to its own requests. Changes without it came from somewhere else, like
+ * claude in the terminal, and make the open pages reload their data.
+ */
+export const APP_CLIENT_HEADER = "X-Work-Hub-Client";
+
+/**
+ * How an agent names itself in the User-Agent header of its requests, followed by the task it
+ * works on: `claude-agent (task #72)`. The server log then says which changes an agent made, and
+ * for which task. The agent guidelines (Settings) ask agents to send it.
+ */
+export const AGENT_USER_AGENT = "claude-agent";

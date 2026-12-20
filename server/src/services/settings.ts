@@ -1,20 +1,57 @@
+import { readFileSync } from "node:fs";
 import { eq } from "drizzle-orm";
 import type { Settings, SettingsUpdate } from "@workhub/shared";
 import type { DbOrTx } from "../db";
 import { settings } from "../db/schema";
+import { getLogLevel, setLogLevel, setLogRetentionDays } from "../lib/log";
 import { nowIso } from "../lib/time";
 
-/** The app's settings. They live in one row, created with its defaults by migration 0004. */
+/** The agent guidelines until you change them in Settings. */
+export const DEFAULT_AGENT_GUIDELINES = readFileSync(
+  new URL("./agent-guidelines.md", import.meta.url),
+  "utf8",
+);
+
+/**
+ * The app's settings. They live in one row, created with its defaults by migration 0004, except
+ * the log level, which belongs to the running server (lib/log.ts).
+ */
 export function getSettings(db: DbOrTx): Settings {
   const row = db.select().from(settings).where(eq(settings.id, 1)).get();
   if (!row) throw new Error("The settings row is missing. Was migration 0004 applied?");
-  return { stuckAfterDays: row.stuckAfterDays, updatedAt: row.updatedAt };
+  // Guidelines saved with the same text as the built-in one are the built-in one: e.g. a change
+  // saved in Settings before the app's own text caught up with it. They then follow its updates.
+  const own =
+    row.agentGuidelines !== null && row.agentGuidelines.trim() !== DEFAULT_AGENT_GUIDELINES.trim()
+      ? row.agentGuidelines
+      : null;
+  return {
+    stuckAfterDays: row.stuckAfterDays,
+    logLevel: getLogLevel(),
+    logRetentionDays: row.logRetentionDays,
+    terminalEnabled: row.terminalEnabled,
+    agentGuidelines: own ?? DEFAULT_AGENT_GUIDELINES,
+    agentGuidelinesDefault: own === null,
+    updatedAt: row.updatedAt,
+  };
 }
 
 export function updateSettings(db: DbOrTx, input: SettingsUpdate): Settings {
-  db.update(settings)
-    .set({ ...input, updatedAt: nowIso() })
-    .where(eq(settings.id, 1))
-    .run();
+  // The log level isn't stored: it lives in the running server, and starts again from .env.
+  const { logLevel, ...stored } = input;
+  // Empty, or the built-in text itself, means the built-in text: it then follows the app's updates.
+  if (stored.agentGuidelines !== undefined) {
+    const text = stored.agentGuidelines?.trim() ?? "";
+    stored.agentGuidelines = text && text !== DEFAULT_AGENT_GUIDELINES.trim() ? text : null;
+  }
+  if (logLevel) setLogLevel(logLevel, { announce: true });
+  if (Object.keys(stored).length > 0) {
+    db.update(settings)
+      .set({ ...stored, updatedAt: nowIso() })
+      .where(eq(settings.id, 1))
+      .run();
+  }
+  // Fewer days delete the older log files right away.
+  if (stored.logRetentionDays) setLogRetentionDays(stored.logRetentionDays);
   return getSettings(db);
 }

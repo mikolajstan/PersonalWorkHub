@@ -16,6 +16,11 @@ import type { PassportField } from "@workhub/shared";
 import { useState, type ReactNode } from "react";
 import { looksLikeUrl, toUrl } from "../../lib/format";
 import { Markdown } from "../Markdown";
+import { SortableList } from "../SortableList";
+
+/** A passport detail in the form, with a temporary id for dragging. */
+type FormField = PassportField & { id: number };
+let nextFieldId = 1;
 
 export interface Passport {
   domain: string | null;
@@ -140,10 +145,14 @@ function PassportForm({
   // The form edits a copy; nothing is sent to the API until Save.
   const [domain, setDomain] = useState(passport.domain ?? "");
   const [guidelines, setGuidelines] = useState(passport.guidelines ?? "");
-  const [fields, setFields] = useState<PassportField[]>(passport.passportFields);
+  // Each line gets an id of its own while the form is open, so it can be dragged into another
+  // order; the ids aren't saved.
+  const [fields, setFields] = useState<FormField[]>(() =>
+    passport.passportFields.map((field) => ({ ...field, id: nextFieldId++ })),
+  );
 
-  const setField = (index: number, change: Partial<PassportField>) =>
-    setFields((current) => current.map((f, i) => (i === index ? { ...f, ...change } : f)));
+  const setField = (id: number, change: Partial<PassportField>) =>
+    setFields((current) => current.map((f) => (f.id === id ? { ...f, ...change } : f)));
 
   return (
     <Stack gap="sm">
@@ -165,35 +174,43 @@ function PassportForm({
         <Text size="sm" fw={500}>
           Other details
         </Text>
-        {fields.map((field, index) => (
-          <Group key={index} gap="xs" wrap="nowrap" align="flex-start">
-            <TextInput
-              placeholder="Label, e.g. Hosting"
-              value={field.label}
-              onChange={(event) => setField(index, { label: event.currentTarget.value })}
-              w="35%"
-              aria-label="Detail label"
-            />
-            <TextInput
-              placeholder="Value"
-              value={field.value}
-              onChange={(event) => setField(index, { value: event.currentTarget.value })}
-              style={{ flex: 1 }}
-              aria-label="Detail value"
-            />
-            <CloseButton
-              mt={6}
-              onClick={() => setFields((current) => current.filter((_, i) => i !== index))}
-              aria-label="Remove detail"
-            />
-          </Group>
-        ))}
+        <SortableList
+          items={fields}
+          onReorder={setFields}
+          gripLabel={(field) => `Drag the detail "${field.label || "new"}" to reorder it`}
+        >
+          {(field) => (
+            <Group gap="xs" wrap="nowrap" align="flex-start">
+              <TextInput
+                placeholder="Label, e.g. Hosting"
+                value={field.label}
+                onChange={(event) => setField(field.id, { label: event.currentTarget.value })}
+                w="35%"
+                aria-label="Detail label"
+              />
+              <TextInput
+                placeholder="Value"
+                value={field.value}
+                onChange={(event) => setField(field.id, { value: event.currentTarget.value })}
+                style={{ flex: 1 }}
+                aria-label="Detail value"
+              />
+              <CloseButton
+                mt={6}
+                onClick={() => setFields((current) => current.filter((f) => f.id !== field.id))}
+                aria-label="Remove detail"
+              />
+            </Group>
+          )}
+        </SortableList>
         <Button
           variant="light"
           size="xs"
           w="fit-content"
           leftSection={<IconPlus size={14} />}
-          onClick={() => setFields((current) => [...current, { label: "", value: "" }])}
+          onClick={() =>
+            setFields((current) => [...current, { label: "", value: "", id: nextFieldId++ }])
+          }
         >
           Add a detail
         </Button>

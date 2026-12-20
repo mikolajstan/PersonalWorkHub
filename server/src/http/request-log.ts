@@ -1,32 +1,73 @@
 import type { RequestHandler } from "express";
-import type { LogLevel } from "../config";
-import { log } from "../lib/log";
+import type { ApiError } from "@workhub/shared";
+import { isDebugLogging, logDebug, logError, logWarn } from "../lib/log";
+import { withDetails } from "./errors";
+import { sender } from "./sender";
 
 /**
- * Prints one line per API request, e.g. "[2026-12-06 14:05:09] GET /api/tasks 200 (1.2 ms)".
+ * Logs the API's requests, as "Request" entries.
  *
- * At the "info" level (the default), it leaves out lines that only say the app is still open:
- * the web app's health checks, and 304 Not Modified answers (the browser asked again and the
- * data hadn't changed, so it reused its copy). Set LOG_LEVEL=debug in .env to see those too.
+ * A request the API refuses (status 400 to 499) is a warning, and one that fails (500 or more)
+ * an error, so both show at every level, with the reason and who sent it:
+ *
+ *   WARN  Request  POST /api/task-notes/99/entries 404 not_found: Note 99 does not exist (2.1 ms, by curl/8.7.1)
+ *
+ * The requests that went fine are debug entries, so they only show while the log's level is
+ * "debug": the changes they made are in the log anyway, in words (lib/log.ts logChange). Each has
+ * its time, the size of the answer and who sent it, and a change also has what it sent.
  */
-export function requestLog(level: LogLevel): RequestHandler {
+export function requestLog(): RequestHandler {
   return (req, res, next) => {
     // The docs page loads a handful of script and style files; they'd only add noise.
     if (req.originalUrl.startsWith("/api/docs")) return next();
 
     const started = performance.now();
     res.on("finish", () => {
-      if (level !== "debug" && isRoutine(req.originalUrl, res.statusCode)) return;
       const ms = (performance.now() - started).toFixed(1);
-      log(`${req.method} ${req.originalUrl} ${res.statusCode} (${ms} ms)`);
+      const status = res.statusCode;
+      const request = `${req.method} ${req.originalUrl} ${status}`;
+
+      if (status >= 400) {
+        const reason = describeRefusal(status, res.locals.apiError as ApiError["error"]);
+        const line = `${request}${reason} (${ms} ms, by ${sender(req)})`;
+        if (status >= 500) logError("request", line);
+        else logWarn("request", line);
+      } else if (isDebugLogging()) {
+        const size = answerSize(res.getHeader("content-length"));
+        logDebug("request", `${request} (${ms} ms${size}, by ${sender(req)})`);
+      }
+
+      if (req.method !== "GET" && hasContent(req.body)) {
+        logDebug("request", `  sent ${shorten(req.body)}`);
+      }
     });
     next();
   };
 }
 
-/** A health check that went fine, or a 304: the requests the app makes on its own all day. */
-function isRoutine(url: string, status: number): boolean {
-  if (status === 304) return true;
-  const isHealthCheck = url === "/api/health" || url.startsWith("/api/health?");
-  return isHealthCheck && status < 400;
+/**
+ * " not_found: Task 99 does not exist", with each problem validation found. A server error's
+ * message only says to look in the log, where the error itself already is: its code is enough.
+ */
+function describeRefusal(status: number, error: ApiError["error"] | undefined): string {
+  if (!error) return "";
+  if (status >= 500) return ` ${error.code}`;
+  return ` ${error.code}: ${withDetails(error.message, error.details)}`;
+}
+
+/** ", 3.4 kB" from a Content-Length header, or nothing when there isn't one. */
+function answerSize(header: number | string | string[] | undefined): string {
+  const bytes = Number(header);
+  if (header === undefined || !Number.isFinite(bytes)) return "";
+  return bytes < 1000 ? `, ${bytes} B` : `, ${(bytes / 1000).toFixed(1)} kB`;
+}
+
+function hasContent(body: unknown): boolean {
+  return typeof body === "object" && body !== null && Object.keys(body).length > 0;
+}
+
+/** The body as JSON, cut after 300 characters so one big change doesn't flood the log. */
+function shorten(body: unknown): string {
+  const json = JSON.stringify(body);
+  return json.length > 300 ? `${json.slice(0, 300)}… (${json.length} characters)` : json;
 }

@@ -1,0 +1,578 @@
+# Changelog
+
+What changed in each version of Personal Work Hub, newest first. The version number is in `package.json` (and in each package's own `package.json`), and the API reports it at `/api/health`.
+
+Versions follow [semantic versioning](https://semver.org): while the app is below 1.0, the middle number goes up for new features and the last one for fixes and small improvements.
+
+How a release is made:
+
+1. Work happens on a branch cut from `develop`, such as `fix/...` or `feature/...`, and goes back into `develop` through a pull request.
+2. Each release raises the version and adds a section here.
+3. When `develop` is ready, it's merged into `master`.
+
+## 0.26.5 (2026-12-20)
+
+### Changed
+
+- **A thin line between every entry of a note**, not only under the ones long enough for Show more (there, the button sits on that line). The last entry has none.
+
+## 0.26.4 (2026-12-20)
+
+### Fixed
+
+- **A checklist step's grip lines up with its checkbox.** On a step that wraps onto more lines, the grip (⋮⋮) sat in the middle of the row while the checkbox stayed at the first line; now the grip, the checkbox and the × are level with the first line.
+
+## 0.26.3 (2026-12-20)
+
+### Fixed
+
+- **Text edited in place keeps clear of its pencil.** A long checklist step (or title) ran under the pencil at its end; it now wraps before it.
+
+## 0.26.2 (2026-12-20)
+
+### Changed
+
+- **Add time by hand starts at the hour you're in**: from its full hour to now (at 19:50, 19:00 to 19:50), or the whole hour before in the first quarter of an hour (at 20:05, 19:00 to 20:00), since time can't end in the future. Before, the times started empty, which Safari showed as 12:30 PM.
+- **24-hour times and DD-MM-YYYY dates in the time form.** The times no longer follow the browser's AM/PM, and their clock lists hours and minutes (5 apart) to pick from. The day is picked on three reels, day, month and year, turned by scrolling or clicking, with Yesterday and Today buttons.
+- **The time form takes two rows**: the day and the times, then the note across the whole width.
+- **Fields edited in place no longer fill with colour under the pointer**: their rounded outline gets a little stronger instead, and the pencil says they can be edited.
+- **Long checklist steps wrap onto more lines**, so a whole step can be read without clicking in and scrolling. The box for a new step wraps too.
+- In the Liquid Glass look, the lists of hours and the date reels are solid, like the options of a select.
+
+## 0.26.1 (2026-12-20)
+
+### Changed
+
+- **Back to the parent task.** A subtask opened from its parent's panel now closes (Escape, a click outside, the ×) back to the parent's panel instead of the whole list, one step back in the browser's history. Its header has a back arrow to the parent too. A subtask opened from the list still closes to the list.
+
+## 0.26.0 (2026-12-20)
+
+### Added
+
+- **Drag to reorder, the same way everywhere.** Groups and tags in Settings, a task's checklist steps and notes, and a passport's details while you edit it now move by their grip (⋮⋮), like task statuses and tasks. The up and down arrows on groups are gone.
+- **Tags have an order of their own** (migration 0016), the one set by dragging, which task rows and pickers follow too. Existing tags start in name order; a new tag goes last.
+
+### Changed
+
+- **The task panel's header holds the task**: its number, title and status, so they stay in view while the rest scrolls. The dates (created, started, in this status since, and Edit dates) moved to the bottom of the panel.
+- **A clearer Details line**: the client and project in bold, as links to their pages, then the other details set apart by thin lines, and the priority at the right edge. With the section open, _Open <client>_ at its top right goes to the client's page.
+- **Help pop-ups stay open while the pointer is on them**, so their text can be read or copied, and close shortly after it leaves.
+- **Task statuses each sit in a soft box** again, inside their kind's section.
+- **Show more on a long note entry** is a real button on a thin line under the text.
+- **Fields edited in place show a small pencil** at their end, faint until the pointer is over them, so they read as editable at a glance.
+
+### API
+
+- Tags have a `position`; `PATCH /api/tags/{id}` takes one, and `GET /api/tags` lists them in that order.
+
+## 0.25.2 (2026-12-20)
+
+### Changed
+
+- **Filters keep still while you pick.** In the Filters pop-up a field stays one line high however many values it holds, and its list always opens below it, so options no longer jump when the task list behind reloads. Option lists are nearly solid in the Liquid Glass look, so the fields under them don't show through. On a phone the filters open at once instead of sliding open.
+- **Help pop-ups in the page's colours**, with a border, a shadow and more room around the text, instead of a tooltip in the opposite colours. They close as soon as the pointer leaves the "i".
+- **Task statuses without nested boxes**: each kind is a heading with its statuses under it, separated by a thin line. A kind only gets an outline while a status is dragged over it.
+- **The task panel**: the details are a _Details_ section like the others (folded, one line sums them up); _Checklist_, _Notes_ and _Time_ are separate sections, with _Expand all_ on Notes and on Time; the history is a timeline again, with the latest 5 changes and a button for the earlier ones.
+- **The group's own client is a card again**, first in its group and framed in the group's colour.
+- **In-place fields in the Liquid Glass look** read as plain text until the pointer is over them (a soft frosted patch), and get a ring in the app's colour while you type, instead of an underline.
+- **A DEV badge** beside the globe on the dev data, instead of a yellow dot; the dot stays green while connected.
+- The terminal's New chat panel is solid in the Liquid Glass look, so the open chat doesn't show through. Tag names in Settings all get the same width.
+
+## 0.25.1 (2026-12-20)
+
+### Changed
+
+- **Statuses sit in one box per kind** in Settings → Tasks. Drag a status by its grip to reorder it, or into another kind's box to move it there; the box shows blue when the status may go there and red when it may not (a status that tasks have, or that has the star, stays in its kind). The up and down arrows and the Move to menu are gone.
+- **A legend instead of the grey text.** The "i" next to _Task statuses_ explains the star, the hourglass and the grip, and what each kind means.
+- **Agent rules (issue #20) are settled.** CLAUDE.md no longer says they are still to be agreed: the agent guidelines in Settings are the rules.
+
+## 0.25.0 (2026-12-20)
+
+### Changed
+
+- **One Filters button on the Tasks page.** The search box takes the row, beside a _Filters_ button that counts the filters in use. It opens a pop-up with Group, Client, Project, Tags and Priority (on a phone, the panel opens under the button). The filters in use show as chips under the search; × on a chip drops it, _Clear all_ drops them all.
+- **Several values per filter.** Pick several clients, projects, groups, tags or priorities: a task matches any of them. With two tags or more, _Match_ chooses whether a task needs any of them or all.
+- **Filters are kept in the address**, such as `/tasks?clientId=3&priority=high&q=header`, so a reload, a bookmark or a link keeps them. The Tasks item in the menu clears them.
+
+### API
+
+- `GET /api/tasks` takes `priority`, `groupId`, `clientId`, `projectId` and `tagId` more than once (`?tagId=1&tagId=2`), and `tagMatch=all` for tasks with every tag listed. One value works as before.
+
+## 0.24.1 (2026-12-20)
+
+### Changed
+
+- **The task panel in a new order.** Under the title and status, one line sums up the details: client and project, priority, due date, alert, tags, and marks for a CRM link and an agent. Click it to open the eight fields in place. Then come three sections that fold under their titles: **Subtasks**, **Checklist, notes and time** (in that order), and **History**, which starts folded. Which sections are open is remembered in this browser.
+- **Notes and time entries are shortened.** A note entry longer than about four lines fades out, with _Show more_. A time entry's note stays on one line, and the whole note shows on hover. Only the latest 5 time entries show, then _Show all_. _Expand all_ on the section shows everything in full.
+
+## 0.24.0 (2026-12-20)
+
+Batch 1 of the December review: polish before the pre-release.
+
+### Added
+
+- **A connection globe in the top bar** instead of the _API connected_ badge. Its dot is green when connected, yellow on the dev data, red when the API can't be reached or the server runs another version (_Restart the server_), and grey while connecting, when the globe turns. Hovering it says what the dot means, with the error when the server can't be reached.
+- **Task statuses grouped by kind** in Settings → Tasks: To do, In progress, Waiting, Done and Cancelled, each with a line on what it means to the app. A status no task has used yet moves to another kind with the arrows button, which replaces the kind list on each row.
+- **API docs** is a card in Settings → App, instead of an item in the side menu.
+
+### Changed
+
+- **Everything new is added with a button**: _Add project_ on a client's page, _Add group_, _Add tag_ and _Add status_ in Settings open a small pop-up (a group's has its colour too, like on the Clients page), and _Add step_ in a checklist opens a box that stays open for several steps. The "press Enter" boxes are gone.
+- **_An agent can do this_ is on** for a new task or subtask, unless switched off.
+- **A status moved to another kind takes that kind's stuck mark**: off for To do, Done and Cancelled, on for In progress and Waiting. It used to keep the old one (API: `PATCH /api/task-statuses/{id}` with a new `category` and no `countsForStuck`).
+- **The task panel's history is compact**: one line per change with its time on the right, the latest 5, and _Show all_ for the rest.
+- **The group's own client is a small line** under the group's other clients on the Clients page, instead of a card of its own, which was mostly empty.
+- **Larger section titles**: the sections of a task list (High, Medium...) and the groups on the Clients page.
+- **Every page is as wide as the others** (at most 1,200 px), so the content doesn't shift between pages.
+- **Shorter help texts** in Settings and on the dashboard: one line under the title, the rest behind an "i" next to it.
+- **On a phone**, the top bar keeps one line (the light/dark switch is in the menu, and the terminal stays on larger screens), and the Tasks page's filters wait behind a _Filters_ button that counts the ones in use.
+- **Liquid Glass**: text edited in place (a task's title, a note's label, checklist steps, names in Settings) is underlined instead of boxed, with a thicker line for titles.
+- The spec's scope and roadmap are up to date.
+
+## 0.23.0 (2026-12-13)
+
+### Added
+
+- **A Liquid Glass look.** _Settings → App → Look_ switches the app between _Classic_ and _Liquid Glass_: see-through frosted panels (top bar, side menu, cards, the task panel, menus) over a soft coloured background, Apple's blue, rounder corners and pill-shaped buttons. It works in light and dark, and the same card also picks light, dark or like the system. The choice is kept in this browser, so another computer keeps its own. It's a test: the styles are in `web/src/glass.css` and only apply while the look is on.
+
+## 0.22.1 (2026-12-12)
+
+### Changed
+
+- **_Time spent_ shows the total.** The dashboard card adds up the time tracked on the tasks finished in the period and shows that, with how many tasks it was spent on, instead of the median per task. The ranges below still show how much each task took. In `GET /api/dashboard`, `durations.totalSeconds` replaces `medianSeconds` (#93).
+
+## 0.22.0 (2026-12-12)
+
+### Changed
+
+- **The dashboard shows the time actually spent on tasks.** The _Time to finish_ card, which counted the days from a task's first move to In progress until Done, is now _Time spent_: the time tracked on each task finished in the period, its median, and how many tasks fell in each range, from under 15 minutes to over 8 hours. A subtask's time counts for the subtask, not again for its parent. Tasks finished with no time tracked are left out, and the card says how many. In `GET /api/dashboard`, `durations` now has `tracked`, `notTracked`, `medianSeconds`, and buckets with `minSeconds` and `maxSeconds` (it had `started`, `notStarted`, `medianDays`, `minDays` and `maxDays`) (#90).
+
+## 0.21.1 (2026-12-12)
+
+### Changed
+
+- **An agent takes over the timer you started.** When you start a task's timer and then ask an agent to do the task, the agent guidelines now tell it to carry on with your timer instead of leaving it alone, and to stop it with a note of what it did when it finishes or waits for you. So the time you spent writing the request counts, and the timer doesn't keep running after the agent is done. Another agent's timer is still left alone. The same in the `work-hub-task` skill and [CLAUDE.md](CLAUDE.md).
+
+### Fixed
+
+- **Agent guidelines saved with the app's own text count as the built-in ones.** Guidelines changed in Settings before the same text shipped with the app now show as built-in, and follow the app's later updates, instead of staying a copy of their own.
+
+## 0.21.0 (2026-12-12)
+
+### Added
+
+- **Settings has tabs**: **Clients** (groups), **Tasks** (task statuses, stuck tasks and tags) and **App** (notifications, modules, the server log, the change log and the agent guidelines), so the page isn't one long list any more. The open tab is in the address, `/settings?tab=tasks` (#67).
+- **The change log** replaces the _Recent changes_ list at the bottom of Settings: a page of its own, `/settings/changes`, opened from the App tab. It lists every change to a task a page at a time (25, 50, 100 or 200), with the type of change and **who made it**: you in the app, an agent by the name in its User-Agent (`claude-agent (task #24)`), or another program such as curl. Filter it by days, type and who made it; the filters stay in the address (#67, and #78's leftover).
+- **Each change to a task records who made it** (`sender` in the task's history and in `GET /api/task-events`), as the server log already said. Changes from before this version show _Not recorded_. `GET /api/task-events` takes `offset` for numbered pages, `since` and `until`, `kind` and `madeBy`, and its `total` counts what matches (#67).
+- **A deleted client can be deleted permanently**, from its page, next to _Restore_, after asking: it goes for good with its passport, its projects, and its tasks (its own and those in its projects, with their subtasks), which must all be cancelled first. A group's own client can't be. API: `DELETE /api/clients/{id}/permanently` (`client_not_deleted`, `tasks_not_cancelled`, `built_in_client`) (#91).
+
+### Changed
+
+- **_Delete client_ asks first**, saying what happens, instead of deleting the client right away. It can still be restored afterwards (#91).
+
+## 0.20.0 (2026-12-12)
+
+### Added
+
+- **Subtasks can be reordered by dragging**, under their parent in a list and in the task panel, among themselves and freely (nothing else sorts them). Both show the same order. `POST /api/tasks/order` takes the subtasks of one task as well as top-level tasks (not both at once: `different_parents`, which replaces `subtask_not_ordered`). A new subtask, or a task made a subtask, goes after the others, so it doesn't jump to the top once they've been reordered (#64).
+
+### Changed
+
+- **No more grip on task rows.** Since a task is dragged from anywhere on its row, the dots on its left (and their _Drag to reorder_ tip) are gone. Instead, a row lights up with a faint tint of the primary colour under the pointer, which differs from the grey band of subtasks shown under their parent and from the open task's stronger tint. The keyboard still reorders: Tab to the row, then Space and the arrow keys (#64).
+
+## 0.19.0 (2026-12-12)
+
+### Added
+
+- **Time tracking.** Each task keeps the time spent on it, as entries: a stretch of work with its start, end and a short note of what was done (#84).
+  - **The timer** (#86): a button on the right of each open task in a list (shown when the pointer is over the row, always on a phone) and in the task panel starts it; while it runs, it shows the time so far, and stopping it asks what was done, for the entry's note. Each task has one timer; several tasks' timers can run at once. Closing a task stops its timer.
+  - **The panel's _Time_ section** (#86): the total, the subtasks' time, and each entry, newest first, with its note. An entry can be corrected or deleted (with Undo, and from the bell), and time can be added by hand afterwards: a day, from, to, and a note. A list row shows a task's time under its title.
+  - **Behind it** (#85): a table of its own, `time_entries`, rather than columns on the task, since a task has any number of entries, each with its own times and note. A running timer is an entry without an end, at most one per task. The API: `POST /api/tasks/{id}/timer`, `POST /api/tasks/{id}/timer/stop`, `POST /api/tasks/{id}/time-entries`, `PATCH /api/time-entries/{id}`, and `DELETE` and `/restore`. Each task carries `trackedSeconds` and `timerStartedAt`, and `GET /api/tasks/{id}` its `timeEntries`. The history records the timer and changes to the time.
+  - **Agents time their work** (#87): the agent guidelines, the `work-hub-task` skill and [CLAUDE.md](CLAUDE.md) tell an agent to start a task's timer when it starts work, and to stop it with a note of what it did when it finishes or waits for the user, before it ends its turn. An entry an agent makes names it (from its User-Agent), and the panel marks it.
+
+### Changed
+
+- **A task is dragged from anywhere on its row**, not only by the handle shown on hover. With a mouse, the drag starts once the pointer has moved a few pixels, so a click still opens the task or presses a button in the row, and a drop doesn't open it. On a phone, the row is pressed and held first, so a swipe still scrolls the list. The handle stays, for the keyboard (Space and the arrow keys) (#64).
+
+### Fixed
+
+- **Reordering tasks no longer changes when they were last updated.** Every task a drag renumbered got a new `updatedAt`, and the first drag numbers all top-level tasks, so they all looked updated at that moment, which spoiled the _Updated_ sort (#64).
+
+## 0.18.1 (2026-12-12)
+
+### Fixed
+
+- **Agents see the subtasks marked for them.** The call the agent guidelines and [CLAUDE.md](CLAUDE.md) give for listing an agent's work, `GET /tasks?view=open&agentAllowed=true`, left out subtasks of open tasks, so a subtask marked _An agent can do this_ under a parent that isn't marked never showed up. It now adds `includeSubtasks=true`. The API's description of `agentAllowed` says so too, and the spec says such a subtask counts even when its parent isn't marked.
+
+## 0.18.0 (2026-12-11)
+
+### Added
+
+- **The search finds more.** Besides titles and notes, it looks at the task's number (`42` or `#42`), client, project, tags, status, priority, CRM link and external id, due date and alert. Dates work as stored (`2026-12-15`, `12-15`) or as you'd write them (`15.12`, `15.12.2026`, `15 Dec`, `15 Dec 2026`). Every word has to match somewhere, so `garett waiting` finds Garett's waiting tasks; a search that found a task before still does. The search box's tooltip says what it looks in (#83).
+
+### Changed
+
+- **The terminal window resizes from any edge or corner**, not only the bottom-right one. Dragging the left or top edge moves that edge and keeps the opposite one in place. It stays at least 360×240, no bigger than the browser window, with its top bar on screen, and keeps its size and place as before (#84).
+
+## 0.17.0 (2026-12-11)
+
+### Added
+
+- **Drag to reorder tasks.** Each task in a list has a handle on its left (shown when the pointer is over the row, always on a phone): drag it, or focus it and use Space and the arrow keys. The list still sorts by priority, then due date, so a task only moves among the tasks with the same priority and due date. Dropped above a more urgent task or one due sooner, it stops just below it, and says why. The order is kept for every list, and a list showing only some tasks (one client's) doesn't move the others. A new task starts at the top of its place, as before. Not in _Done_ and _Cancelled_, which are latest first, and subtasks keep their parent's order. The API: `POST /api/tasks/order` (#64).
+
+## 0.16.0 (2026-12-11)
+
+### Added
+
+- **The terminal in a window of its own.** A pop-out button in the terminal window's top bar opens the terminal outside the browser tab, in a separate window (the `/terminal` page) that can go anywhere, such as on another screen. While it's out, the terminal button in the app brings it to the front, and its green dot still counts the running terminals; the window's own button puts the terminal back into the app. The terminals keep running throughout, and the app finds the window again after a reload (#71).
+
+## 0.15.1 (2026-12-11)
+
+### Changed
+
+- **Text you can edit in place looks like a field.** A task's title, a note's label, a client's or project's name, the names in Settings and checklist steps used to look like plain text. Now each has a thin, light, slightly rounded border, a light background when the pointer is over it, and an outline in the app's colour while you type (#82).
+
+## 0.15.0 (2026-12-11)
+
+### Changed
+
+- **`npm run dev` and `npm start` run at the same time.** The dev API server has a port of its own, 4320 (`DEV_PORT` in `.env`), so it no longer competes with `npm start` for 4310. The dev app is still on 5310, which forwards to it. `PORT` now only sets the live server's port, and the two can't be the same.
+
+## 0.14.1 (2026-12-11)
+
+### Fixed
+
+- **A done subtask of a task still open** is listed in the _Done_ view, with "Subtask of …", instead of nowhere: a subtask is shown under its parent, or on its own when the parent isn't in the view. The same goes for _Cancelled_ and `view=closed`, as it already did for an open subtask of a closed task in _Open_. The _Done_ view now has what the dashboard counts as done.
+
+## 0.14.0 (2026-12-11)
+
+A cancelled task, a deleted note or a deleted entry can be deleted permanently, cancelled tasks no longer count as done, and the page says when the server needs a restart.
+
+### Added
+
+- **Delete permanently.** Nothing was ever deleted; now what should never have been there, such as a test, can go for good. A **cancelled** task has _Delete permanently_ next to _Reopen_ (it asks first), and goes with its notes, checklist, history and subtasks, which must be cancelled too. A deleted note or entry has _Delete permanently_ next to _Undo_ in the bell. A deleted subtask leaves a line in its parent's history, a note or entry in its task's, and each is in the log with who did it. The API: `DELETE /api/tasks/{id}/permanently`, `DELETE /api/task-notes/{id}/permanently` and `DELETE /api/task-note-entries/{id}/permanently`; a notification gives the last two as `purgePath`, and `purgedAt` once it's done (#76).
+- **Cancelled**, a view of its own on the Tasks page and on client and project pages (`view=cancelled`) (#69).
+- **Restart the server**: a red badge in the top bar when the page and the server are different versions. After an update, `npm start` builds the page anew, but a server still running keeps its old code and quietly drops what it doesn't know, such as the notes of a new task (#77).
+
+### Changed
+
+- **Cancelled isn't done** (#69):
+  - The _Done_ view (`view=done`) lists only done tasks. `view=closed` still lists both.
+  - A task's subtask count (`2/3 subtasks`) leaves cancelled subtasks out: they aren't done, and aren't left to do either. `subtaskProgress` in the API has `cancelled` next to `done` and `total`, and `done` counts only done subtasks.
+  - _Done this week_ on the dashboard opens the _Done_ view.
+- **The New task panel's notes** look like _Add a note_ on a task: the same fields, the same size (#77).
+
+### Fixed
+
+- Restoring something that wasn't deleted could still log "Restored", and deleting something already deleted "Deleted" (with a notification in the bell), when the change before was in the same millisecond. Whether it changed is now read before the change, instead of comparing times. Restoring a group or tag by creating one with its name is logged as "Restored" the same way (#74).
+- **Notes written in the New task panel weren't saved, and changes in the log didn't say who made them** (#77, #78): the server kept running 0.12.0 after 0.13.0 was built, so it didn't know either. Restarting it is the fix; the new badge says when it's needed.
+
+## 0.13.0 (2026-12-11)
+
+Each change in the log says who made it, agents name themselves and their task, tasks show their number, and a new task can start with notes.
+
+### Added
+
+- **Who made each change, in the log**, at every level: `INFO  Task     #24 "Fix the header": Status changed from To do to Waiting (by claude-agent (task #24))`. It's the same sender the request log shows: the app, a browser, an agent, or the program that sent it (#72).
+- **Agents name themselves.** The agent guidelines ask an agent to send every request with the User-Agent `claude-agent (task #<id>)`, and the log shows that name in full, with the task, instead of only its first word (#72).
+- **Notes in the New task panel**: a _Description_ note ready to fill in, and _Add a note_ for more, saved with the task. A note left empty isn't added. `POST /api/tasks` takes `notes` (`[{"label": "Description", "body": "Markdown"}]`), part of "Created" in the history, like the checklist it starts with (#60).
+- **Task numbers**: each task in the lists starts with its number, `#73 – Fix the header`, and so do "Subtask of", the latest changes in Settings and alerts (the task panel already said "Task #73") (#73).
+
+### Changed
+
+- **The built-in agent guidelines** say an agent works only on tasks marked _An agent can do this_, and have a section on the API: where it is, its full description at `$WORKHUB_API_URL/openapi.json`, the calls needed most, and the User-Agent to send. The `work-hub-task` skill and [CLAUDE.md](CLAUDE.md) say the same (#72).
+
+### Fixed
+
+- A refused change to a task that doesn't exist (`PATCH /api/tasks/99`, `POST /api/tasks/99/notes`) wasn't recorded in the bell: the notification pointed to the missing task, which the database refused, and the log showed `Couldn't record a notification`. It's now recorded without a link to a task (#70).
+
+## 0.12.0 (2026-12-11)
+
+A server log that says what each entry is about, with the reasons for refused requests, and a real difference between info and debug.
+
+### Added
+
+- **A kind on each log entry**, after its level: `Server`, `Request`, `Terminal`, `Task`, `Client`, `Project`, `Group`, `Tag`, `Status` or `Settings`, e.g. `INFO  Task     #24 "Fix the header": Status changed from To do to Waiting`.
+- **Changes to clients, projects, groups, tags, task statuses and the settings** are written to the log in words, like a task's: added, which fields changed from what to what, deleted, restored (or retired, for a status). Long texts, such as guidelines, are only said to have changed.
+- **Refused requests show at every level**, as warnings, with the error's code, its message, each problem validation found, and who sent it: `WARN  Request  POST /api/task-notes/99/entries 404 not_found: Note 99 does not exist (2.1 ms, by curl/8.7.1)`. A failed request (500 or more) is an error, as before.
+- **Who sent a request**: "the app", "a browser", or the program it names, such as `curl/8.7.1` from claude in the terminal.
+
+### Changed
+
+- **Info no longer lists every request.** The requests that went fine are debug entries now, so info has the changes, the refused and failed requests and the server's own messages, and debug adds each request with its time, size and sender, the health checks and `304` answers, and what each change sent. The switch in **Settings → Server log** says so.
+- Terminal messages lose their `Terminal:` prefix, since the kind says it.
+
+## 0.11.0 (2026-12-11)
+
+Rules for agents working on a task, kept in the app.
+
+### Added
+
+- **Settings → Agent guidelines**: how claude works on a task, for every client, in Markdown you can edit there. Which instructions come first (the guidelines, then the client's, then the project's, each later one overriding the earlier ones where they disagree, such as whether there's CI/CD), what to read before starting, fetching and pulling (and rebasing) before changing code, branch names, delivery with and without CI/CD, testing on the development site, bugs found on the way, notes and statuses. Until changed, it's the app's built-in text, and **Use the built-in text** goes back to it. These rules were in one client's guidelines; now they're for every client.
+- **The `work-hub-task` skill** for claude, in [.claude/skills/work-hub-task/SKILL.md](.claude/skills/work-hub-task/SKILL.md): before a task, it loads the agent guidelines from the API, then the task's client and project guidelines. [CLAUDE.md](CLAUDE.md) points to it.
+- `agentGuidelines` and `agentGuidelinesDefault` in `GET /api/settings`; `PATCH /api/settings` takes `agentGuidelines`, and `null` (or an empty text) goes back to the built-in text.
+- The repository shares `.claude/skills/` in git; the rest of `.claude/` (local settings) stays out.
+
+## 0.10.0 (2026-12-11)
+
+The terminal asks where to start a chat, and follows the window's size.
+
+### Added
+
+- **A start panel instead of a chat that opens by itself.** When the terminal opens with nothing running, and behind the **New chat** button, it asks:
+  - **Folder**: where the chat starts. The app's folder, a folder used before, or any path (`~` and paths relative to the app's folder work). A folder that doesn't exist is refused with a message.
+  - **Also give it access to**: other folders claude may read and change, passed as `--add-dir`.
+  - Or **resume an earlier chat in this folder**, from the latest claude chats there.
+- **Each terminal keeps its folder.** The window's top bar shows the folder of the terminal on screen, the list shows it under chats outside the app's folder, and resuming (from the list, or after a chat ended) happens in the chat's own folder, where claude keeps it.
+- Folders a chat really started in are suggested next time (kept in this browser).
+- `GET /api/terminal/chats?folder=` lists the chats of another folder; the WebSocket's `open` message takes `folder` and `addDirs`.
+
+### Fixed
+
+- Resizing the terminal window didn't resize the terminal in it, and the window's new size wasn't kept. The window is drawn through a portal that renders nothing at first, so the code that watches its size never started.
+
+## 0.9.1 (2026-12-10)
+
+### Fixed
+
+- In the terminal's list of chats, a title with a long URL or file path pushed the close button (✕) out of sight. Titles now wrap, the ✕ stays next to every open chat, and hovering a chat shows its whole title.
+
+## 0.9.0 (2026-12-10)
+
+A terminal in the app that runs claude, as the first module you can switch off.
+
+### Added
+
+- **The terminal.** A button in the top bar, between the colour scheme switch and the bell, opens a floating terminal window: a real shell on this computer, in the app's folder, that starts `claude` right away. It uses your Claude login, not API tokens. The window can be moved, resized and hidden; the button's green dot shows terminals are running.
+- **One terminal per claude chat.** The list beside the terminal shows the open chats and your earlier claude chats in the folder, newest first, titled by their name, claude's summary or your first message. Pick one to resume it (`claude --resume`), or start a **New chat**. Closing a running terminal asks first.
+- **Terminals outlive server restarts.** They run in a small process of their own (the terminal host), so `npm run dev` restarting the server, for example because claude changed its code, doesn't end them; the window reconnects and shows what it missed. `Ctrl+C` on the app closes them.
+- **claude knows the app.** Terminals get `WORKHUB_API_URL` and `WORKHUB_DATABASE`, and the new [CLAUDE.md](CLAUDE.md) lists the API calls to add tasks, change their status, write notes and tick checklist steps.
+- **Pages reload when something else changes data.** When claude (or any script) changes something through the API, the open pages show it within a second. The app marks its own requests with an `X-Work-Hub-Client` header to tell them apart.
+- **Settings → Modules**, with a switch for the terminal (on at first). Switched off, the button goes and open terminals close.
+- `TERMINAL_FOLDER` and `TERMINAL_COMMAND` in `.env` change where the terminal starts and what it runs. `GET /api/terminal` and `GET /api/terminal/chats` report its state and the chats.
+
+### Changed
+
+- `CHANGES.md` is now `CHANGELOG.md`.
+
+### Security
+
+- The terminal only opens for this app's own page on this computer: from a loopback address (whatever `HOST` says), addressed to `localhost`, with the app's own `Origin`, so other web sites open in your browser can't reach it. The terminal host listens on a socket only you can open and answers only a server that knows its secret.
+
+## 0.8.1 (2026-12-10)
+
+A separate database for development.
+
+### Added
+
+- **`npm run dev` works on a dev database**, `data/workhub-dev.sqlite`, so trying things out never touches the real data. The first time, it's made as a copy of the live database (`data/workhub.sqlite`). The top bar shows **Dev data** while it's open, and `/api/health` says `database: dev`.
+- **`npm run dev --db=prod`** first makes the dev database a fresh copy of the live data, then starts on it (`npm run dev -- --db=prod` works too). Development mode never opens the live database, and nothing is ever copied from dev to live; `npm start` always uses the live one.
+- **`npm run db:copy-live`** makes the dev database a fresh copy of the live one, safely even while `npm start` runs. The old copy is kept as `data/workhub-dev.previous.sqlite`. It refuses to run while `npm run dev` has the dev database open.
+- `DEV_DATABASE_PATH` in `.env` moves the dev database, like `DATABASE_PATH` moves the live one. The server refuses to start if both name the same file.
+
+## 0.8.0 (2026-12-10)
+
+Every change to a task is recorded and logged, and Settings shows the latest ones (follow-up to issue #4).
+
+### Added
+
+- **A full history for each task.** Besides status changes and corrected dates, a task's History now lists changes to its title, priority, due date, alert, client, project, parent, CRM link and agent flag (with the values before and after), tags added or removed, subtasks added, notes added, renamed, deleted or restored, note entries added, edited, deleted or restored, and checklist steps added, edited, ticked, unticked or removed. A long history shows its latest 10 changes, with a link for the rest.
+- **Every change goes into the server log**, always, not only with debug entries on: `[2026-12-10 21:30:12] INFO  Task #24 "Fix the header": Status changed from To do to Waiting`. So the daily log files have them too.
+- **Recent changes in Settings**: a table of the latest 50 changes to all tasks, newest first, with _Show older changes_ for more. Clicking a task opens it.
+- **Days to keep log files** is a field in Settings (Server log card), 14 unless changed. Lowering it deletes the older files right away. The API has it as `logRetentionDays` on `/api/settings`.
+- `GET /api/task-events` lists the latest changes, with each task's title (`limit`, `beforeId` for the next page, `taskId` for one task). Each history entry in the API now has `taskId` too.
+
+### Changed
+
+- `LOG_RETENTION_DAYS` in `.env` is gone: the number of days is the Settings field instead, stored in the database. `LOG_DIR` stays.
+- A status change in a task's history reads "Status changed from To do to In progress" (it was "To do to In progress"), the same words as in the log.
+
+## 0.7.1 (2026-12-10)
+
+Every new task goes through the New task panel, subtasks too (issue #15).
+
+### Changed
+
+- **Add subtask** in a task's panel opens the full New task panel, titled "New subtask", so a subtask gets its status, priority, due date, alert, tags, CRM link, agent flag and checklist before it's saved. It starts with the parent's client and project. After _Add subtask_ the panel goes back to the parent, which lists the new subtask.
+- **The one-line "Add a task…" fields are gone** from the Tasks page and from client and project pages. The _New task_ button (the round + on phones) is now the one way to add a task, so a task never starts with a title alone by accident. Type the title and press Enter in the panel for a quick one.
+
+## 0.7.0 (2026-12-10)
+
+Task statuses of your own (issue #18), and a flag for tasks an AI agent may do (issue #19).
+
+### Added
+
+- **Task statuses in Settings**: add statuses such as "In review" or "Invoiced", rename and recolour them, change their order, and delete the ones you don't need. Each status has a kind (To do, In progress, Waiting, Done or Cancelled), and the app goes by the kind: a task moved to "In review" (kind In progress) gets its start date, one moved to "Invoiced" (kind Done) is closed and counts as done on the dashboard.
+- **A default status for each kind** (the star in Settings). The done circle uses the default Done status, _Reopen_ the default To do status, _Cancel task_ the default Cancelled status, and a new task starts in the default To do status.
+- **Which statuses count as stuck** (the hourglass in Settings): In progress and Waiting, unless you change it. The Stuck view, the dashboard's stuck number and the "Stuck" mark on a row follow it.
+- **Deleting a status that tasks have** asks where to move them first. Each moved task gets a history entry. A deleted status can be brought back with Undo, and history keeps its name.
+- **"An agent can do this"**: a switch in the New task panel and in a task's panel. Rows show an _Agent_ mark. The API has `agentAllowed` on tasks, and `GET /api/tasks?agentAllowed=true&view=open` lists what an agent can pick up.
+- The API: `GET`, `POST`, `PATCH` and `DELETE` on `/api/task-statuses`, and `POST /api/task-statuses/{id}/restore`. Every task carries `statusCategory` (its status's kind) besides `status`.
+
+### Changed
+
+- A task's `status` is now a status's key, checked against `task_statuses`, instead of one of five fixed words. The five built-in keys stay the same, so existing tasks and integrations keep working.
+- Grouping the Tasks list by status orders the sections by kind (In progress, Waiting, To do, Done, Cancelled) and then by the order in Settings, in each status's colour.
+- The database migration rebuilds the `tasks` table. It turns foreign key checks off while migrating and checks every reference before turning them back on, so no row can be lost or left pointing nowhere.
+
+## 0.6.0 (2026-12-10)
+
+The server log gets levels, a debug switch in Settings and daily log files (issue #4).
+
+### Added
+
+- **Levels on every log line**: `[2026-12-10 21:30:12] INFO  GET /api/tasks 200 (1.2 ms)`. Debug entries say `DEBUG`, and failed requests (status 500 or more) and other errors say `ERROR`. In a terminal the levels are in colour.
+- **A debug switch in Settings** (Server log card). It shows debug entries right away, without restarting the server, and turns off again at the next restart unless `.env` has `LOG_LEVEL=debug`. The API has it as `logLevel` on `/api/settings`.
+- **More in debug**: what each change sent (cut after 300 characters) and the size of each answer, besides the health checks and 304 answers.
+- **Log files**: one per day in `data/logs` (`workhub-2026-12-10.log`), the same lines without colour. Files older than 14 days are deleted. `LOG_DIR` and `LOG_RETENTION_DAYS` in `.env` change the folder and the number of days; `LOG_DIR=` with nothing turns files off.
+
+## 0.5.2 (2026-12-10)
+
+A fix for open subtasks of a closed task (issue #16).
+
+### Fixed
+
+- **Closing a task with open subtasks asks what to do with them**: mark them done too (or cancel them too, when the task is cancelled), or leave them open. This applies to the done circle on a row, the status menu and the panel's Cancel task button. Each subtask closed this way gets its own history entry.
+- **An open subtask of a closed task shows in the Open list** on its own, with "Subtask of …", instead of disappearing from it. Before, it only showed in Today, Next 7 days or Stuck, while the dashboard still counted it as open.
+- The subtasks in a task's panel no longer say "Subtask of" that same task.
+
+### Added
+
+- `closeOpenSubtasks: true` on `PATCH /api/tasks/{id}` gives the task's open subtasks its new status (done or cancelled). It only works for a task that ends up done or cancelled (error `subtasks_need_closed_task`); sent alone on a task closed earlier, it closes the subtasks that were left open.
+
+## 0.5.1 (2026-12-08)
+
+Reading a task's notes through the API, so another program (such as an AI agent) can pick up a task and work on it.
+
+### Added
+
+- `GET /api/tasks/{id}/notes` lists a task's notes with their entries. Add `?includeDeleted=true` to see the deleted ones too.
+- `GET /api/task-notes/{id}` returns one note with its entries.
+- `GET /api/tasks/{id}` now gives each subtask its notes, so one call returns the task, its notes, and its subtasks with their notes. The client's passport is at `GET /api/clients/{clientId}` and the project's at `GET /api/projects/{projectId}`.
+
+## 0.5.0 (2026-12-07)
+
+The task list rework: the fifth and sixth batches from the first round of feedback. Batch 5 was the mock-ups; this is version 2 of them, "two-line rows, sections by priority".
+
+### Added
+
+- **Sections, with Group by.** The Tasks page splits the list by priority (the default), due date (Overdue, Today, Next 7 days, Later, No due date; done tasks with a past date go under Earlier), client, project or status, or not at all. Clients and projects follow the order of their groups. Click a section's header to fold it away. The browser remembers both the grouping and the folded sections.
+- **Subtasks under their parent.** A task with subtasks has an arrow on the left that shows them under it, in the order the task panel has them, done ones crossed out.
+- **New task button.** It opens the side panel with every field a new task can have: title, status (To do), client and project, priority, due date, alert, tags, CRM link and checklist. Nothing is saved until Add task; the panel then shows the new task, where notes and subtasks can be added. Back afterwards closes the panel. It's on the Tasks page and on client and project pages, where the new task belongs to that client or project. On the Tasks page it takes the client and project picked in the filters.
+- **A floating + on phones** in place of the New task button, at the bottom right.
+- **A project filter** on the Tasks page, next to the client one. With a client picked it lists only that client's projects.
+- The API: `effectivePriority` and `parentTitle` on every task, `parentId` to list one task's subtasks, and `sort=position` for the panel's order.
+
+### Changed
+
+- **Each task takes two lines**: the title, then the client's group colour, client and project, due date, alert time, checklist and subtask progress, and tags. The rows of a section sit in one card instead of a card each, and the open task is highlighted.
+- **A parent sorts with its most urgent open subtask**: a task with no priority and a High subtask sits with the High tasks, marked "Subtask: High". Once that subtask is done, it goes back to its own place. The priority filter still looks at a task's own priority.
+- A subtask listed on its own (Today, Next 7 days and Stuck) says which task it belongs to.
+- Due dates far ahead are plain text; overdue, today and tomorrow keep their coloured badges.
+
+## 0.4.0 (2026-12-06)
+
+Notifications: the fourth batch from the first round of feedback.
+
+### Added
+
+- **A bell at the far right of the top bar** lists your notifications, newest first, with the number of unread ones on it. It keeps:
+  - **alerts**, with Open and, while the task's alert is still that time, In 10 min and In 1 hour;
+  - **things you deleted**, with Undo, so a deleted note or group can still be brought back after its pop-up is gone. After an Undo, the list says when it was restored;
+  - **changes that didn't work**, with what went wrong, and a link to the task when there is one.
+- Closing the list marks what you saw as read. An alert is also read once you act on its pop-up or close it.
+- The API: `GET /api/notifications`, `POST /api/notifications/{id}/pop-up`, `PATCH /api/notifications/{id}` and `POST /api/notifications/read-all` (see the Notifications section at `/api/docs`). Deletes and refused changes made through the API by other tools are listed too.
+
+### Changed
+
+- **Pop-ups appear at the top right, just below the top bar**, instead of the bottom right where they covered the task panel. They still show over the panel when it's open.
+- **The API remembers which alerts popped up**, instead of each browser. An alert pops up once, in one tab, even when you change the address by hand, reload, or use another browser or address (localhost:5310 and localhost:4310 used to remember separately). An alert missed by more than 12 hours waits in the bell's list instead of popping up.
+- The app asks for new alerts every 15 seconds (it looked at the clock every 20 seconds before).
+
+### Fixed
+
+- The Undo pop-up after deleting a note or an entry sometimes didn't appear: the note's row was gone before the delete finished, and the pop-up went with it.
+- In the Undo pop-up, a long name could squeeze the Undo button until it was cut off.
+
+### Updating
+
+- The first start after updating lists the alerts that had already passed on open tasks as popped up and read, since the app showed them before, so they don't pop up again.
+
+## 0.3.0 (2026-12-06)
+
+The task panel's dates and notes: the third batch from the first round of feedback.
+
+### Added
+
+- **Correct a task's created, started and ended dates.** "Edit dates", next to the dates at the top of the task panel, shows a picker for each, for a task you add after you've already started or finished it. Each change is saved on its own and written to the task's history, like "Started date changed from 30 Nov 2026, 09:00 to 25 Nov 2026, 09:00". The dates must stay in order (created, then started, then ended) and can't be in the future; the end date can only be changed on a Done or Cancelled task, and an In progress task keeps a start date. "In this status since", and so the Stuck view, follow a corrected date. The API takes `createdAt`, `startedAt` and `endedAt` in `PATCH /api/tasks/{id}`, with the errors `date_in_future`, `dates_out_of_order`, `ended_at_not_allowed` and `started_at_required`.
+- **Named notes, each with its own dated entries.** A task can have several notes, like "Findings" or "What the client said". "Add a note" asks for a label and the first entry. Each note has a box to add an entry, and its entries are listed newest first with the date and time they were written. An entry can be edited (it keeps its date and says "edited") or deleted, a note can be renamed by clicking its label or deleted, and a deleted note or entry can be brought back with Undo. Entries take Markdown, and Ctrl+Enter or ⌘+Enter saves.
+- **Search finds notes.** The search on the Tasks page also looks in note labels and entries, not only in titles.
+
+### Changed
+
+- The API's notes live at `/api/tasks/{id}/notes`, `/api/task-notes/{id}` and `/api/task-note-entries/{id}` (see the Notes section at `/api/docs`). Tasks no longer have a `notes` field: the task details (`GET /api/tasks/{id}`) list the task's notes with their entries.
+
+### Updating
+
+- The first start after updating moves each task's notes into a note labelled "Notes", as its first entry, dated when the task was last changed. You can rename that note.
+
+## 0.2.0 (2026-12-06)
+
+Clients and colours: the second batch from the first round of feedback.
+
+### Added
+
+- **Each group has its own client**, for work for the group itself: Netivo gets "Netivo (internal)", so a task or a project (backups, website optimization...) can belong to Netivo itself. It's made with the group and named after it, comes first in its group on the Clients page, and follows the group when it's renamed, deleted or restored. Its name and group can't be changed on their own (the API answers `built_in_client`), but it can be deleted like any client. A group whose name already says internal gives its name as it is, so the starting Internal group's client is just "Internal".
+- **Any colour for groups and tags.** Under the 13 ready-made colours there's now a colour picker and a hex field. In the charts, a hand-picked colour that's too pale for the card is darkened just enough to show (or lightened in dark mode). The API takes hex colours too, like `#3a7bd5`.
+- **A warning when two groups look alike.** When two groups' colours are hard to tell apart in the dashboard's charts, the chart's legend says so, and so does Settings, in the Groups card and while you pick a colour.
+- **New group on the Clients page**, with its name and colour. The colour starts on the one the app would pick: the first of the usual order that no group has yet.
+- **"+ New group" in the New client form**, at the end of the group list, to create a group without leaving the form. The new group is then picked for the client.
+- **A "Manage groups" link on the Clients page**, to Settings, where groups are renamed, reordered and deleted.
+
+### Updating
+
+- The first start after updating adds the built-in clients to your database. If a group already has a client named exactly like it (say a "Netivo" client in the Netivo group), that client becomes the group's built-in one and is renamed "Netivo (internal)", keeping its projects, tasks and passport, so nothing is doubled.
+
+## 0.1.1 (2026-12-06)
+
+Fixes from the first round of feedback, after a week of daily use.
+
+### Fixed
+
+- **Alerts came back while you typed the time.** The alert field saved every keystroke, so typing 14:45 briefly saved 14:00 and 14:04, and those times, already in the past, popped up as alerts. The date pickers now save once you're done: when the picker closes after a change, or when you press the check button or Enter. Escape closes the picker without saving.
+- **Port 4310 showed an old version during development.** With `npm run dev`, the API server also served the last `npm start` build, so a tab left open on localhost:4310 ran old web app code against the new API. During development it now sends you to port 5310.
+- **The dashboard left out subtasks in some numbers.** Subtasks now count everywhere, like they already did in the Today and Stuck views: open tasks, open tasks per client, done this week and tasks finished per week. The Open tile says how many of its tasks are subtasks.
+
+### Changed
+
+- **Empty date pickers open on a sensible date.** The due date opens with today selected, and the alert at the next full hour (at 14:23, that's 15:00 today). Nothing is saved until you pick a date or confirm, so opening a picker just to look leaves the field empty.
+- **Alerts can't be set in the past.** In the alert picker, past days are shaded and can't be picked, and a time earlier today moves up to the next minute. The API refuses a past alert time too (error `alert_in_past`), so other tools follow the same rule. An alert that has already passed stays as it is until you change it.
+- **Past days are greyed in the due date picker.** They can still be picked, for a task that's already overdue.
+- **The server log is quieter and shows the time.** Each line starts with the date and time, like `[2026-12-06 14:05:09] GET /api/tasks 200 (3.1 ms)`. Health checks (the app asks every 30 seconds whether the server still runs) and `304 Not Modified` answers are left out. To see them, set `LOG_LEVEL=debug` in `.env`.
+- **Fewer repeated requests.** The lists of clients, projects, groups and tags are kept for a minute instead of being loaded again each time you open a task. Changing one of them in the app still shows up at once.
+- Continuous integration also runs on pushes to `develop`.
+
+## 0.1.0 (2026-11-29)
+
+The first version, built in three steps.
+
+### Step 1: plan and skeleton
+
+- The spec in [docs/spec.md](docs/spec.md): what the app is for, the data, the screens and the API.
+- Three npm workspaces: `shared/` (types and validation with Zod), `server/` (an Express API with a SQLite database through Drizzle ORM) and `web/` (React, Vite and Mantine).
+- The API is described with OpenAPI, generated from the same schemas that validate requests, and can be tried out at `/api/docs`.
+- Tests, type checks, formatting and a build run on Linux and Windows on every pull request.
+
+### Step 2: clients, projects and tasks
+
+- Client groups (Netivo, My clients, Internal to start with), clients and projects, each client and project with a passport: domain, guidelines and your own fields.
+- Tasks with a status (To do, In progress, Waiting, Done, Cancelled), priority, due date, notes in Markdown, a checklist, subtasks (one level deep), tags and a link to the CRM.
+- Created, started and ended times are recorded on their own, and each status change goes into the task's history.
+- The Tasks page with a quick-add bar, the views Open, Today, Next 7 days, Stuck, Done and All, filters, and a side panel to edit a task.
+- Nothing is ever deleted: tasks are cancelled, and groups, clients, projects and tags are marked as deleted and can be restored.
+
+### Step 3: alerts and the dashboard
+
+- Alerts: at a task's alert time, a message shows in the app with Open, In 10 min and In 1 hour, and the computer shows a notification if you turned them on in Settings. The tab title counts the tasks that need you today.
+- A task counts as stuck after 14 days in progress or waiting; the number of days can be changed in Settings.
+- The dashboard: open tasks, due today, stuck and done this week; open tasks per client; the tasks stuck the longest; tasks finished per week by group; and how long tasks took from start to done.

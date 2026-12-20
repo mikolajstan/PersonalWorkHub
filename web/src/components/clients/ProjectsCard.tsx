@@ -1,21 +1,16 @@
-import { Anchor, Badge, Card, Group, Stack, Switch, Text, TextInput, Title } from "@mantine/core";
+import { Anchor, Badge, Button, Card, Group, Stack, Switch, Text, Title } from "@mantine/core";
 import { IconPlus } from "@tabler/icons-react";
 import { useState } from "react";
 import { Link } from "react-router";
 import { useCreateProject, useProjects } from "../../api/clients";
+import { NameModal } from "../NameModal";
 
-/** A client's projects, with a box to add one. */
+/** A client's projects, with a button to add one. */
 export function ProjectsCard({ clientId, disabled }: { clientId: number; disabled: boolean }) {
   const [showDeleted, setShowDeleted] = useState(false);
   const projects = useProjects({ clientId, includeDeleted: showDeleted });
   const createProject = useCreateProject();
-  const [name, setName] = useState("");
-
-  function add() {
-    if (name.trim()) {
-      createProject.mutate({ clientId, name: name.trim() }, { onSuccess: () => setName("") });
-    }
-  }
+  const [adding, setAdding] = useState(false);
 
   return (
     <Card withBorder padding="md">
@@ -58,20 +53,26 @@ export function ProjectsCard({ clientId, disabled }: { clientId: number; disable
           </Group>
         ))}
         {!disabled && (
-          <TextInput
+          <Button
             mt={4}
             size="xs"
-            placeholder="Add a project and press Enter"
+            variant="light"
+            w="fit-content"
             leftSection={<IconPlus size={14} />}
-            value={name}
-            onChange={(event) => setName(event.currentTarget.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") add();
-            }}
-            aria-label="New project name"
-          />
+            onClick={() => setAdding(true)}
+          >
+            Add project
+          </Button>
         )}
       </Stack>
+      <NameModal
+        opened={adding}
+        onClose={() => setAdding(false)}
+        title="New project"
+        submitLabel="Add project"
+        placeholder="Shop speed-up"
+        onSubmit={(name) => createProject.mutateAsync({ clientId, name })}
+      />
     </Card>
   );
 }

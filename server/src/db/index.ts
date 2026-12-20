@@ -20,15 +20,37 @@ export function openDatabase(file: string): { db: Db; sqlite: Database.Database 
   if (file !== ":memory:") mkdirSync(path.dirname(file), { recursive: true });
 
   const sqlite = new Database(file);
-  // SQLite ignores foreign keys unless asked, per connection. Without this, "on delete cascade"
-  // and references to missing rows would silently do nothing.
-  sqlite.pragma("foreign_keys = ON");
   // Write-ahead logging: reads don't wait for writes, and a crash can't corrupt the file.
   sqlite.pragma("journal_mode = WAL");
   // If the file is busy (e.g. a database browser is writing), wait up to 5 s instead of failing.
   sqlite.pragma("busy_timeout = 5000");
 
   const db = drizzle(sqlite, { schema });
-  migrate(db, { migrationsFolder: MIGRATIONS_DIR });
+  migrateDatabase(sqlite, db, MIGRATIONS_DIR);
   return { db, sqlite };
+}
+
+/**
+ * Applies the migrations that haven't run yet, then turns foreign keys on.
+ *
+ * SQLite ignores foreign keys unless asked, per connection; without them, "on delete cascade"
+ * and references to missing rows would silently do nothing. They stay off while migrating,
+ * though: some changes (dropping a CHECK constraint, adding a foreign key) can only be made by
+ * rebuilding a table, and with foreign keys on, dropping the old table would cascade-delete
+ * every row that points at it. This can't be done inside a migration, because migrations run
+ * in a transaction, where SQLite ignores the setting. Every reference is checked afterwards.
+ */
+export function migrateDatabase(
+  sqlite: Database.Database,
+  db: BetterSQLite3Database<Record<string, unknown>>,
+  migrationsFolder: string,
+): void {
+  sqlite.pragma("foreign_keys = OFF");
+  migrate(db, { migrationsFolder });
+  const broken = sqlite.pragma("foreign_key_check") as { table: string; parent: string }[];
+  if (broken.length > 0) {
+    const where = broken.map((row) => `${row.table} → ${row.parent}`).join(", ");
+    throw new Error(`After the migrations, some rows point at rows that don't exist: ${where}`);
+  }
+  sqlite.pragma("foreign_keys = ON");
 }

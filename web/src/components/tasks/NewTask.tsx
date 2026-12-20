@@ -3,6 +3,7 @@ import {
   Affix,
   Button,
   Group,
+  Paper,
   Select,
   Stack,
   TagsInput,
@@ -14,19 +15,24 @@ import { IconPlus, IconSquare, IconX } from "@tabler/icons-react";
 import {
   TASK_PRIORITIES,
   TASK_PRIORITY_LABELS,
-  TASK_STATUSES,
-  TASK_STATUS_LABELS,
+  isClosedCategory,
   type TaskCreate,
   type TaskPriority,
   type TaskStatus,
 } from "@workhub/shared";
 import { useState, type FormEvent, type ReactNode } from "react";
+import { useNavigate } from "react-router";
 import { useProjects } from "../../api/clients";
 import { useTags } from "../../api/tags";
-import { useCreateTask } from "../../api/tasks";
+import { useCreateTask, useTask } from "../../api/tasks";
+import { taskLabel } from "../../lib/format";
+import { useStatuses } from "../../api/taskStatuses";
+import { AgentField } from "./AgentField";
+import { AddStepButton } from "./AddStepButton";
 import { AlertField } from "./AlertField";
 import { ClientProjectPicker } from "./ClientProjectPicker";
 import { DueDateField } from "./DueDateField";
+import { NoteFields } from "./TaskNotes";
 import { getNewTaskDefaults, useOpenTask, type NewTaskDefaults } from "./useOpenTask";
 
 /**
@@ -70,7 +76,8 @@ export function NewTaskButton({
 /** Everything the New task panel can fill in before the task exists. */
 interface Draft {
   title: string;
-  status: TaskStatus;
+  /** Null until picked: the default To do status. */
+  status: TaskStatus | null;
   priority: TaskPriority;
   clientId: number | null;
   projectId: number | null;
@@ -78,19 +85,37 @@ interface Draft {
   remindAt: string | null;
   tags: string[];
   externalUrl: string;
+  agentAllowed: boolean;
   checklist: string[];
+  notes: DraftNote[];
 }
+
+/** A note for a task that doesn't exist yet: its label and first entry. */
+interface DraftNote {
+  label: string;
+  body: string;
+}
+
+/** What a new task's notes start with: most tasks begin with a description of the work. */
+const FIRST_NOTE: DraftNote = { label: "Description", body: "" };
 
 /**
  * The New task panel: the same fields as a task's panel, but nothing is saved until "Add task".
- * The panel then turns into the new task's own panel, for notes and subtasks.
+ * The panel then turns into the new task's own panel, for subtasks and more notes.
+ *
+ * Opened from a task's Subtasks section, it adds a subtask: it starts with the parent's client
+ * and project, and after "Add subtask" it goes back to the parent's panel, which lists it.
  */
 export function NewTaskForm() {
+  // Read once: the defaults belong to the moment the panel was opened.
+  const [defaults] = useState(getNewTaskDefaults);
+  const parentId = defaults.parentId ?? null;
+  const parent = useTask(parentId);
+  const navigate = useNavigate();
   const [draft, setDraft] = useState<Draft>(() => {
-    const defaults = getNewTaskDefaults();
     return {
       title: "",
-      status: "todo",
+      status: null,
       priority: "none",
       clientId: defaults.clientId ?? null,
       projectId: defaults.projectId ?? null,
@@ -98,7 +123,10 @@ export function NewTaskForm() {
       remindAt: null,
       tags: [],
       externalUrl: "",
+      // On unless switched off: it was easy to forget, and most tasks can go to an agent.
+      agentAllowed: true,
       checklist: [],
+      notes: [FIRST_NOTE],
     };
   });
   const change = (changes: Partial<Draft>) => setDraft((current) => ({ ...current, ...changes }));
@@ -106,6 +134,9 @@ export function NewTaskForm() {
   const { openTask } = useOpenTask();
   const projects = useProjects();
   const tags = useTags();
+  const statuses = useStatuses();
+  const status = draft.status ?? statuses.defaultKey("todo");
+  const statusCategory = statuses.category(status);
 
   // A project belongs to one client: when only the project is known (on a project's page, or
   // after picking a project first), its client is shown too, as the API will fill it in.
@@ -116,22 +147,38 @@ export function NewTaskForm() {
     event.preventDefault();
     const title = draft.title.trim();
     if (!title || createTask.isPending) return;
+    // A subtask left with its parent's client and project lets the API copy them, which also
+    // works when that client or project has been deleted since.
+    const keepsParentAssignment =
+      parentId !== null &&
+      clientId === (defaults.clientId ?? null) &&
+      draft.projectId === (defaults.projectId ?? null);
     const body: TaskCreate = {
       title,
-      status: draft.status,
+      status,
       priority: draft.priority,
-      clientId,
-      projectId: draft.projectId,
+      ...(keepsParentAssignment ? {} : { clientId, projectId: draft.projectId }),
+      parentId,
       dueDate: draft.dueDate,
       remindAt: draft.remindAt,
       tags: draft.tags,
       externalUrl: draft.externalUrl.trim() || null,
+      agentAllowed: draft.agentAllowed,
       checklist: draft.checklist,
+      // Notes left empty aren't sent; one with text but no label gets a plain one.
+      notes: draft.notes
+        .filter((note) => note.body.trim())
+        .map((note) => ({ label: note.label.trim() || "Note", body: note.body.trim() })),
     };
     createTask
       .mutateAsync(body)
-      // Replace the address, so Back closes the panel instead of going back to an empty form.
-      .then((task) => openTask(task.id, { replace: true }))
+      .then((task) =>
+        parentId !== null
+          ? // The subtask panel was opened from the parent's panel: going back returns there.
+            navigate(-1)
+          : // Replace the address, so Back closes the panel instead of going back to an empty form.
+            openTask(task.id, { replace: true }),
+      )
       // The reason is already shown as a notification; the form keeps what was filled in.
       .catch(() => {});
   }
@@ -139,6 +186,14 @@ export function NewTaskForm() {
   return (
     <form onSubmit={submit}>
       <Stack gap="lg">
+        {parentId !== null && (
+          <Text size="sm" c="dimmed">
+            Subtask of{" "}
+            <Text span fw={600} c="var(--mantine-color-text)">
+              {parent.data ? taskLabel(parentId, parent.data.title) : `task #${parentId}`}
+            </Text>
+          </Text>
+        )}
         <Stack gap="sm">
           <TextInput
             label="Title"
@@ -150,9 +205,9 @@ export function NewTaskForm() {
           />
           <Select
             label="Status"
-            data={TASK_STATUSES.map((value) => ({ value, label: TASK_STATUS_LABELS[value] }))}
-            value={draft.status}
-            onChange={(value) => value && change({ status: value as TaskStatus })}
+            data={statuses.active.map((option) => ({ value: option.key, label: option.label }))}
+            value={status}
+            onChange={(value) => value && change({ status: value })}
             allowDeselect={false}
           />
         </Stack>
@@ -182,7 +237,7 @@ export function NewTaskForm() {
 
         <AlertField
           remindAt={draft.remindAt}
-          status={draft.status}
+          closed={statusCategory !== undefined && isClosedCategory(statusCategory)}
           onChange={(remindAt) => change({ remindAt })}
         />
 
@@ -203,16 +258,28 @@ export function NewTaskForm() {
           onChange={(event) => change({ externalUrl: event.currentTarget.value })}
         />
 
+        <AgentField
+          checked={draft.agentAllowed}
+          isSubtask={parentId !== null}
+          onChange={(agentAllowed) => change({ agentAllowed })}
+        />
+
+        <Section title="Notes">
+          <DraftNotes notes={draft.notes} onChange={(notes) => change({ notes })} />
+        </Section>
+
         <Section title="Checklist">
           <DraftChecklist lines={draft.checklist} onChange={(checklist) => change({ checklist })} />
         </Section>
 
         <Text size="sm" c="dimmed">
-          Nothing is saved until you add the task. Notes and subtasks can be added right after.
+          {parentId !== null
+            ? "Nothing is saved until you add the subtask. Then you're back in its parent task."
+            : "Nothing is saved until you add the task. Subtasks can be added right after."}
         </Text>
         <Group>
           <Button type="submit" disabled={!draft.title.trim()} loading={createTask.isPending}>
-            Add task
+            {parentId !== null ? "Add subtask" : "Add task"}
           </Button>
         </Group>
       </Stack>
@@ -231,6 +298,62 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+/**
+ * Notes for a task that doesn't exist yet, sent with it: a "Description" to start with, and
+ * more with "Add a note". Each is a label and its first entry, like "Add a note" on a task.
+ */
+function DraftNotes({
+  notes,
+  onChange,
+}: {
+  notes: DraftNote[];
+  onChange: (notes: DraftNote[]) => void;
+}) {
+  const update = (index: number, changes: Partial<DraftNote>) =>
+    onChange(notes.map((note, i) => (i === index ? { ...note, ...changes } : note)));
+
+  return (
+    <Stack gap="sm">
+      {notes.map((note, index) => (
+        <Paper key={index} withBorder p="sm">
+          <Stack gap="xs">
+            <NoteFields
+              label={note.label}
+              body={note.body}
+              onChange={(changes) => update(index, changes)}
+              labelPlaceholder="Description, Access, What the client said…"
+              bodyPlaceholder="What needs doing, what's wrong…"
+              hint={NOTE_HINT}
+              rightSection={
+                <ActionIcon
+                  variant="subtle"
+                  color="gray"
+                  size="lg"
+                  onClick={() => onChange(notes.filter((_, i) => i !== index))}
+                  aria-label={`Remove note ${note.label || index + 1}`}
+                >
+                  <IconX size={16} />
+                </ActionIcon>
+              }
+            />
+          </Stack>
+        </Paper>
+      ))}
+      <Button
+        variant="light"
+        size="xs"
+        w="fit-content"
+        leftSection={<IconPlus size={14} />}
+        onClick={() => onChange([...notes, { label: "", body: "" }])}
+      >
+        Add a note
+      </Button>
+    </Stack>
+  );
+}
+
+const NOTE_HINT = "Markdown works: **bold**, lists, links… A note left empty isn't added.";
+
 /** Checklist lines for a task that doesn't exist yet: they're sent with it. */
 function DraftChecklist({
   lines,
@@ -239,14 +362,6 @@ function DraftChecklist({
   lines: string[];
   onChange: (lines: string[]) => void;
 }) {
-  const [text, setText] = useState("");
-  const add = () => {
-    const line = text.trim();
-    if (!line) return;
-    onChange([...lines, line]);
-    setText("");
-  };
-
   return (
     <Stack gap={4}>
       {lines.map((line, index) => (
@@ -266,21 +381,7 @@ function DraftChecklist({
           </ActionIcon>
         </Group>
       ))}
-      <TextInput
-        size="xs"
-        placeholder="Add a step and press Enter"
-        aria-label="New checklist step"
-        value={text}
-        onChange={(event) => setText(event.currentTarget.value)}
-        onKeyDown={(event) => {
-          // Enter adds the step here, instead of adding the whole task.
-          if (event.key === "Enter") {
-            event.preventDefault();
-            add();
-          }
-        }}
-        onBlur={add}
-      />
+      <AddStepButton onAdd={(line) => onChange([...lines, line])} />
     </Stack>
   );
 }

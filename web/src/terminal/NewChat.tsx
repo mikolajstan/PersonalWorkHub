@@ -1,0 +1,147 @@
+import {
+  Autocomplete,
+  Button,
+  Divider,
+  Group,
+  Skeleton,
+  Stack,
+  TagsInput,
+  Text,
+  Title,
+  type OptionsFilter,
+} from "@mantine/core";
+import { useDebouncedValue } from "@mantine/hooks";
+import { IconPlayerPlay, IconPlus } from "@tabler/icons-react";
+import type { TerminalChat, TerminalStatus } from "@workhub/shared";
+import { useState, type FormEvent } from "react";
+import { useTerminalChats } from "../api/terminal";
+import { fromNow } from "../lib/format";
+import { loadFolders } from "./folders";
+import classes from "./terminal.module.css";
+import type { OpenOptions } from "./useTerminals";
+
+interface Props {
+  status: TerminalStatus;
+  /** The claude chats open already, left out of the earlier ones. */
+  openChatIds: Set<string | null>;
+  onOpen: (options: OpenOptions) => void;
+  /** Back to the terminal shown before. None when no terminal is open. */
+  onCancel?: () => void;
+}
+
+/**
+ * What the terminal shows before a chat starts: where to start it (the app's folder, or a
+ * project's), which other folders claude may reach, and the earlier chats in that folder to resume
+ * instead. It's there when the window opens with no terminal, and behind the New chat button.
+ */
+export function NewChat({ status, openChatIds, onOpen, onCancel }: Props) {
+  const [recent] = useState(loadFolders);
+  const [folder, setFolder] = useState(status.folder);
+  const [addDirs, setAddDirs] = useState<string[]>([]);
+  const [chatsFolder] = useDebouncedValue(folder.trim() || status.folder, 400);
+  const chats = useTerminalChats(status.chats, chatsFolder);
+  const earlier = (chats.data?.items ?? []).filter((chat) => !openChatIds.has(chat.id));
+  const suggestions = [...new Set([status.folder, ...recent])];
+
+  function start(event?: FormEvent) {
+    event?.preventDefault();
+    const chosen = folder.trim() || status.folder;
+    onOpen({ folder: chosen, addDirs: status.chats ? addDirs : [] });
+  }
+
+  function resume(chat: TerminalChat) {
+    onOpen({ resume: chat.id, folder: chatsFolder });
+  }
+
+  return (
+    <div className={classes.start}>
+      <Stack component="form" onSubmit={start} gap="md" maw={560} mx="auto">
+        <Title order={4}>{status.chats ? "New claude chat" : "New terminal"}</Title>
+        <Autocomplete
+          label="Folder"
+          description="Where it starts: this app's folder, or a project's, like ~/work/website."
+          value={folder}
+          onChange={setFolder}
+          data={suggestions}
+          filter={allWhenChosen(suggestions)}
+          spellCheck={false}
+          autoComplete="off"
+          data-autofocus
+        />
+        {status.chats && (
+          <TagsInput
+            label="Also give it access to"
+            description="Other folders claude may read and change. Type a path and press Enter."
+            placeholder={addDirs.length ? undefined : "~/work/another-project"}
+            value={addDirs}
+            onChange={setAddDirs}
+            data={suggestions.filter((item) => item !== folder.trim())}
+            spellCheck={false}
+            clearable
+          />
+        )}
+        <Group gap="xs">
+          <Button type="submit" leftSection={<IconPlus size={16} />}>
+            {status.chats ? "Start a new chat" : "Open a terminal"}
+          </Button>
+          {onCancel && (
+            <Button variant="default" onClick={onCancel}>
+              Cancel
+            </Button>
+          )}
+        </Group>
+
+        {status.chats && (
+          <>
+            <Divider label="or resume an earlier chat in this folder" labelPosition="left" />
+            {chats.isPending ? (
+              <Stack gap={6}>
+                <Skeleton h={40} />
+                <Skeleton h={40} />
+              </Stack>
+            ) : earlier.length === 0 ? (
+              <Text size="sm" c="dimmed">
+                No earlier claude chats in this folder.
+              </Text>
+            ) : (
+              <Stack gap={2}>
+                {earlier.slice(0, 10).map((chat) => (
+                  <button
+                    key={chat.id}
+                    type="button"
+                    className={classes.item}
+                    onClick={() => resume(chat)}
+                    title={chat.title}
+                  >
+                    <Group gap="xs" wrap="nowrap" justify="space-between">
+                      <Text size="sm" lineClamp={1}>
+                        {chat.title}
+                      </Text>
+                      <Group gap={6} wrap="nowrap" style={{ flexShrink: 0 }}>
+                        <Text size="xs" c="dimmed">
+                          {fromNow(chat.updatedAt)}
+                        </Text>
+                        <IconPlayerPlay size={14} />
+                      </Group>
+                    </Group>
+                  </button>
+                ))}
+              </Stack>
+            )}
+          </>
+        )}
+      </Stack>
+    </div>
+  );
+}
+
+/** Filters by what you typed, but shows every folder while the field holds one of them. */
+const allWhenChosen =
+  (folders: string[]): OptionsFilter =>
+  ({ options, search }) => {
+    const typed = search.trim().toLowerCase();
+    if (folders.some((folder) => folder.toLowerCase() === typed)) return options;
+    return options.filter(
+      (option) => "value" in option && option.value.toLowerCase().includes(typed),
+    );
+  };

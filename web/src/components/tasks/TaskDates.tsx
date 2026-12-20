@@ -2,7 +2,7 @@ import { Button, Group, SimpleGrid, Stack, Text } from "@mantine/core";
 import { DateTimePicker } from "@mantine/dates";
 import { IconPencil } from "@tabler/icons-react";
 import {
-  CLOSED_TASK_STATUSES,
+  isClosedCategory,
   TASK_DATE_LABELS,
   type TaskDateField,
   type TaskDetail,
@@ -29,7 +29,7 @@ export function TaskDates({
   onChange: (changes: TaskUpdate) => void;
 }) {
   const [editing, setEditing] = useState(false);
-  const closed = CLOSED_TASK_STATUSES.includes(task.status);
+  const closed = isClosedCategory(task.statusCategory);
   const parts = [
     `Created ${formatDateTime(task.createdAt)}`,
     task.startedAt && `started ${formatDateTime(task.startedAt)}`,

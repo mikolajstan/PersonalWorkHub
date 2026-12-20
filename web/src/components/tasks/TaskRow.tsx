@@ -16,16 +16,26 @@ import {
   IconCalendar,
   IconChevronRight,
   IconCircle,
+  IconClockHour4,
   IconCircleCheckFilled,
   IconCircleXFilled,
   IconFlag3Filled,
   IconListCheck,
+  IconRobot,
   IconSubtask,
 } from "@tabler/icons-react";
-import { CLOSED_TASK_STATUSES, TASK_PRIORITY_LABELS, type Color, type Task } from "@workhub/shared";
+import {
+  formatDuration,
+  isClosedCategory,
+  TASK_PRIORITY_LABELS,
+  type Color,
+  type Task,
+} from "@workhub/shared";
+import { useQueryClient } from "@tanstack/react-query";
 import dayjs from "dayjs";
-import { useState } from "react";
-import { useTasks, useUpdateTask } from "../../api/tasks";
+import { useState, type HTMLAttributes } from "react";
+import { tasksQuery, useOrderTasks, useTasks } from "../../api/tasks";
+import { useStatuses } from "../../api/taskStatuses";
 import { colorCss } from "../../lib/colors";
 import {
   alertLabel,
@@ -33,10 +43,24 @@ import {
   formatDate,
   formatDateTime,
   PRIORITY_COLORS,
+  subtaskCount,
+  taskLabel,
 } from "../../lib/format";
+import { SortableRows } from "./SortableRows";
 import { StatusMenu } from "./StatusMenu";
+import { TimerButton } from "./TimerButton";
 import classes from "./TaskList.module.css";
 import { useOpenTask } from "./useOpenTask";
+import { useTaskStatus } from "./useTaskStatus";
+
+/** How far a subtask under its parent is indented. */
+const NESTED_INDENT = 44;
+
+/** What makes a row draggable (SortableRows): its listeners and attributes, and its element. */
+export interface RowDrag {
+  props: HTMLAttributes<HTMLElement>;
+  ref: (element: HTMLElement | null) => void;
+}
 
 interface TaskRowProps {
   task: Task;
@@ -44,10 +68,19 @@ interface TaskRowProps {
   hideClient?: boolean;
   /** Leave out the project's name, e.g. on that project's own page. */
   hideProject?: boolean;
+  /** Leave out "Subtask of …", e.g. in the parent's own panel. */
+  hideParent?: boolean;
+  /** The task whose panel lists this row: closing this task's panel goes back to it. */
+  openedFrom?: number;
   /** Shown under its parent: indented, without the client, project or parent. */
   nested?: boolean;
   /** The colour of the client's group, for the dot before the client's name. */
   groupColor?: Color;
+  /**
+   * Makes the row draggable, where the list can be reordered (SortableRows): the row itself, not
+   * its subtasks shown under it.
+   */
+  drag?: RowDrag;
 }
 
 /**
@@ -58,13 +91,17 @@ export function TaskRow({
   task,
   hideClient = false,
   hideProject = false,
+  hideParent = false,
+  openedFrom,
   nested = false,
   groupColor,
+  drag,
 }: TaskRowProps) {
-  const updateTask = useUpdateTask();
+  const { setStatus, dialog } = useTaskStatus(task);
   const { openTask, openTaskId } = useOpenTask();
   const [expanded, setExpanded] = useState(false);
-  const closed = CLOSED_TASK_STATUSES.includes(task.status);
+  const statuses = useStatuses();
+  const closed = isClosedCategory(task.statusCategory);
   // Whole days since the last status change, shown on the Stuck badge.
   const stuckDays = dayjs().diff(task.statusChangedAt, "day");
   const due = task.dueDate && !closed ? dueLabel(task.dueDate) : null;
@@ -89,11 +126,11 @@ export function TaskRow({
         </Text>
       </Group>
     ),
-    task.parentTitle && !nested && (
+    task.parentTitle && !hideParent && !nested && (
       <Group key="parent" gap={4} c="dimmed" wrap="nowrap" miw={0}>
         <IconSubtask size={12} style={{ flexShrink: 0 }} />
         <Text size="xs" truncate>
-          Subtask of {task.parentTitle}
+          Subtask of {taskLabel(task.parentId!, task.parentTitle)}
         </Text>
       </Group>
     ),
@@ -133,10 +170,24 @@ export function TaskRow({
     hasSubtasks && (
       <Group key="subtasks" gap={2} c="dimmed" wrap="nowrap">
         <IconSubtask size={12} />
-        <Text size="xs">
-          {task.subtaskProgress.done}/{task.subtaskProgress.total} subtasks
-        </Text>
+        <Text size="xs">{subtaskCount(task.subtaskProgress)} subtasks</Text>
       </Group>
+    ),
+    task.trackedSeconds > 0 && (
+      <Tooltip key="time" label="Time tracked">
+        <Group gap={2} c="dimmed" wrap="nowrap">
+          <IconClockHour4 size={12} />
+          <Text size="xs">{formatDuration(task.trackedSeconds)}</Text>
+        </Group>
+      </Tooltip>
+    ),
+    task.agentAllowed && (
+      <Tooltip key="agent" label="An agent can do this">
+        <Group gap={2} c="dimmed" wrap="nowrap">
+          <IconRobot size={12} />
+          <Text size="xs">Agent</Text>
+        </Group>
+      </Tooltip>
     ),
     ...task.tags.map((tag) => (
       <Badge key={`tag-${tag.id}`} size="xs" variant="dot" color={tag.color}>
@@ -148,11 +199,16 @@ export function TaskRow({
   return (
     <div>
       <Box
+        {...drag?.props}
+        ref={drag?.ref}
         className={classes.row}
         data-active={openTaskId === task.id || undefined}
+        data-nested={nested || undefined}
+        data-draggable={drag ? true : undefined}
+        aria-label={drag ? `#${task.id} ${task.title}` : undefined}
         py={nested ? 6 : 10}
         pr="sm"
-        pl={nested ? 44 : 6}
+        pl={nested ? NESTED_INDENT : 6}
       >
         <Group wrap="nowrap" gap={6} align="flex-start">
           {!nested && (
@@ -179,15 +235,15 @@ export function TaskRow({
           <Tooltip label={closed ? "Reopen" : "Mark as done"} openDelay={400}>
             <ActionIcon
               variant="subtle"
-              color={task.status === "done" ? "green" : "gray"}
+              color={task.statusCategory === "done" ? "green" : "gray"}
               radius="xl"
               size={nested ? "sm" : "md"}
-              onClick={() => updateTask.mutate({ id: task.id, status: closed ? "todo" : "done" })}
+              onClick={() => setStatus(statuses.defaultKey(closed ? "todo" : "done"))}
               aria-label={closed ? "Reopen task" : "Mark task as done"}
             >
-              {task.status === "done" ? (
+              {task.statusCategory === "done" ? (
                 <IconCircleCheckFilled size={nested ? 16 : 20} />
-              ) : task.status === "cancelled" ? (
+              ) : task.statusCategory === "cancelled" ? (
                 <IconCircleXFilled size={nested ? 16 : 20} />
               ) : (
                 <IconCircle size={nested ? 16 : 20} />
@@ -196,7 +252,7 @@ export function TaskRow({
           </Tooltip>
 
           <UnstyledButton
-            onClick={() => openTask(task.id)}
+            onClick={() => openTask(task.id, { backTo: openedFrom })}
             style={{ flex: 1, minWidth: 0 }}
             pt={nested ? 0 : 2}
           >
@@ -218,6 +274,9 @@ export function TaskRow({
                   />
                 </Tooltip>
               )}
+              <Text span inherit c="dimmed" fw={400}>
+                #{task.id} –
+              </Text>{" "}
               {task.title}
               {urgentSubtask && !closed && (
                 <Tooltip label="Sorted by its most urgent open subtask">
@@ -255,28 +314,44 @@ export function TaskRow({
             )}
           </UnstyledButton>
 
-          <Box pt={nested ? 0 : 2} style={{ flexShrink: 0 }}>
-            <StatusMenu
-              status={task.status}
-              onChange={(status) => updateTask.mutate({ id: task.id, status })}
-            />
-          </Box>
+          <Group gap={6} wrap="nowrap" pt={nested ? 0 : 2} style={{ flexShrink: 0 }}>
+            <TimerButton task={task} />
+            <StatusMenu status={task.status} onChange={setStatus} />
+          </Group>
         </Group>
       </Box>
 
       {expanded && <Subtasks parentId={task.id} />}
+      {dialog}
     </div>
   );
 }
 
-/** A task's subtasks, in the order the task panel shows them, done ones included. */
+/**
+ * A task's subtasks, in the order the task panel shows them, done ones included. Dragged, they're
+ * shown in the new order at once, and it's saved (the list reloads after either way).
+ */
 function Subtasks({ parentId }: { parentId: number }) {
-  const subtasks = useTasks({ parentId, view: "all", sort: "position" });
+  const query = { parentId, view: "all", sort: "position" } as const;
+  const subtasks = useTasks(query);
+  const queryClient = useQueryClient();
+  const orderTasks = useOrderTasks();
+
+  function move(tasks: Task[], ids: number[]) {
+    const { queryKey } = tasksQuery(query);
+    queryClient.setQueryData(queryKey, (list) => list && { ...list, items: tasks });
+    orderTasks.mutate(ids, { onError: () => void queryClient.invalidateQueries({ queryKey }) });
+  }
 
   return (
     <div className={classes.subtasks}>
       {subtasks.data ? (
-        subtasks.data.items.map((subtask) => <TaskRow key={subtask.id} task={subtask} nested />)
+        <SortableRows
+          tasks={subtasks.data.items}
+          rowProps={() => ({ nested: true })}
+          onMove={move}
+          subtasks
+        />
       ) : (
         <Center py="xs">
           <Loader size="xs" />

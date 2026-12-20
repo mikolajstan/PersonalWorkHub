@@ -1,22 +1,38 @@
 // Starts the server: read the settings, open the database, listen for requests.
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { createApp } from "./app";
+import { createApp, createTerminalManager } from "./app";
 import { loadConfig, loadEnvFile } from "./config";
 import { openDatabase } from "./db";
-import { log, logError } from "./lib/log";
+import { copyLiveIntoDev } from "./db/copy";
+import { log, logError, setLogRetentionDays, startLogFiles, stopLogFiles } from "./lib/log";
+import { getSettings } from "./services/settings";
+import { attachTerminalSocket } from "./terminal/socket";
 
 loadEnvFile();
 const config = loadConfig();
+// The log files start first, so the database's messages are in them too. How many days of files
+// to keep is a setting in the database, so old files are only cleared once it's open.
+if (config.logDir) startLogFiles(config.logDir);
+// The first time npm run dev starts, the dev database begins as a copy of the live one.
+const copiedLive =
+  config.database === "dev" &&
+  !existsSync(config.databasePath) &&
+  existsSync(config.liveDatabasePath);
+if (copiedLive) await copyLiveIntoDev(config);
 const { db, sqlite } = openDatabase(config.databasePath);
-const app = createApp({ db, config });
+const { logRetentionDays } = getSettings(db);
+setLogRetentionDays(logRetentionDays);
+const terminal = createTerminalManager(config);
+const app = createApp({ db, config, terminal });
 
 const server = app.listen(config.port, config.host, (error) => {
   if (error) {
     const inUse = (error as NodeJS.ErrnoException).code === "EADDRINUSE";
     logError(
+      "server",
       inUse
-        ? `Port ${config.port} is already in use. Stop the other program, or pick another port with PORT in .env.`
+        ? `Port ${config.port} is already in use. Stop the other program, or pick another port with ${config.database === "dev" ? "DEV_PORT" : "PORT"} in .env.`
         : `The server could not start: ${error.message}`,
     );
     process.exit(1);
@@ -26,23 +42,43 @@ const server = app.listen(config.port, config.host, (error) => {
     ? "localhost"
     : config.host;
   const url = `http://${shownHost}:${config.port}`;
-  log(`Work Hub API: ${url}/api (docs at ${url}/api/docs)`);
-  log(`Database:     ${config.databasePath}`);
+  log("server", `Work Hub API: ${url}/api (docs at ${url}/api/docs)`);
+  log("server", `Database:     ${config.databasePath} (${config.database})`);
+  if (copiedLive) log("server", `              made now as a copy of the live data`);
+  if (config.database === "dev") {
+    log("server", `              npm run dev --db=prod starts on a fresh copy of the live data`);
+  }
   if (config.webDevPort) {
     log(
+      "server",
       `Web app:      http://${shownHost}:${config.webDevPort} (pages on port ${config.port} go there)`,
     );
   } else if (existsSync(path.join(config.webDistDir, "index.html"))) {
-    log(`Built app:    ${url}`);
+    log("server", `Built app:    ${url}`);
   }
-  if (config.logLevel === "debug") log("Log level:    debug (health checks and 304s included)");
+  if (config.logDir) {
+    log(
+      "server",
+      `Log files:    ${config.logDir} (kept ${logRetentionDays} days, changed in Settings)`,
+    );
+  }
+  log("server", `Log level:    ${config.logLevel} (switch debug on or off in Settings)`);
 });
+
+// The terminal's WebSocket, and the terminals that stayed open while the server restarted.
+attachTerminalSocket(server, {
+  manager: terminal,
+  isEnabled: () => getSettings(db).terminalEnabled,
+  ports: [config.port, ...(config.webDevPort ? [config.webDevPort] : [])],
+});
+void terminal.reconnect();
 
 // Close the database cleanly when the server is stopped (Ctrl+C, or tsx restarting it).
 function shutdown(): void {
+  terminal.close();
   server.close();
   sqlite.close();
-  process.exit(0);
+  void stopLogFiles().then(() => process.exit(0));
 }
 process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);

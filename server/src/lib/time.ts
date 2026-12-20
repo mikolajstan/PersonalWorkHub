@@ -63,8 +63,3 @@ export function mondayOf(date: string): string {
   const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay(); // 0 is Sunday
   return addDays(date, -((weekday + 6) % 7));
 }
-
-/** Days between two moments, as a fraction: 36 hours is 1.5. */
-export function daysBetween(from: string, to: string): number {
-  return (new Date(to).getTime() - new Date(from).getTime()) / DAY_MS;
-}

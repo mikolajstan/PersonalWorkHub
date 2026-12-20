@@ -62,3 +62,18 @@ export async function undoDelete(undoPath: string): Promise<void> {
 }
 
 export const useUndo = () => useMutation({ mutationFn: undoDelete });
+
+/**
+ * Deletes something deleted for good, through the path its notification gives (purgePath: a
+ * note or a note entry), then reloads everything.
+ */
+export async function purgeDeleted(purgePath: string): Promise<void> {
+  try {
+    await api.delete(purgePath.replace(/^\/api/, ""));
+  } catch (error) {
+    showApiError(error);
+  }
+  await queryClient.invalidateQueries();
+}
+
+export const usePurge = () => useMutation({ mutationFn: purgeDeleted });

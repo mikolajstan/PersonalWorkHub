@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
-  OPEN_TASK_STATUSES,
+  OPEN_STATUS_CATEGORIES,
   type Project,
   type ProjectCreate,
   type ProjectUpdate,
@@ -12,12 +12,13 @@ import { nowIso } from "../lib/time";
 import { requireActiveClient } from "./clients";
 import { badRequest, notFound } from "./errors";
 import { loadPassportFields, replacePassportFields } from "./passport";
+import { statusIn } from "./task-statuses";
 
 // Built with and(eq(...)) so the columns keep their table names (see clients.ts).
 const openTaskCount = sql<number>`(select count(*) from ${tasks} where ${and(
   eq(tasks.projectId, projects.id),
   isNull(tasks.parentId),
-  inArray(tasks.status, [...OPEN_TASK_STATUSES]),
+  statusIn(OPEN_STATUS_CATEGORIES),
 )})`;
 
 function selectProjects(db: DbOrTx) {

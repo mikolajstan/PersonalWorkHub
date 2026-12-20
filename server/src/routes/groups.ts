@@ -4,16 +4,29 @@ import {
   GroupListSchema,
   GroupSchema,
   GroupUpdateSchema,
+  type Group,
   IdParamsSchema,
   IncludeDeletedSchema,
 } from "@workhub/shared";
 import type { Db } from "../db";
 import { defineRoute, type ApiContext } from "../http/route";
-import { createGroup, listGroups, setGroupDeleted, updateGroup } from "../services/groups";
+import {
+  createGroup,
+  findGroupByName,
+  getGroup,
+  listGroups,
+  setGroupDeleted,
+  updateGroup,
+} from "../services/groups";
+import { logChangeOf, logUpdate, named, type LoggedField } from "../services/change-log";
 import { softDeleteRoutes } from "./soft-delete";
 
 export function groupRoutes(api: ApiContext, { db }: { db: Db }): void {
   const tag = "Groups";
+  const loggedFields: LoggedField<Group>[] = [
+    { key: "name", label: "Name" },
+    { key: "color", label: "Colour" },
+  ];
 
   defineRoute(
     api,
@@ -45,7 +58,13 @@ export function groupRoutes(api: ApiContext, { db }: { db: Db }): void {
       status: 201,
       errors: { 409: "A group with this name already exists." },
     },
-    ({ body }) => createGroup(db, body),
+    ({ body }) => {
+      // A deleted group with the same name comes back instead of a new one.
+      const restored = findGroupByName(db, body.name) !== undefined;
+      const group = createGroup(db, body);
+      logChangeOf("group", named(group.id, group.name), restored ? "Restored" : "Added");
+      return group;
+    },
   );
 
   defineRoute(
@@ -61,7 +80,12 @@ export function groupRoutes(api: ApiContext, { db }: { db: Db }): void {
       response: GroupSchema,
       errors: { 404: "The group does not exist.", 409: "Another group has this name." },
     },
-    ({ params, body }) => updateGroup(db, params.id, body),
+    ({ params, body }) => {
+      const before = getGroup(db, params.id);
+      const group = updateGroup(db, params.id, body);
+      logUpdate("group", named(group.id, group.name), before, group, loggedFields);
+      return group;
+    },
   );
 
   softDeleteRoutes(api, {
@@ -70,9 +94,11 @@ export function groupRoutes(api: ApiContext, { db }: { db: Db }): void {
     tag,
     noun: "group",
     schema: GroupSchema,
+    get: (id) => getGroup(db, id),
     setDeleted: (id, deleted) => setGroupDeleted(db, id, deleted),
     describe: (group) => ({ name: `Group "${group.name}"` }),
     whatHappens:
       "Its built-in client is deleted with it. Its other clients keep it, and show as ungrouped until it's restored.",
+    log: { kind: "group", subject: (group) => named(group.id, group.name) },
   });
 }

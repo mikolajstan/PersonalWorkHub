@@ -1,24 +1,40 @@
-import type { TaskPriority, TaskStatus } from "@workhub/shared";
+import type { Notification, SubtaskProgress, TaskPriority } from "@workhub/shared";
 import dayjs from "dayjs";
 import relativeTime from "dayjs/plugin/relativeTime";
 
 dayjs.extend(relativeTime);
 
 /** Mantine colour for each status, used by badges and buttons. */
-export const STATUS_COLORS: Record<TaskStatus, string> = {
-  todo: "gray",
-  in_progress: "blue",
-  waiting: "yellow",
-  done: "green",
-  cancelled: "dark",
-};
-
 export const PRIORITY_COLORS: Record<TaskPriority, string> = {
   none: "gray",
   low: "teal",
   medium: "orange",
   high: "red",
 };
+
+/** How a task is named in a list or a message: "#73 – Fix the header". */
+export const taskLabel = (id: number, title: string) => `#${id} – ${title}`;
+
+/**
+ * Subtasks done out of those still wanted: a cancelled subtask isn't done, and isn't left to do
+ * either, so it's out of both numbers (#69).
+ */
+export const subtasksLeft = ({ done, cancelled, total }: SubtaskProgress) => ({
+  done,
+  total: total - cancelled,
+});
+
+/** "2/3", as a task's row shows its subtasks. */
+export const subtaskCount = (progress: SubtaskProgress) => {
+  const { done, total } = subtasksLeft(progress);
+  return `${done}/${total}`;
+};
+
+/** A notification's title: an alert's is its task's, so it's named like the task. */
+export const notificationTitle = (notification: Notification) =>
+  notification.kind === "alert" && notification.taskId !== null
+    ? taskLabel(notification.taskId, notification.title)
+    : notification.title;
 
 /** Today's date on this computer, e.g. "2026-11-29". */
 export const todayDate = () => dayjs().format("YYYY-MM-DD");
@@ -63,4 +79,13 @@ export function alertLabel(iso: string, now = dayjs()): string {
   if (days === 1) return `Tomorrow ${at.format("H:mm")}`;
   if (days > 1 && days < 7) return at.format("ddd H:mm");
   return at.format(at.year() === now.year() ? "D MMM, H:mm" : "D MMM YYYY, H:mm");
+}
+
+/** A running timer's time so far, as a clock: "4:07", "1:05:12". */
+export function formatClock(totalSeconds: number): string {
+  const whole = Math.max(0, Math.floor(totalSeconds));
+  const h = Math.floor(whole / 3600);
+  const m = Math.floor((whole % 3600) / 60);
+  const s = String(whole % 60).padStart(2, "0");
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
 }

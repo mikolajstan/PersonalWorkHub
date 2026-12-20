@@ -333,3 +333,88 @@ describe("projects", () => {
     });
   });
 });
+
+describe("deleting a client permanently (#91)", () => {
+  const cancel = (id: number) =>
+    api().patch(`/api/tasks/${id}`).send({ status: "cancelled" }).expect(200);
+
+  it("only removes a deleted client, with its projects and its cancelled tasks", async () => {
+    const client = (await api().post("/api/clients").send({ name: "Test client" }).expect(201))
+      .body;
+    const project = (
+      await api().post("/api/projects").send({ name: "Site", clientId: client.id }).expect(201)
+    ).body;
+    const own = (
+      await api().post("/api/tasks").send({ title: "Own", clientId: client.id }).expect(201)
+    ).body;
+    const inProject = (
+      await api()
+        .post("/api/tasks")
+        .send({ title: "In project", projectId: project.id })
+        .expect(201)
+    ).body;
+    const subtask = (
+      await api().post("/api/tasks").send({ title: "Subtask", parentId: own.id }).expect(201)
+    ).body;
+    const other = (await api().post("/api/tasks").send({ title: "Someone else's" }).expect(201))
+      .body;
+
+    const notDeleted = await api().delete(`/api/clients/${client.id}/permanently`).expect(400);
+    expect(notDeleted.body.error.code).toBe("client_not_deleted");
+
+    await api().delete(`/api/clients/${client.id}`).expect(200);
+    await cancel(own.id);
+    const open = await api().delete(`/api/clients/${client.id}/permanently`).expect(400);
+    expect(open.body.error.code).toBe("tasks_not_cancelled");
+    expect(open.body.error.message).toContain(`#${inProject.id}, #${subtask.id}`);
+    // Nothing was removed.
+    await api().get(`/api/clients/${client.id}`).expect(200);
+
+    await cancel(inProject.id);
+    await cancel(subtask.id);
+    await api().delete(`/api/clients/${client.id}/permanently`).expect(204);
+    await api().get(`/api/clients/${client.id}`).expect(404);
+    await api().get(`/api/projects/${project.id}`).expect(404);
+    for (const task of [own, inProject, subtask])
+      await api().get(`/api/tasks/${task.id}`).expect(404);
+    await api().get(`/api/tasks/${other.id}`).expect(200);
+
+    // The bell stops offering to restore it.
+    const bell = (await api().get("/api/notifications")).body.items;
+    const deleted = bell.find(
+      (n: { undoPath: string | null }) => n.undoPath === `/api/clients/${client.id}/restore`,
+    );
+    expect(deleted.purgedAt).not.toBeNull();
+
+    await api().delete(`/api/clients/${client.id}/permanently`).expect(404);
+  });
+
+  it("leaves a line in the history of a parent that stays", async () => {
+    const client = (await api().post("/api/clients").send({ name: "Test client" })).body;
+    const parent = (await api().post("/api/tasks").send({ title: "Launch" }).expect(201)).body;
+    const subtask = (
+      await api()
+        .post("/api/tasks")
+        .send({ title: "For the client", parentId: parent.id, clientId: client.id })
+        .expect(201)
+    ).body;
+    await cancel(subtask.id);
+    await api().delete(`/api/clients/${client.id}`).expect(200);
+    await api().delete(`/api/clients/${client.id}/permanently`).expect(204);
+
+    const detail = (await api().get(`/api/tasks/${parent.id}`)).body;
+    expect(detail.subtasks).toEqual([]);
+    expect(detail.events.at(-1)).toMatchObject({
+      type: "subtask_deleted",
+      fromValue: "For the client",
+    });
+  });
+
+  it("refuses a group's own client", async () => {
+    const clients = (await api().get("/api/clients")).body.items;
+    const builtIn = clients.find((c: { builtIn: boolean }) => c.builtIn);
+    await api().delete(`/api/clients/${builtIn.id}`).expect(200);
+    const res = await api().delete(`/api/clients/${builtIn.id}/permanently`).expect(400);
+    expect(res.body.error.code).toBe("built_in_client");
+  });
+});

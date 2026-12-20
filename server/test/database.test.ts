@@ -58,9 +58,13 @@ describe("database", () => {
   });
 
   it("rejects values outside the allowed lists", () => {
+    // A status must be one of task_statuses.
     expect(() =>
       sqlite.prepare("INSERT INTO tasks (title, status) VALUES ('x', 'someday')").run(),
-    ).toThrow(/tasks_status_valid/);
+    ).toThrow(/FOREIGN KEY constraint failed/);
+    expect(() =>
+      sqlite.prepare("UPDATE task_statuses SET category = 'later' WHERE key = 'todo'").run(),
+    ).toThrow(/task_statuses_category_valid/);
     expect(() =>
       sqlite.prepare("INSERT INTO tasks (title, due_date) VALUES ('x', '28.11.2026')").run(),
     ).toThrow(/tasks_due_date_format/);

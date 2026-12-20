@@ -42,7 +42,7 @@ export function requireActiveGroup(db: DbOrTx, id: number): void {
 }
 
 /** Names are unique whatever the letter case: "netivo" and "Netivo" are the same group. */
-function findByName(db: DbOrTx, name: string, exceptId?: number): GroupRow | undefined {
+export function findGroupByName(db: DbOrTx, name: string, exceptId?: number): GroupRow | undefined {
   return db
     .select()
     .from(clientGroups)
@@ -107,7 +107,7 @@ function restoreBuiltInClient(db: DbOrTx, groupId: number, groupDeletedAt: strin
 /** Creates a group. If a deleted group has the same name, it is restored instead. */
 export function createGroup(db: Db, input: GroupCreate): Group {
   return db.transaction((tx) => {
-    const existing = findByName(tx, input.name);
+    const existing = findGroupByName(tx, input.name);
     if (existing && !existing.deletedAt) {
       conflict("group_exists", `A group named "${existing.name}" already exists`);
     }
@@ -151,7 +151,7 @@ export function updateGroup(db: Db, id: number, input: GroupUpdate): Group {
   return db.transaction((tx) => {
     getGroup(tx, id); // 404 if missing
     if (input.name !== undefined) {
-      const clash = findByName(tx, input.name, id);
+      const clash = findGroupByName(tx, input.name, id);
       if (clash) conflict("group_exists", `A group named "${clash.name}" already exists`);
     }
     // Drizzle skips fields that are undefined, so only what was sent changes.

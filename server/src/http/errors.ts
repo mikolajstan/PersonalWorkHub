@@ -31,7 +31,20 @@ export function sendError(
   const body: ApiError = {
     error: { code, message, ...(details === undefined ? {} : { details }) },
   };
+  // For the request log (request-log.ts), which says why a request was refused.
+  res.locals.apiError = body.error;
   res.status(status).json(body);
+}
+
+/** "Invalid request body" alone says little: add each problem the validation found. */
+export function withDetails(message: string, details: unknown): string {
+  if (!Array.isArray(details)) return message;
+  const problems = details
+    .map((detail: { path?: string; message?: string }) =>
+      detail.path ? `${detail.path}: ${detail.message}` : detail.message,
+    )
+    .filter(Boolean);
+  return problems.length > 0 ? `${message}. ${problems.join("; ")}` : message;
 }
 
 /** Answers any /api request that no route matched. */
@@ -69,10 +82,11 @@ export function describeError(err: unknown): {
 }
 
 /** The last middleware: turns every error into the standard JSON error shape. */
-export const errorHandler: ErrorRequestHandler = (err: unknown, _req, res, next) => {
+export const errorHandler: ErrorRequestHandler = (err: unknown, req, res, next) => {
   if (res.headersSent) return next(err);
   const { status, code, message, details } = describeError(err);
-  if (status >= 500) logError("Unexpected error:", err);
+  if (status >= 500)
+    logError("request", `Unexpected error in ${req.method} ${req.originalUrl}:`, err);
   sendError(res, status, code, message, details);
 };
 

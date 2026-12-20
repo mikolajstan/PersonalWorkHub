@@ -6,14 +6,27 @@ import {
   TagListSchema,
   TagSchema,
   TagUpdateSchema,
+  type Tag,
 } from "@workhub/shared";
 import type { Db } from "../db";
 import { defineRoute, type ApiContext } from "../http/route";
-import { createTag, listTags, setTagDeleted, updateTag } from "../services/tags";
+import {
+  createTag,
+  findTagByName,
+  getTag,
+  listTags,
+  setTagDeleted,
+  updateTag,
+} from "../services/tags";
+import { logChangeOf, logUpdate, named, type LoggedField } from "../services/change-log";
 import { softDeleteRoutes } from "./soft-delete";
 
 export function tagRoutes(api: ApiContext, { db }: { db: Db }): void {
   const tag = "Tags";
+  const loggedFields: LoggedField<Tag>[] = [
+    { key: "name", label: "Name" },
+    { key: "color", label: "Colour" },
+  ];
 
   defineRoute(
     api,
@@ -45,7 +58,13 @@ export function tagRoutes(api: ApiContext, { db }: { db: Db }): void {
       status: 201,
       errors: { 409: "A tag with this name already exists." },
     },
-    ({ body }) => createTag(db, body),
+    ({ body }) => {
+      // A deleted tag with the same name comes back instead of a new one.
+      const restored = findTagByName(db, body.name) !== undefined;
+      const item = createTag(db, body);
+      logChangeOf("tag", named(item.id, item.name), restored ? "Restored" : "Added");
+      return item;
+    },
   );
 
   defineRoute(
@@ -60,7 +79,12 @@ export function tagRoutes(api: ApiContext, { db }: { db: Db }): void {
       response: TagSchema,
       errors: { 404: "The tag does not exist.", 409: "Another tag has this name." },
     },
-    ({ params, body }) => updateTag(db, params.id, body),
+    ({ params, body }) => {
+      const before = getTag(db, params.id);
+      const item = updateTag(db, params.id, body);
+      logUpdate("tag", named(item.id, item.name), before, item, loggedFields);
+      return item;
+    },
   );
 
   softDeleteRoutes(api, {
@@ -69,8 +93,10 @@ export function tagRoutes(api: ApiContext, { db }: { db: Db }): void {
     tag,
     noun: "tag",
     schema: TagSchema,
+    get: (id) => getTag(db, id),
     setDeleted: (id, deleted) => setTagDeleted(db, id, deleted),
     describe: (tag) => ({ name: `Tag "${tag.name}"` }),
     whatHappens: "It disappears from tasks until it's restored.",
+    log: { kind: "tag", subject: (item) => named(item.id, item.name) },
   });
 }

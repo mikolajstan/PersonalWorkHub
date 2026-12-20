@@ -19,7 +19,6 @@ import { PassportCard } from "../components/clients/PassportCard";
 import { DeletedNotice } from "../components/DeletedNotice";
 import { EditableText } from "../components/EditableText";
 import { NewTaskButton } from "../components/tasks/NewTask";
-import { QuickAddTask } from "../components/tasks/QuickAddTask";
 import { TaskList } from "../components/tasks/TaskList";
 
 export function ProjectPage() {
@@ -44,7 +43,7 @@ export function ProjectPage() {
   const deleted = Boolean(p.deletedAt);
 
   return (
-    <Stack maw={1200}>
+    <Stack>
       <Breadcrumbs>
         <Anchor component={Link} to="/clients" size="sm">
           Clients
@@ -94,19 +93,14 @@ export function ProjectPage() {
                 size="xs"
                 data={[
                   { value: "open", label: "Open" },
-                  { value: "closed", label: "Done" },
+                  { value: "done", label: "Done" },
+                  { value: "cancelled", label: "Cancelled" },
                   { value: "all", label: "All" },
                 ]}
                 value={view}
                 onChange={(value) => setView(value as TaskView)}
               />
             </Group>
-            {!deleted && (
-              <QuickAddTask
-                defaults={{ projectId: p.id }}
-                placeholder={`Add a task for ${p.name}…`}
-              />
-            )}
             <TaskList query={{ projectId: p.id, view }} hideClient hideProject />
           </Stack>
         </Grid.Col>

@@ -1,16 +1,22 @@
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv } from "vite";
 
 const repoRoot = fileURLToPath(new URL("..", import.meta.url));
+// The app's version, as the server reads it too: the page compares the two (layout/ApiStatus).
+const { version } = JSON.parse(readFileSync(`${repoRoot}/package.json`, "utf8")) as {
+  version: string;
+};
 
 export default defineConfig(({ mode }) => {
-  // Read the same .env file as the API server, so a custom PORT works for both.
+  // Read the same .env file as the API server, so a custom DEV_PORT works for both.
   const env = loadEnv(mode, repoRoot, "");
-  const apiPort = env.PORT || "4310";
+  const apiPort = env.DEV_PORT || "4320";
 
   return {
     plugins: [react()],
+    define: { __APP_VERSION__: JSON.stringify(version) },
     build: {
       // Vite warns above 500 kB, a limit meant for sites loaded over the internet. This app
       // loads from your own computer, so one ~1 MB file (mostly React, React Router and
@@ -21,10 +27,11 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 5310,
       // In development the page comes from Vite (port 5310) and the data from the API server
-      // (port 4310). Vite forwards every /api request to the API server, so the browser only
-      // ever talks to one address, exactly like in production.
+      // (port 4320, so it can run next to npm start on 4310). Vite forwards every /api request to the API server, so the browser only
+      // ever talks to one address, exactly like in production. That includes the terminal's
+      // WebSocket (/api/terminal), hence ws.
       proxy: {
-        "/api": `http://127.0.0.1:${apiPort}`,
+        "/api": { target: `http://127.0.0.1:${apiPort}`, ws: true },
       },
     },
   };

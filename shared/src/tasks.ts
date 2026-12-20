@@ -7,11 +7,21 @@ import {
   listOf,
   TimestampSchema,
 } from "./common";
-import { TASK_DATE_FIELDS, TASK_EVENT_TYPES, TASK_PRIORITIES, TASK_STATUSES } from "./domain";
+import {
+  STATUS_KEY_PATTERN,
+  TASK_CHANGE_FIELDS,
+  TASK_DATE_FIELDS,
+  TASK_EVENT_TYPES,
+  TASK_PRIORITIES,
+} from "./domain";
+import { StatusCategorySchema } from "./task-statuses";
+import { TimeEntrySchema } from "./time-tracking";
 
-export const TaskStatusSchema = z.enum(TASK_STATUSES).meta({
+export const TaskStatusSchema = z.string().regex(STATUS_KEY_PATTERN).meta({
   id: "TaskStatus",
-  description: "Where the task is in its lifecycle.",
+  description:
+    "Where the task is in its lifecycle: the key of one of the statuses from GET /api/task-statuses. The built-in ones are todo, in_progress, waiting, done and cancelled; Settings can add more.",
+  example: "in_progress",
 });
 
 export const TaskPrioritySchema = z.enum(TASK_PRIORITIES).meta({
@@ -33,11 +43,27 @@ export const ProgressSchema = z
   .meta({ id: "Progress" });
 export type Progress = z.infer<typeof ProgressSchema>;
 
+export const SubtaskProgressSchema = z
+  .object({
+    done: z.number().int().meta({ description: "Subtasks in a done status." }),
+    cancelled: z.number().int().meta({ description: "Subtasks in a cancelled status." }),
+    total: z.number().int().meta({ description: "All subtasks, cancelled ones included." }),
+  })
+  .meta({
+    id: "SubtaskProgress",
+    description:
+      "A cancelled subtask isn't done, and isn't left to do either: the app shows done out of total minus cancelled.",
+  });
+export type SubtaskProgress = z.infer<typeof SubtaskProgressSchema>;
+
 export const TaskSchema = z
   .object({
     id: IdSchema,
     title: z.string(),
     status: TaskStatusSchema,
+    statusCategory: StatusCategorySchema.meta({
+      description: "What the task's status means to the app (open, closed, started...). Read-only.",
+    }),
     priority: TaskPrioritySchema,
     effectivePriority: TaskPrioritySchema.meta({
       description:
@@ -63,12 +89,25 @@ export const TaskSchema = z
       .nullable()
       .meta({ description: "Link to this task in another system." }),
     position: z.number(),
+    agentAllowed: z.boolean().meta({
+      description:
+        "Marked as work an AI agent may do. Each task and subtask is marked on its own: marking a task doesn't cover its subtasks.",
+    }),
 
     tags: z.array(TaskTagSchema),
     checklistProgress: ProgressSchema,
-    subtaskProgress: ProgressSchema.meta({ description: "Closed subtasks out of all subtasks." }),
+    subtaskProgress: SubtaskProgressSchema,
+    trackedSeconds: z.number().int().meta({
+      description:
+        "Time spent on the task, in seconds: its finished time entries added up, without its subtasks' or a running timer's. Read-only.",
+    }),
+    timerStartedAt: TimestampSchema.nullable().meta({
+      description:
+        "When the task's running timer started, or null when none runs. The time so far is now minus this. Read-only.",
+    }),
     isStuck: z.boolean().meta({
-      description: "In progress or waiting, with no status change for 14 days or more.",
+      description:
+        "In a status that counts for stuck (in progress and waiting ones by default), with no status change for the number of days set in Settings (14 by default).",
     }),
 
     createdAt: TimestampSchema.meta({ description: "When the task was created, or as corrected." }),
@@ -102,20 +141,34 @@ export const ChecklistItemSchema = z
 export type ChecklistItem = z.infer<typeof ChecklistItemSchema>;
 
 export const TaskDateFieldSchema = z.enum(TASK_DATE_FIELDS).meta({ id: "TaskDateField" });
+export const TaskChangeFieldSchema = z.enum(TASK_CHANGE_FIELDS).meta({ id: "TaskChangeField" });
 
 export const TaskEventSchema = z
   .object({
     id: IdSchema,
-    type: z.enum(TASK_EVENT_TYPES),
+    taskId: IdSchema,
+    type: z.enum(TASK_EVENT_TYPES).meta({
+      description:
+        "What happened. created and status_changed use the statuses; date_changed and field_changed use field and the values before and after; the others name what was added, changed or removed in fromValue and toValue (a tag, a subtask's title, a note's label, a checklist step).",
+    }),
     fromStatus: TaskStatusSchema.nullable().meta({ description: "For status_changed." }),
     toStatus: TaskStatusSchema.nullable().meta({ description: "For created and status_changed." }),
-    field: TaskDateFieldSchema.nullable().meta({
-      description: "For date_changed: which date was corrected.",
+    field: z
+      .union([TaskDateFieldSchema, TaskChangeFieldSchema])
+      .nullable()
+      .meta({ description: "For date_changed and field_changed: which date or field changed." }),
+    fromValue: z.string().nullable().meta({
+      description:
+        "The value before, or what was removed. Dates and times are ISO 8601; a client, project or parent is its name as it was; agentAllowed is true or false.",
     }),
-    fromValue: TimestampSchema.nullable().meta({
-      description: "For date_changed: the date before.",
+    toValue: z.string().nullable().meta({
+      description:
+        "The value after, or what was added or changed (e.g. the note an entry was added to).",
     }),
-    toValue: TimestampSchema.nullable().meta({ description: "For date_changed: the date after." }),
+    sender: z.string().nullable().meta({
+      description:
+        'Who made the change, as the server log names them: "the app", an agent as it named itself in its User-Agent ("claude-agent (task #24)"), "a browser", or another program ("curl/8.7.1"). Null for changes the server made by itself, and for those made before it was recorded.',
+    }),
     createdAt: TimestampSchema.meta({ description: "When it happened." }),
   })
   .meta({ id: "TaskEvent" });
@@ -170,6 +223,9 @@ export const TaskDetailSchema = TaskSchema.extend({
     .array(SubtaskSchema)
     .meta({ description: "In the task panel's order, each with its notes." }),
   events: z.array(TaskEventSchema).meta({ description: "History, oldest first." }),
+  timeEntries: z.array(TimeEntrySchema).meta({
+    description: "Time spent, newest first, a running timer included. Deleted ones are left out.",
+  }),
 }).meta({ id: "TaskDetail" });
 export type TaskDetail = z.infer<typeof TaskDetailSchema>;
 
@@ -204,7 +260,13 @@ const taskFields = {
     .array(z.string().trim().min(1).max(50))
     .max(20)
     .meta({ description: "Tag names. Tags that don't exist yet are created." }),
+  agentAllowed: z.boolean().meta({
+    description: "Marks the task as work an AI agent may do. Off by default.",
+  }),
 };
+
+const noteLabel = z.string().trim().min(1).max(100).meta({ example: "Findings" });
+const noteBody = z.string().trim().min(1).max(50_000).meta({ description: "In Markdown." });
 
 export const TaskCreateSchema = z
   .object({
@@ -219,11 +281,25 @@ export const TaskCreateSchema = z
     externalId: taskFields.externalId.optional(),
     externalUrl: taskFields.externalUrl.optional(),
     tags: taskFields.tags.optional(),
+    agentAllowed: taskFields.agentAllowed.optional(),
     checklist: z
       .array(z.string().trim().min(1).max(500))
       .max(100)
       .optional()
       .meta({ description: "Checklist lines to start with." }),
+    notes: z
+      .array(
+        z.object({
+          label: noteLabel,
+          body: noteBody.meta({ description: "The note's first entry, in Markdown." }),
+        }),
+      )
+      .max(20)
+      .optional()
+      .meta({
+        description:
+          'Notes to start with, in this order, such as a "Description" of what needs doing.',
+      }),
   })
   .meta({ id: "TaskCreate" });
 export type TaskCreate = z.infer<typeof TaskCreateSchema>;
@@ -241,7 +317,12 @@ export const TaskUpdateSchema = z
     externalId: taskFields.externalId.optional(),
     externalUrl: taskFields.externalUrl.optional(),
     tags: taskFields.tags.optional().meta({ description: "Replaces all of the task's tags." }),
+    agentAllowed: taskFields.agentAllowed.optional(),
     position: z.number().optional(),
+    closeOpenSubtasks: z.boolean().optional().meta({
+      description:
+        "true: give the task's open subtasks the task's new status too (a done or cancelled one), each with its own history entry. Only for a task that is closed after the change (error subtasks_need_closed_task). Without it, open subtasks stay open, and the open view lists them on their own.",
+    }),
     createdAt: correctedDate.optional().meta({ description: "Correct when the task was created." }),
     startedAt: correctedDate.nullable().optional().meta({
       description:
@@ -259,8 +340,36 @@ export const TaskUpdateSchema = z
   });
 export type TaskUpdate = z.infer<typeof TaskUpdateSchema>;
 
+export const TaskOrderSchema = z
+  .object({
+    ids: z
+      .array(IdSchema)
+      .min(1)
+      .max(500)
+      .refine((ids) => new Set(ids).size === ids.length, "Each task may appear only once.")
+      .meta({
+        description:
+          "Top-level tasks, or subtasks of one task, in the order they should have among themselves.",
+      }),
+  })
+  .meta({
+    id: "TaskOrder",
+    description:
+      "The order set by dragging. Top-level tasks are listed by priority, then due date, then this order, then newest first, so it only orders tasks with the same priority and due date; a task's subtasks are listed in this order. The tasks keep their places relative to tasks that aren't sent.",
+  });
+export type TaskOrder = z.infer<typeof TaskOrderSchema>;
+
 /** Ready-made filters. The web app's tabs use them, and so can integrations. */
-export const TASK_VIEWS = ["open", "today", "upcoming", "stuck", "closed", "all"] as const;
+export const TASK_VIEWS = [
+  "open",
+  "today",
+  "upcoming",
+  "stuck",
+  "done",
+  "cancelled",
+  "closed",
+  "all",
+] as const;
 export type TaskView = (typeof TASK_VIEWS)[number];
 
 export const TASK_SORTS = [
@@ -275,33 +384,55 @@ export const TASK_SORTS = [
 ] as const;
 export type TaskSort = (typeof TASK_SORTS)[number];
 
+/** A query parameter that may be repeated: ?tagId=1&tagId=2 arrives as a list, ?tagId=1 as one value. */
+function oneOrMany<T extends z.ZodType>(item: T) {
+  // The list is tried first: a number check could turn a one-item list ["5"] into 5.
+  return z.union([z.array(item), item]);
+}
+
 export const TaskListQuerySchema = z.object({
   view: z.enum(TASK_VIEWS).optional().meta({
     description:
-      "open: not done or cancelled (default). today: open and due today or earlier. upcoming: open and due in the next 7 days. stuck: in progress or waiting without a status change for the number of days set in Settings (14 by default). closed: done or cancelled. all: everything.",
+      "open: in an open status (todo, in progress or waiting categories; the default); an open subtask of a closed task is listed on its own here. today: open and due today or earlier. upcoming: open and due in the next 7 days. stuck: in a status that counts for stuck, without a status change for the number of days set in Settings (14 by default). done: in a done status (not cancelled). cancelled: in a cancelled status. closed: in a done or cancelled status. all: everything.",
   }),
   status: z
     .union([TaskStatusSchema, z.array(TaskStatusSchema)])
     .optional()
     .meta({ description: "Only these statuses. Repeat the parameter for several." }),
-  priority: TaskPrioritySchema.optional(),
-  groupId: IdQuerySchema.optional(),
-  clientId: IdQuerySchema.optional(),
-  projectId: IdQuerySchema.optional(),
+  agentAllowed: z.enum(["true", "false"]).optional().meta({
+    description:
+      "true: only tasks marked as work an AI agent may do. false: only the others. Add includeSubtasks=true to get marked subtasks of tasks in the view too.",
+  }),
+  priority: oneOrMany(TaskPrioritySchema)
+    .optional()
+    .meta({ description: "Only these priorities. Repeat the parameter for several." }),
+  groupId: oneOrMany(IdQuerySchema)
+    .optional()
+    .meta({ description: "Only tasks of clients in these groups. Repeat for several." }),
+  clientId: oneOrMany(IdQuerySchema)
+    .optional()
+    .meta({ description: "Only tasks of these clients. Repeat for several." }),
+  projectId: oneOrMany(IdQuerySchema)
+    .optional()
+    .meta({ description: "Only tasks of these projects. Repeat for several." }),
   parentId: IdQuerySchema.optional().meta({
     description: "Only the subtasks of this task. They're listed without includeSubtasks.",
   }),
-  tagId: IdQuerySchema.optional(),
-  q: z
-    .string()
-    .trim()
-    .max(200)
-    .optional()
-    .meta({ description: "Search in titles, and in the labels and entries of notes." }),
-  includeSubtasks: z
-    .enum(["true", "false"])
-    .optional()
-    .meta({ description: "Also list subtasks as their own rows. Off by default." }),
+  tagId: oneOrMany(IdQuerySchema).optional().meta({
+    description: "Only tasks with these tags. Repeat for several; tagMatch says any or all.",
+  }),
+  tagMatch: z.enum(["any", "all"]).optional().meta({
+    description:
+      "With several tagId: any (default) lists tasks with at least one of them, all only tasks with every one.",
+  }),
+  q: z.string().trim().max(200).optional().meta({
+    description:
+      'Search. Each word must match somewhere: the task\'s number ("42" or "#42"), title, client, project, tag names, status label, priority (high, medium, low), CRM link or external id, due date or alert date (as stored, "2026-12-15" or "12-15", or written "15.12", "15.12.2026", "15 Dec", "15 Dec 2026"), or a note\'s label or entries.',
+  }),
+  includeSubtasks: z.enum(["true", "false"]).optional().meta({
+    description:
+      "Also list subtasks as their own rows. Off by default: then a subtask is listed only when its parent isn't in the view, e.g. a done subtask of an open task in view=done.",
+  }),
   hasAlert: z.enum(["true", "false"]).optional().meta({
     description: "true: only tasks with an alert time (remindAt). false: only tasks without one.",
   }),
@@ -311,7 +442,7 @@ export const TaskListQuerySchema = z.object({
   }),
   sort: z.enum(TASK_SORTS).optional().meta({
     description:
-      "smart (default): priority, then due date, then newest; a task counts as urgent as its most urgent open subtask (effectivePriority). position: the order subtasks have in the task panel. due: due date first. created, updated, ended: newest first. alert: earliest alert first. status_changed: longest without a status change first. The closed view sorts by end time unless set.",
+      "smart (default): priority, then due date, then newest; a task counts as urgent as its most urgent open subtask (effectivePriority). position: the order subtasks have in the task panel. due: due date first. created, updated, ended: newest first. alert: earliest alert first. status_changed: longest without a status change first. The done, cancelled and closed views sort by end time unless set.",
   }),
   limit: z.coerce.number().int().min(1).max(1000).optional().meta({ description: "Default 500." }),
   offset: z.coerce.number().int().min(0).optional(),
@@ -334,9 +465,6 @@ export type ChecklistItemUpdate = z.infer<typeof ChecklistItemUpdateSchema>;
 
 /** The list filters after validation (numbers converted, defaults not yet applied). */
 export type TaskListFilters = z.output<typeof TaskListQuerySchema>;
-
-const noteLabel = z.string().trim().min(1).max(100).meta({ example: "Findings" });
-const noteBody = z.string().trim().min(1).max(50_000).meta({ description: "In Markdown." });
 
 export const TaskNoteCreateSchema = z
   .object({

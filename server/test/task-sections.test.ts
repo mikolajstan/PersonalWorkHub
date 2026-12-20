@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 const base: GroupableTask = {
   status: "todo",
+  statusCategory: "todo",
   effectivePriority: "none",
   dueDate: null,
   clientId: null,
@@ -40,7 +41,7 @@ describe("grouping a task list", () => {
       task("Later", { dueDate: "2026-12-30" }),
       task("Undated"),
       task("Late", { dueDate: "2026-12-01" }),
-      task("Finished late", { dueDate: "2026-12-01", status: "done" }),
+      task("Finished late", { dueDate: "2026-12-01", status: "done", statusCategory: "done" }),
       task("Now", { dueDate: today }),
       task("Soon", { dueDate: "2026-12-14" }),
     ];
@@ -87,18 +88,28 @@ describe("grouping a task list", () => {
     ]);
   });
 
-  it("by status, what's moving first, or not at all", () => {
+  it("by status, what's moving first, then in the order of Settings, or not at all", () => {
+    const statuses = [
+      { key: "todo", label: "To do", position: 1 },
+      { key: "in_progress", label: "In progress", position: 2 },
+      { key: "waiting", label: "Waiting", position: 3 },
+      { key: "in_review", label: "In review", position: 0 },
+    ];
     const tasks = [
       task("Todo"),
-      task("Doing", { status: "in_progress" }),
-      task("Wait", { status: "waiting" }),
+      task("Doing", { status: "in_progress", statusCategory: "in_progress" }),
+      task("Wait", { status: "waiting", statusCategory: "waiting" }),
+      task("Review", { status: "in_review", statusCategory: "in_progress" }),
     ];
-    expect(labels(groupTasks(tasks, "status", { today }))).toEqual([
+    expect(labels(groupTasks(tasks, "status", { today, statuses }))).toEqual([
+      ["In review", ["Review"]],
       ["In progress", ["Doing"]],
       ["Waiting", ["Wait"]],
       ["To do", ["Todo"]],
     ]);
-    expect(labels(groupTasks(tasks, "none", { today }))).toEqual([["", ["Todo", "Doing", "Wait"]]]);
+    expect(labels(groupTasks(tasks, "none", { today }))).toEqual([
+      ["", ["Todo", "Doing", "Wait", "Review"]],
+    ]);
     expect(groupTasks([], "none", { today })).toEqual([]);
   });
 });

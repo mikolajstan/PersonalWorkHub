@@ -4,8 +4,11 @@ import type { Config } from "./config";
 import type { Db } from "./db";
 import { apiNotFound, errorHandler } from "./http/errors";
 import { hostCheck } from "./http/host-check";
+import { outsideChanges } from "./http/outside-changes";
 import { recordRefusedChanges } from "./http/record-errors";
 import { requestLog } from "./http/request-log";
+import { rememberSender } from "./http/sender";
+import { setChangeLogging, setLogLevel } from "./lib/log";
 import type { ApiContext } from "./http/route";
 import { redirectToDevServer, serveWebApp } from "./http/web-app";
 import { buildOpenApiDocument, createRegistry } from "./openapi";
@@ -16,14 +19,41 @@ import { healthRoutes } from "./routes/health";
 import { notificationRoutes } from "./routes/notifications";
 import { projectRoutes } from "./routes/projects";
 import { settingsRoutes } from "./routes/settings";
+import { taskEventRoutes } from "./routes/task-events";
+import { taskStatusRoutes } from "./routes/task-statuses";
 import { tagRoutes } from "./routes/tags";
 import { taskRoutes } from "./routes/tasks";
+import { terminalRoutes } from "./routes/terminal";
+import { TerminalManager } from "./terminal/manager";
 
 export interface AppOptions {
   db: Db;
   config: Config;
   /** Print a line for each API request. Tests turn it off. */
   logRequests?: boolean;
+  /** Print a line for each change (to a task, a client, the settings…). Tests turn it off. */
+  logChanges?: boolean;
+  /** The terminals (src/terminal). index.ts makes the one that serves its WebSocket too. */
+  terminal?: TerminalManager;
+}
+
+/** The API's address, as programs on this computer reach it (e.g. claude in the terminal). */
+export function localApiUrl(config: Config): string {
+  const anyAddress = ["0.0.0.0", "::", "127.0.0.1", "localhost", "::1"].includes(config.host);
+  const host = anyAddress
+    ? "127.0.0.1"
+    : config.host.includes(":")
+      ? `[${config.host}]`
+      : config.host;
+  return `http://${host}:${config.port}/api`;
+}
+
+export function createTerminalManager(config: Config): TerminalManager {
+  return new TerminalManager({
+    config: config.terminal,
+    apiUrl: localApiUrl(config),
+    database: config.database,
+  });
 }
 
 /**
@@ -32,25 +62,41 @@ export interface AppOptions {
  *
  * A request passes through the middleware below in order, top to bottom.
  */
-export function createApp({ db, config, logRequests = true }: AppOptions): express.Express {
+export function createApp({
+  db,
+  config,
+  logRequests = true,
+  logChanges = true,
+  terminal = createTerminalManager(config),
+}: AppOptions): express.Express {
   const app = express();
   app.disable("x-powered-by");
   app.use(hostCheck(config.allowedHosts));
 
   // ---- The JSON API, under /api ----
   const api: ApiContext = { router: express.Router(), registry: createRegistry() };
-  if (logRequests) api.router.use(requestLog(config.logLevel));
+  // The log starts at the level from .env; Settings can change it while the server runs.
+  setLogLevel(config.logLevel);
+  if (logRequests) api.router.use(requestLog());
+  setChangeLogging(logChanges);
+  // Changes from claude in the terminal (or any script) make the open pages reload their data.
+  api.router.use(outsideChanges(() => terminal.dataChanged()));
   api.router.use(express.json({ limit: "1mb" }));
+  // Each change in the log says who made it: the app, an agent, a program.
+  api.router.use(rememberSender());
 
-  healthRoutes(api, { db, version: config.version });
+  healthRoutes(api, { db, version: config.version, database: config.database });
   taskRoutes(api, { db });
+  taskEventRoutes(api, { db });
   clientRoutes(api, { db });
   projectRoutes(api, { db });
   groupRoutes(api, { db });
   tagRoutes(api, { db });
-  settingsRoutes(api, { db });
+  taskStatusRoutes(api, { db });
+  settingsRoutes(api, { db, terminal });
   dashboardRoutes(api, { db });
   notificationRoutes(api, { db });
+  terminalRoutes(api, { db, terminal, folder: config.terminal.folder });
 
   const openApiDocument = buildOpenApiDocument(api.registry, config.version);
   api.router.get("/openapi.json", (_req, res) => {

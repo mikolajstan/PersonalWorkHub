@@ -1,9 +1,10 @@
 import { Badge, ColorSwatch, Menu } from "@mantine/core";
 import { IconChevronDown } from "@tabler/icons-react";
-import { TASK_STATUSES, TASK_STATUS_LABELS, type TaskStatus } from "@workhub/shared";
-import { STATUS_COLORS } from "../../lib/format";
+import type { TaskStatus } from "@workhub/shared";
+import { useStatuses } from "../../api/taskStatuses";
+import { colorCss } from "../../lib/colors";
 
-/** The task's status as a badge; clicking it offers the other statuses. */
+/** The task's status as a badge; clicking it offers the other statuses, as Settings lists them. */
 export function StatusMenu({
   status,
   onChange,
@@ -11,34 +12,30 @@ export function StatusMenu({
   status: TaskStatus;
   onChange: (status: TaskStatus) => void;
 }) {
+  const statuses = useStatuses();
   return (
     <Menu position="bottom-end" withinPortal>
       <Menu.Target>
         <Badge
           component="button"
           type="button"
-          color={STATUS_COLORS[status]}
+          color={statuses.color(status)}
           variant="light"
           rightSection={<IconChevronDown size={12} />}
           style={{ cursor: "pointer" }}
         >
-          {TASK_STATUS_LABELS[status]}
+          {statuses.label(status)}
         </Badge>
       </Menu.Target>
       <Menu.Dropdown>
-        {TASK_STATUSES.map((option) => (
+        {statuses.active.map((option) => (
           <Menu.Item
-            key={option}
-            disabled={option === status}
-            leftSection={
-              <ColorSwatch
-                color={`var(--mantine-color-${STATUS_COLORS[option]}-filled)`}
-                size={10}
-              />
-            }
-            onClick={() => onChange(option)}
+            key={option.key}
+            disabled={option.key === status}
+            leftSection={<ColorSwatch color={colorCss(option.color)} size={10} />}
+            onClick={() => onChange(option.key)}
           >
-            {TASK_STATUS_LABELS[option]}
+            {option.label}
           </Menu.Item>
         ))}
       </Menu.Dropdown>

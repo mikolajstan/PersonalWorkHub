@@ -2,7 +2,7 @@
 
 A local personal dashboard for managing projects, clients and everyday tasks. It runs on your own computer, in the browser, on macOS, Windows or Linux.
 
-What it does, and why, is described in [docs/spec.md](docs/spec.md). All three steps of the first version are done: tasks (with checklists, subtasks, tags and their history), clients, projects, passports, alerts, the dashboard and settings all work. What changed in each version is in [CHANGES.md](CHANGES.md).
+What it does, and why, is described in [docs/spec.md](docs/spec.md). All three steps of the first version are done: tasks (with checklists, subtasks, tags and their history), clients, projects, passports, alerts, the dashboard and settings all work. What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
 Nothing is ever deleted: tasks are cancelled, and groups, clients, projects and tags are marked as deleted and can be restored (turn on **Show deleted**).
 
@@ -17,9 +17,11 @@ npm install
 npm run dev
 ```
 
-Then open **http://localhost:5310**. The API documentation is at **http://localhost:5310/api/docs**. A tab still open on port 4310 (from `npm start`) is sent to 5310, so it never shows an older build.
+Then open **http://localhost:5310**. The API documentation is at **http://localhost:5310/api/docs** (also under **Settings → App**). The API server runs on port 4320, so `npm run dev` and `npm start` (on 4310) can run at the same time: the dev app on 5310, your real data on 4310.
 
 `npm run dev` starts two programs side by side, and their output is labelled `[api]` and `[web]`. Saving a file reloads the page or restarts the API on its own. Stop both with `Ctrl+C`.
+
+`npm run dev` works on the **dev database**, a copy of your data, so trying things out never touches the real tasks. An orange **DEV** badge sits beside the globe in the top bar while it's open. The first time, the copy is made from the live database on its own. For a fresh copy of the live data, start with `npm run dev --db=prod` (or `npm run dev -- --db=prod`, if npm warns about the first form), or run `npm run db:copy-live` while `npm run dev` is stopped. A fresh copy replaces the dev data; the old dev database is kept as `data/workhub-dev.previous.sqlite`. Data only ever goes from the live database to the dev one: development mode never opens the live file, and nothing copies back.
 
 The commands are the same on Windows (PowerShell or Command Prompt) and macOS.
 
@@ -35,25 +37,55 @@ Alerts only come while the app is open in a browser tab, so keep it open while y
 
 ## Commands
 
-| Command               | What it does                                                               |
-| --------------------- | -------------------------------------------------------------------------- |
-| `npm run dev`         | Development mode: API on port 4310, web app with live reload on port 5310. |
-| `npm start`           | Builds the web app, then serves the app and the API on port 4310.          |
-| `npm test`            | Runs the automated tests.                                                  |
-| `npm run typecheck`   | Checks the TypeScript types in every package.                              |
-| `npm run format`      | Formats every file with Prettier.                                          |
-| `npm run db:generate` | Creates a migration after you change `server/src/db/schema.ts`.            |
-| `npm run db:studio`   | Opens Drizzle Studio, a browser tool to look at and edit the database.     |
+| Command                | What it does                                                                                                                                             |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run dev`          | Development mode: API on port 4320, web app with live reload on port 5310, on the dev database. `--db=prod` first makes it a fresh copy of the live one. |
+| `npm start`            | Builds the web app, then serves the app and the API on port 4310, on the live database.                                                                  |
+| `npm run db:copy-live` | Makes the dev database a fresh copy of the live one. The old copy is kept as `data/workhub-dev.previous.sqlite`.                                         |
+| `npm test`             | Runs the automated tests.                                                                                                                                |
+| `npm run typecheck`    | Checks the TypeScript types in every package.                                                                                                            |
+| `npm run format`       | Formats every file with Prettier.                                                                                                                        |
+| `npm run db:generate`  | Creates a migration after you change `server/src/db/schema.ts`.                                                                                          |
+| `npm run db:studio`    | Opens Drizzle Studio, a browser tool to look at and edit the database.                                                                                   |
 
 ## Settings
 
-Defaults work out of the box. To change them, copy `.env.example` to `.env` and uncomment the lines you need: the port, where the database file lives, extra host names allowed to reach the server, or how much the server log shows.
+Defaults work out of the box. To change them, copy `.env.example` to `.env` and uncomment the lines you need: the port, where the database file lives, extra host names allowed to reach the server, or the server log.
 
-The server prints a line for each request, starting with the date and time. Requests the app makes on its own all day (health checks, and `304 Not Modified` answers when nothing changed) are left out. Set `LOG_LEVEL=debug` to see them too.
+## The server log
+
+The server log has one line per entry: the date and time, a level, what the entry is about (its kind, such as `Task`, `Client`, `Settings` or `Request`) and the message, for example:
+
+```
+[2026-12-10 21:30:12] INFO  Task     #24 "Fix the header": Status changed from To do to Waiting (by the app)
+[2026-12-10 21:30:14] WARN  Request  POST /api/task-notes/99/entries 404 not_found: Note 99 does not exist (2.1 ms, by curl/8.7.1)
+```
+
+It goes to the terminal (in colour) and to one file per day in `data/logs` (`workhub-2026-12-10.log`). Files older than 14 days are deleted; **Settings → Server log** changes the number of days. The same page lists the latest changes to tasks.
+
+By default the log has every change, in words (to tasks, clients, projects, groups, tags, statuses and the settings), with who made it (the app, an agent and the task it works on, or another program), and every request the API refuses or fails on, with the reason and who sent it (the app, or a program such as claude's `curl`). The requests that went fine are debug entries: switch them on to see each request with its time, the size of the answer and who sent it, the health checks the app makes all day, and what each change sent. Switch debug on and off in **Settings → Server log** while the app runs; that lasts until the server restarts. To start with it on, set `LOG_LEVEL=debug` in `.env`. [docs/spec.md](docs/spec.md) (section 7, Server log) has the details.
+
+In `.env`, `LOG_DIR` moves the log files (empty turns them off).
+
+## The terminal
+
+The terminal button in the top bar (between the colour scheme switch and the bell) opens a terminal window over the app. It's a real shell on this computer, started in the app's folder, and it starts `claude` right away, so you can steer an agent without leaving the app: for example, ask it to read an issue with `gh`, add a task for it, and start working. It uses your own Claude login and subscription, not API tokens.
+
+- Each chat gets its own terminal. The list beside it shows the open ones and your earlier claude chats in this folder (read from `~/.claude/projects`); pick one to resume it, or start a **New chat**.
+- The window can leave the browser tab: its **pop-out** button (top right) opens the terminal in a window of its own, which you can put anywhere, such as on another screen. The terminal button in the app then brings that window to the front, and the window's own button puts the terminal back into the app. The terminals keep running through all of it. If nothing opens, allow pop-ups for the app's page.
+- Drag the window by its top bar to move it, and by any edge or corner to resize it.
+- Hiding the window keeps everything running, and so does a server restart: the terminals live in a small process of their own (the terminal host), which `npm run dev`'s restarts don't touch. Stopping the app with `Ctrl+C` closes them.
+- claude in the terminal gets `WORKHUB_API_URL` (this app's API) and `WORKHUB_DATABASE` (`live` or `dev`), and [CLAUDE.md](CLAUDE.md) tells it how to add and update tasks. When something other than the app changes data through the API, the open pages reload it at once.
+- In `.env`, `TERMINAL_FOLDER` sets the folder it starts in and `TERMINAL_COMMAND` what it runs (empty for just the shell).
+- **Settings → Modules** switches it off: the button goes, and open terminals close.
+
+It needs [node-pty](https://github.com/microsoft/node-pty), which `npm install` sets up (ready-made on macOS and Windows, built on Linux). If that fails, the app still works, and the button explains why the terminal can't run.
 
 ## Your data
 
-Everything is stored in one file: `data/workhub.sqlite`. It's ignored by Git, so it never ends up on GitHub. To back it up, stop the app and copy the file. To start over, stop the app and delete it.
+Everything is stored in one file: `data/workhub.sqlite`, the live database. It's ignored by Git, so it never ends up on GitHub. To back it up, stop the app and copy the file. To start over, stop the app and delete it.
+
+`npm run dev` uses `data/workhub-dev.sqlite` instead: a copy of the live database, made the first time and again with `npm run db:copy-live`. New migrations run on the dev copy first, so a change to the tables can be tried on real data before `npm start` applies it to the live database.
 
 ## How it fits together
 
@@ -82,13 +114,13 @@ The repository is split into three packages (npm "workspaces"), each with its ow
   - `src/components/` has the pieces pages share. `components/tasks/` holds the task list, the task side panel and its editors.
   - `src/lib/` has helpers with no screen of their own, such as date formatting.
 
-In development, Vite serves the web app on port 5310 and forwards every `/api` request to the API server on port 4310. With `npm start`, the API server serves the built web app itself, so there is only one port.
+In development, Vite serves the web app on port 5310 and forwards every `/api` request to the API server on port 4320. With `npm start`, the API server serves the built web app itself, so there is only one port.
 
 ### Branches and versions
 
 - `master` holds the latest release. `develop` collects the work for the next one.
 - Each piece of work gets its own branch from `develop`, named like `fix/alert-times` or `feature/my-day`, and goes back into `develop` through a pull request.
-- A release raises the version in every `package.json` (the root and the three packages, so they stay the same) and adds a section to [CHANGES.md](CHANGES.md). Then `develop` is merged into `master`.
+- A release raises the version in every `package.json` (the root and the three packages, so they stay the same) and adds a section to [CHANGELOG.md](CHANGELOG.md). Then `develop` is merged into `master`.
 
 ### Changing the database
 
@@ -103,3 +135,5 @@ A migration can also change data, for example to fill a new column. Add the SQL 
 ## Security
 
 There's no login yet, so the server only accepts connections from this computer (`127.0.0.1`) and only answers requests addressed to `localhost`. Don't change `HOST` in `.env` to share it on a network until the app has logins.
+
+The terminal runs commands as you, so it's stricter still. It only opens from this app's own page on this computer, whatever `HOST` says: the connection must come from this computer, be addressed to `localhost`, and come from the app's page (other web sites open in your browser can't connect). The terminal host only answers this server, which proves itself with a secret kept in a file only you can read.

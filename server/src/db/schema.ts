@@ -23,14 +23,18 @@ import {
   type AnySQLiteColumn,
 } from "drizzle-orm/sqlite-core";
 import {
+  DEFAULT_LOG_RETENTION_DAYS,
   DEFAULT_STUCK_AFTER_DAYS,
+  LOG_RETENTION_DAYS_MAX,
+  LOG_RETENTION_DAYS_MIN,
   NOTIFICATION_KINDS,
   STUCK_AFTER_DAYS_MAX,
   STUCK_AFTER_DAYS_MIN,
-  TASK_DATE_FIELDS,
   TASK_EVENT_TYPES,
+  STATUS_CATEGORIES,
   TASK_PRIORITIES,
-  TASK_STATUSES,
+  type TaskChangeField,
+  type TaskDateField,
 } from "@workhub/shared";
 
 /** SQL expression for "now" in the same format as JavaScript's Date.toISOString(). */
@@ -142,12 +146,43 @@ export const passportFields = sqliteTable(
 // Tasks
 // ---------------------------------------------------------------------------
 
+/**
+ * The statuses a task can have, managed in Settings. Each belongs to a fixed category (todo,
+ * in_progress, waiting, done, cancelled), which is what the app's rules look at. Tasks store the
+ * status's key, which never changes. Retired statuses keep their row (deletedAt), so history
+ * can still show their label.
+ */
+export const taskStatuses = sqliteTable(
+  "task_statuses",
+  {
+    id: id(),
+    key: text("key").notNull(),
+    label: text("label").notNull(),
+    color: text("color").notNull(),
+    category: text("category", { enum: STATUS_CATEGORIES }).notNull(),
+    position: integer("position").notNull().default(0),
+    /** The status the app's own buttons use for this category. Exactly one per category. */
+    isDefault: integer("is_default", { mode: "boolean" }).notNull().default(false),
+    countsForStuck: integer("counts_for_stuck", { mode: "boolean" }).notNull().default(false),
+    ...timestamps(),
+    deletedAt: text("deleted_at"),
+  },
+  (table) => [
+    uniqueIndex("task_statuses_key_idx").on(table.key),
+    check("task_statuses_category_valid", sql`${table.category} IN ${sqlList(STATUS_CATEGORIES)}`),
+  ],
+);
+
 export const tasks = sqliteTable(
   "tasks",
   {
     id: id(),
     title: text("title").notNull(),
-    status: text("status", { enum: TASK_STATUSES }).notNull().default("todo"),
+    /** The key of a row in task_statuses. */
+    status: text("status")
+      .notNull()
+      .default("todo")
+      .references(() => taskStatuses.key),
     priority: text("priority", { enum: TASK_PRIORITIES }).notNull().default("none"),
 
     clientId: integer("client_id").references(() => clients.id, { onDelete: "set null" }),
@@ -169,12 +204,15 @@ export const tasks = sqliteTable(
     /** Manual sort order inside a list. A number between two neighbours, so moving one task never renumbers the rest. */
     position: real("position").notNull().default(0),
 
+    /** Marked as work an AI agent may do (through the API). */
+    agentAllowed: integer("agent_allowed", { mode: "boolean" }).notNull().default(false),
+
     ...timestamps(),
     /** When the status last changed. Used to spot tasks that are stuck. */
     statusChangedAt: text("status_changed_at").notNull().default(now),
-    /** First time the task moved to "in_progress". */
+    /** First time the task moved to a status in the in_progress category. */
     startedAt: text("started_at"),
-    /** When the task moved to "done" or "cancelled". Cleared if it's reopened. */
+    /** When the task moved to a closed status (done or cancelled categories). Cleared if it's reopened. */
     endedAt: text("ended_at"),
   },
   (table) => [
@@ -183,7 +221,6 @@ export const tasks = sqliteTable(
     index("tasks_project_id_idx").on(table.projectId),
     index("tasks_parent_id_idx").on(table.parentId),
     index("tasks_due_date_idx").on(table.dueDate),
-    check("tasks_status_valid", sql`${table.status} IN ${sqlList(TASK_STATUSES)}`),
     check("tasks_priority_valid", sql`${table.priority} IN ${sqlList(TASK_PRIORITIES)}`),
     check(
       "tasks_due_date_format",
@@ -205,12 +242,19 @@ export const taskEvents = sqliteTable(
       .references(() => tasks.id, { onDelete: "cascade" }),
     type: text("type", { enum: TASK_EVENT_TYPES }).notNull(),
     // For "created" and "status_changed".
-    fromStatus: text("from_status", { enum: TASK_STATUSES }),
-    toStatus: text("to_status", { enum: TASK_STATUSES }),
-    // For "date_changed": which date, and its value before and after (ISO 8601 UTC, or null).
-    field: text("field", { enum: TASK_DATE_FIELDS }),
+    // Status keys. A status retired later keeps its row, so the history can still name it.
+    fromStatus: text("from_status"),
+    toStatus: text("to_status"),
+    // For "date_changed" and "field_changed": which date or field changed.
+    field: text("field").$type<TaskDateField | TaskChangeField>(),
+    // The value before and after (dates in ISO 8601 UTC), or for the other types what was
+    // removed (from) or added or changed (to): a tag, a note's label, a checklist step...
     fromValue: text("from_value"),
     toValue: text("to_value"),
+    // Who made the change (http/sender.ts): "the app", an agent such as
+    // "claude-agent (task #24)", or another program such as "curl/8.7.1". Empty for changes the
+    // server made by itself, and for those made before it was recorded (#67).
+    sender: text("sender"),
     createdAt: text("created_at").notNull().default(now),
   },
   (table) => [index("task_events_task_id_idx").on(table.taskId, table.createdAt)],
@@ -268,10 +312,46 @@ export const checklistItems = sqliteTable(
   (table) => [index("checklist_items_task_id_idx").on(table.taskId)],
 );
 
+/**
+ * Time spent on a task (#84): one row per stretch of work, with its own short note. A running
+ * timer is a row without an end; a task has at most one. A table of its own rather than columns
+ * on tasks, because a task has any number of entries, each with its own start, end and note.
+ */
+export const timeEntries = sqliteTable(
+  "time_entries",
+  {
+    id: id(),
+    taskId: integer("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    startedAt: text("started_at").notNull(),
+    /** null while the timer runs. */
+    endedAt: text("ended_at"),
+    note: text("note"),
+    /** The agent that tracked it, as it named itself in the User-Agent; null for the user. */
+    agent: text("agent"),
+    deletedAt: deletedAt(),
+    ...timestamps(),
+  },
+  (table) => [
+    index("time_entries_task_id_idx").on(table.taskId, table.startedAt),
+    // One running timer per task, even if two requests start one at the same moment.
+    uniqueIndex("time_entries_running_idx")
+      .on(table.taskId)
+      .where(sql`${table.endedAt} IS NULL AND ${table.deletedAt} IS NULL`),
+    check(
+      "time_entries_ends_after_start",
+      sql`${table.endedAt} IS NULL OR ${table.endedAt} >= ${table.startedAt}`,
+    ),
+  ],
+);
+
 export const tags = sqliteTable("tags", {
   id: id(),
   name: text("name").notNull().unique(),
   color: text("color").notNull().default("gray"),
+  /** The order set by dragging in Settings, lowest first (0016: by name to start with). */
+  position: real("position").notNull().default(0),
   deletedAt: deletedAt(),
   ...timestamps(),
 });
@@ -307,6 +387,10 @@ export const settings = sqliteTable(
   {
     id: integer("id").primaryKey(),
     stuckAfterDays: integer("stuck_after_days").notNull().default(DEFAULT_STUCK_AFTER_DAYS),
+    logRetentionDays: integer("log_retention_days").notNull().default(DEFAULT_LOG_RETENTION_DAYS),
+    terminalEnabled: integer("terminal_enabled", { mode: "boolean" }).notNull().default(true),
+    /** How agents work on a task (Markdown). null: the built-in text, agent-guidelines.md. */
+    agentGuidelines: text("agent_guidelines"),
     updatedAt: text("updated_at")
       .notNull()
       .default(now)
@@ -317,6 +401,10 @@ export const settings = sqliteTable(
     check(
       "settings_stuck_after_days_range",
       sql`${table.stuckAfterDays} BETWEEN ${sql.raw(String(STUCK_AFTER_DAYS_MIN))} AND ${sql.raw(String(STUCK_AFTER_DAYS_MAX))}`,
+    ),
+    check(
+      "settings_log_retention_days_range",
+      sql`${table.logRetentionDays} BETWEEN ${sql.raw(String(LOG_RETENTION_DAYS_MIN))} AND ${sql.raw(String(LOG_RETENTION_DAYS_MAX))}`,
     ),
   ],
 );
@@ -346,6 +434,8 @@ export const notifications = sqliteTable(
     poppedUpAt: text("popped_up_at"),
     readAt: text("read_at"),
     undoneAt: text("undone_at"),
+    /** For something deleted: when it was deleted permanently, so it can't be restored any more. */
+    purgedAt: text("purged_at"),
   },
   (table) => [
     check("notifications_kind", sql`${table.kind} IN ${sqlList(NOTIFICATION_KINDS)}`),

@@ -75,6 +75,35 @@ describe("creating tasks", () => {
     expect(task.checklistProgress).toEqual({ done: 0, total: 2 });
     expect(task.tags.map((tag: { name: string }) => tag.name)).toEqual(["SEO", "urgent"]);
   });
+
+  it("can start with notes, as part of Created", async () => {
+    const task = await createTask({
+      title: "Fix the header",
+      notes: [
+        { label: "Description", body: "  It overlaps the logo on phones.  " },
+        { label: "Access", body: "FTP in the passport" },
+      ],
+    });
+    expect(
+      task.notes.map((note: { label: string; position: number; entries: { body: string }[] }) => [
+        note.label,
+        note.position,
+        note.entries.map((entry) => entry.body),
+      ]),
+    ).toEqual([
+      ["Description", 1, ["It overlaps the logo on phones."]],
+      ["Access", 2, ["FTP in the passport"]],
+    ]);
+    expect(task.events.map((event: { type: string }) => event.type)).toEqual(["created"]);
+  });
+
+  it("refuses a note without a label or text", async () => {
+    await api()
+      .post("/api/tasks")
+      .send({ title: "Fix", notes: [{ label: "Description", body: " " }] })
+      .expect(400);
+    expect((await api().get("/api/tasks").expect(200)).body.total).toBe(0);
+  });
 });
 
 describe("status changes", () => {
@@ -182,7 +211,7 @@ describe("subtasks", () => {
     expect(child.clientId).toBe(client.id);
     const detail = (await api().get(`/api/tasks/${parent.id}`)).body;
     expect(detail.subtasks.map((t: { title: string }) => t.title)).toEqual(["Backup", "Deploy"]);
-    expect(detail.subtaskProgress).toEqual({ done: 1, total: 2 });
+    expect(detail.subtaskProgress).toEqual({ done: 1, cancelled: 0, total: 2 });
     expect((await api().get(`/api/tasks/${child.id}`)).body.parent).toEqual({
       id: parent.id,
       title: "Launch",
@@ -245,6 +274,74 @@ describe("subtasks", () => {
     expect(list.map((t: { title: string }) => t.title)).toEqual(["Medium task", "Parent"]);
     expect(list[1]).toMatchObject({ priority: "low", effectivePriority: "low" });
   });
+
+  it("stay open when their task closes, and are then listed on their own in Open", async () => {
+    const parent = await createTask({ title: "Launch" });
+    await createTask({ title: "Write copy", parentId: parent.id });
+    await createTask({ title: "Other task" });
+    const titles = (body: { items: { title: string }[] }) => body.items.map((t) => t.title);
+
+    expect(titles((await api().get("/api/tasks")).body)).toEqual(["Other task", "Launch"]);
+
+    await setStatus(parent.id, "done");
+    const open = (await api().get("/api/tasks")).body;
+    expect(titles(open)).toEqual(["Other task", "Write copy"]);
+    expect(open.items[1].parentTitle).toBe("Launch");
+    // Other views still show it only under its parent.
+    expect(titles((await api().get("/api/tasks?view=all")).body)).toEqual(["Other task", "Launch"]);
+  });
+
+  it("can be closed together with their task", async () => {
+    const parent = await createTask({ title: "Launch" });
+    const open = await createTask({ title: "Write copy", parentId: parent.id });
+    const started = await createTask({ title: "Design", parentId: parent.id });
+    await setStatus(started.id, "in_progress");
+    const cancelled = await createTask({ title: "Video", parentId: parent.id });
+    await setStatus(cancelled.id, "cancelled");
+
+    const res = await api()
+      .patch(`/api/tasks/${parent.id}`)
+      .send({ status: "done", closeOpenSubtasks: true })
+      .expect(200);
+    // The cancelled one keeps its status, and isn't counted as done (#69).
+    expect(res.body.subtaskProgress).toEqual({ done: 2, cancelled: 1, total: 3 });
+    const statuses = Object.fromEntries(
+      res.body.subtasks.map((t: { title: string; status: string }) => [t.title, t.status]),
+    );
+    // Already closed subtasks keep their status.
+    expect(statuses).toEqual({ "Write copy": "done", Design: "done", Video: "cancelled" });
+
+    const subtask = (await api().get(`/api/tasks/${open.id}`)).body;
+    expect(subtask.endedAt).not.toBeNull();
+    expect(subtask.events.at(-1)).toMatchObject({
+      type: "status_changed",
+      fromStatus: "todo",
+      toStatus: "done",
+    });
+  });
+
+  it("close with the task's status, also when it was closed earlier", async () => {
+    const parent = await createTask({ title: "Launch" });
+    const child = await createTask({ title: "Write copy", parentId: parent.id });
+    await setStatus(parent.id, "cancelled");
+
+    await api().patch(`/api/tasks/${parent.id}`).send({ closeOpenSubtasks: true }).expect(200);
+    expect((await api().get(`/api/tasks/${child.id}`)).body.status).toBe("cancelled");
+  });
+
+  it("can't be closed through a task that stays open", async () => {
+    const parent = await createTask({ title: "Launch" });
+    const child = await createTask({ title: "Write copy", parentId: parent.id });
+
+    const res = await api()
+      .patch(`/api/tasks/${parent.id}`)
+      .send({ status: "in_progress", closeOpenSubtasks: true })
+      .expect(400);
+    expect(res.body.error.code).toBe("subtasks_need_closed_task");
+    // Nothing changed, not even the task's own status.
+    expect((await api().get(`/api/tasks/${parent.id}`)).body.status).toBe("todo");
+    expect((await api().get(`/api/tasks/${child.id}`)).body.status).toBe("todo");
+  });
 });
 
 describe("tags", () => {
@@ -260,10 +357,25 @@ describe("tags", () => {
     expect(updated.body.tags.map((t: { name: string }) => t.name)).toEqual(["Backups"]);
 
     const list = (await api().get("/api/tags")).body.items;
+    // In the order they were made: a new tag goes last.
     expect(list.map((t: { name: string; taskCount: number }) => [t.name, t.taskCount])).toEqual([
-      ["Backups", 1],
       ["SEO", 1],
+      ["Backups", 1],
     ]);
+  });
+
+  it("keep the order set by dragging, and new ones go last", async () => {
+    await createTask({ title: "Tagged", tags: ["beta", "Alpha"] });
+    const names = async () =>
+      (await api().get("/api/tags")).body.items.map((tag: { name: string }) => tag.name);
+    expect(await names()).toEqual(["beta", "Alpha"]);
+
+    const { body } = await api().get("/api/tags");
+    const alpha = body.items.find((tag: { name: string }) => tag.name === "Alpha");
+    await api().patch(`/api/tags/${alpha.id}`).send({ position: 0 }).expect(200);
+    expect(await names()).toEqual(["Alpha", "beta"]);
+    await api().post("/api/tags").send({ name: "Gamma" }).expect(201);
+    expect(await names()).toEqual(["Alpha", "beta", "Gamma"]);
   });
 
   it("disappear from tasks when deleted and come back when restored", async () => {
@@ -315,6 +427,47 @@ describe("listing tasks", () => {
 
     expect(titles(await api().get("/api/tasks"))).toEqual(["High", "Low"]);
     expect(titles(await api().get("/api/tasks?view=closed"))).toEqual(["Finished"]);
+  });
+
+  it("keeps cancelled tasks out of the done view, in a view of their own (#69)", async () => {
+    await createTask({ title: "Finished", status: "done" });
+    await createTask({ title: "Dropped", status: "cancelled" });
+
+    expect(titles(await api().get("/api/tasks?view=done"))).toEqual(["Finished"]);
+    expect(titles(await api().get("/api/tasks?view=cancelled"))).toEqual(["Dropped"]);
+    expect(titles(await api().get("/api/tasks?view=closed")).sort()).toEqual([
+      "Dropped",
+      "Finished",
+    ]);
+  });
+
+  it("lists a subtask on its own when its parent isn't in the view", async () => {
+    const open = await createTask({ title: "Open parent" });
+    await createTask({ title: "Done under open", parentId: open.id, status: "done" });
+    await createTask({ title: "Dropped under open", parentId: open.id, status: "cancelled" });
+    const done = await createTask({ title: "Done parent", status: "done" });
+    await createTask({ title: "Done under done", parentId: done.id, status: "done" });
+    await createTask({ title: "Open under done", parentId: done.id });
+
+    // Under a parent in the view, a subtask is shown with it, not as a row of its own.
+    expect(titles(await api().get("/api/tasks?view=open")).sort()).toEqual([
+      "Open parent",
+      "Open under done",
+    ]);
+    expect(titles(await api().get("/api/tasks?view=done")).sort()).toEqual([
+      "Done parent",
+      "Done under open",
+    ]);
+    expect(titles(await api().get("/api/tasks?view=cancelled"))).toEqual(["Dropped under open"]);
+    expect(titles(await api().get("/api/tasks?view=closed")).sort()).toEqual([
+      "Done parent",
+      "Done under open",
+      "Dropped under open",
+    ]);
+    expect(titles(await api().get("/api/tasks?view=all")).sort()).toEqual([
+      "Done parent",
+      "Open parent",
+    ]);
   });
 
   it("has today and upcoming views based on the due date", async () => {
@@ -371,6 +524,28 @@ describe("listing tasks", () => {
     expect(titles(await api().get("/api/tasks?hasAlert=false"))).toEqual(["No alert"]);
   });
 
+  it("takes several values for a filter, and any or all tags", async () => {
+    await createTask({ title: "Bug", priority: "high", tags: ["bug"] });
+    await createTask({ title: "Urgent bug", priority: "medium", tags: ["bug", "urgent"] });
+    await createTask({ title: "Plain", priority: "low" });
+    const tags = (await api().get("/api/tags")).body.items as { id: number; name: string }[];
+    const bug = tags.find((t) => t.name === "bug")!.id;
+    const urgent = tags.find((t) => t.name === "urgent")!.id;
+
+    expect(titles(await api().get("/api/tasks?priority=high&priority=low"))).toEqual([
+      "Bug",
+      "Plain",
+    ]);
+    expect(titles(await api().get(`/api/tasks?tagId=${bug}&tagId=${urgent}`))).toEqual([
+      "Bug",
+      "Urgent bug",
+    ]);
+    expect(titles(await api().get(`/api/tasks?tagId=${bug}&tagId=${urgent}&tagMatch=all`))).toEqual(
+      ["Urgent bug"],
+    );
+    await api().get("/api/tasks?tagMatch=some").expect(400);
+  });
+
   it("filters by group, client, tag, priority and text", async () => {
     const { body: acme } = await api().post("/api/clients").send({ name: "Acme", groupId: 1 });
     await createTask({ title: "Netivo work", clientId: acme.id, tags: ["SEO"] });
@@ -389,6 +564,42 @@ describe("listing tasks", () => {
     expect(titles(await api().get("/api/tasks?q=50%25"))).toEqual(["My own thing"]);
     expect(titles(await api().get("/api/tasks?q=offer"))).toEqual(["My own thing"]);
     expect(titles(await api().get("/api/tasks?q=netivo"))).toEqual(["Netivo work"]);
+  });
+
+  it("searches the number, client, project, tags, status, priority, link and dates too", async () => {
+    const { body: garett } = await api().post("/api/clients").send({ name: "Garett", groupId: 1 });
+    const { body: shop } = await api()
+      .post("/api/projects")
+      .send({ clientId: garett.id, name: "Webshop" });
+    const header = await createTask({
+      title: "Fix the header",
+      clientId: garett.id,
+      projectId: shop.id,
+      tags: ["Bug"],
+      status: "waiting",
+      priority: "high",
+      externalUrl: "https://crm.example.com/deal/77",
+      dueDate: "2027-03-15",
+    });
+    await createTask({ title: "Write the offer", remindAt: "2099-06-02T09:00:00+02:00" });
+    await createTask({ title: "Something else" });
+    const search = async (q: string) =>
+      titles(await api().get(`/api/tasks?q=${encodeURIComponent(q)}`));
+
+    expect(await search(`#${header.id}`)).toEqual(["Fix the header"]);
+    expect(await search("garett")).toEqual(["Fix the header"]);
+    expect(await search("webshop")).toEqual(["Fix the header"]);
+    expect(await search("bug")).toEqual(["Fix the header"]);
+    expect(await search("waiting")).toEqual(["Fix the header"]);
+    expect(await search("high")).toEqual(["Fix the header"]);
+    expect(await search("crm.example")).toEqual(["Fix the header"]);
+    expect(await search("2027-03")).toEqual(["Fix the header"]);
+    expect(await search("15.03")).toEqual(["Fix the header"]);
+    expect(await search("15 Mar 2027")).toEqual(["Fix the header"]);
+    expect(await search("2.6.2099")).toEqual(["Write the offer"]);
+    // Every word must match, each anywhere.
+    expect(await search("garett waiting")).toEqual(["Fix the header"]);
+    expect(await search("garett offer")).toEqual([]);
   });
 
   it("filters by several statuses at once", async () => {
@@ -448,5 +659,188 @@ describe("API description", () => {
         "/tags",
       ]),
     );
+  });
+});
+
+describe("agent flag", () => {
+  it("is off by default, set per task, and filters lists", async () => {
+    const parent = await createTask({ title: "Write the docs", agentAllowed: true });
+    const child = await createTask({ title: "Proofread", parentId: parent.id });
+    expect(parent.agentAllowed).toBe(true);
+    // Marking a task doesn't cover its subtasks.
+    expect(child.agentAllowed).toBe(false);
+    await createTask({ title: "Call the client" });
+
+    let res = await api().get("/api/tasks?agentAllowed=true&includeSubtasks=true").expect(200);
+    expect(res.body.items.map((t: { title: string }) => t.title)).toEqual(["Write the docs"]);
+
+    await api().patch(`/api/tasks/${child.id}`).send({ agentAllowed: true }).expect(200);
+    res = await api().get("/api/tasks?agentAllowed=true&includeSubtasks=true").expect(200);
+    expect(res.body.total).toBe(2);
+    expect((await api().get("/api/tasks?agentAllowed=false")).body.total).toBe(1);
+  });
+});
+
+describe("deleting a task permanently (#76)", () => {
+  it("only removes a cancelled task, with its subtasks, notes and notifications", async () => {
+    const task = await createTask({
+      title: "Test task",
+      notes: [{ label: "Description", body: "Just a test" }],
+      checklist: ["One"],
+      tags: ["tmp"],
+    });
+    const subtask = await createTask({ title: "Test subtask", parentId: task.id });
+
+    const open = await api().delete(`/api/tasks/${task.id}/permanently`).expect(400);
+    expect(open.body.error.code).toBe("task_not_cancelled");
+    await setStatus(task.id, "cancelled");
+    const withOpenSubtask = await api().delete(`/api/tasks/${task.id}/permanently`).expect(400);
+    expect(withOpenSubtask.body.error.code).toBe("subtasks_not_cancelled");
+    expect(withOpenSubtask.body.error.message).toContain(`#${subtask.id}`);
+
+    await setStatus(subtask.id, "cancelled");
+    await api().delete(`/api/tasks/${task.id}/permanently`).expect(204);
+    await api().get(`/api/tasks/${task.id}`).expect(404);
+    await api().get(`/api/tasks/${subtask.id}`).expect(404);
+    expect((await api().get("/api/tasks?view=all")).body.total).toBe(0);
+    // The tag stays: it isn't the task's.
+    expect((await api().get("/api/tags")).body.items.map((t: { name: string }) => t.name)).toEqual([
+      "tmp",
+    ]);
+    await api().delete(`/api/tasks/${task.id}/permanently`).expect(404);
+  });
+
+  it("leaves a line in the parent's history when it's a subtask", async () => {
+    const parent = await createTask({ title: "Launch" });
+    const subtask = await createTask({ title: "Typo", parentId: parent.id });
+    await setStatus(subtask.id, "cancelled");
+    await api().delete(`/api/tasks/${subtask.id}/permanently`).expect(204);
+
+    const detail = (await api().get(`/api/tasks/${parent.id}`)).body;
+    expect(detail.subtasks).toEqual([]);
+    expect(detail.subtaskProgress).toEqual({ done: 0, cancelled: 0, total: 0 });
+    expect(detail.events.at(-1)).toMatchObject({ type: "subtask_deleted", fromValue: "Typo" });
+  });
+});
+
+describe("reordering tasks", () => {
+  const titles = async (query = "") =>
+    (await api().get(`/api/tasks${query}`).expect(200)).body.items.map(
+      (task: { title: string }) => task.title,
+    );
+  const order = (ids: number[]) => api().post("/api/tasks/order").send({ ids });
+
+  it("puts tasks with the same priority and due date in the order given", async () => {
+    const a = await createTask({ title: "A" });
+    const b = await createTask({ title: "B" });
+    const c = await createTask({ title: "C" });
+    expect(await titles()).toEqual(["C", "B", "A"]); // newest first until something is dragged
+
+    await order([a.id, c.id, b.id]).expect(204);
+    expect(await titles()).toEqual(["A", "C", "B"]);
+  });
+
+  it("never puts a task above a more urgent one or one due sooner", async () => {
+    const high = await createTask({ title: "High", priority: "high" });
+    const soon = await createTask({ title: "Soon", dueDate: addDays(localDate(), 1) });
+    const later = await createTask({ title: "Later", dueDate: addDays(localDate(), 5) });
+    const low = await createTask({ title: "Low" });
+
+    await order([low.id, later.id, soon.id, high.id]).expect(204);
+    expect(await titles()).toEqual(["High", "Soon", "Later", "Low"]);
+  });
+
+  it("leaves the tasks that weren't sent where they were", async () => {
+    const a = await createTask({ title: "A" });
+    const b = await createTask({ title: "B" });
+    const c = await createTask({ title: "C" });
+    const d = await createTask({ title: "D" });
+    expect(await titles()).toEqual(["D", "C", "B", "A"]);
+
+    // As a list showing only A and C would: they swap, B and D stay put.
+    await order([a.id, c.id]).expect(204);
+    expect(await titles()).toEqual(["D", "A", "B", "C"]);
+    await order([b.id, d.id]).expect(204);
+    expect(await titles()).toEqual(["B", "A", "D", "C"]);
+  });
+
+  it("leaves the tasks' updated time alone, even when it numbers them all", async () => {
+    const a = await createTask({ title: "A" });
+    const b = await createTask({ title: "B" });
+    const c = await createTask({ title: "C" });
+    const updated = async () =>
+      (await api().get("/api/tasks").expect(200)).body.items.map(
+        (task: { id: number; updatedAt: string }) => [task.id, task.updatedAt],
+      );
+    const before = new Map(await updated());
+
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    // The first drag numbers all top-level tasks; the second only swaps two.
+    await order([a.id, c.id]).expect(204);
+    await order([b.id, a.id]).expect(204);
+    expect(new Map(await updated())).toEqual(before);
+  });
+
+  it("puts a new task at the top of its place", async () => {
+    const a = await createTask({ title: "A" });
+    const b = await createTask({ title: "B" });
+    await order([a.id, b.id]).expect(204);
+    await createTask({ title: "New" });
+    expect(await titles()).toEqual(["New", "A", "B"]);
+  });
+
+  it("reorders a task's subtasks among themselves, without moving other tasks", async () => {
+    const parent = await createTask({ title: "Parent" });
+    const subtaskTitles = async () =>
+      (await api().get(`/api/tasks/${parent.id}`).expect(200)).body.subtasks.map(
+        (task: { title: string }) => task.title,
+      );
+    const first = await createTask({ title: "First", parentId: parent.id });
+    const second = await createTask({ title: "Second", parentId: parent.id });
+    const third = await createTask({ title: "Third", parentId: parent.id });
+    const other = await createTask({ title: "Other" });
+    expect(await subtaskTitles()).toEqual(["First", "Second", "Third"]);
+
+    await order([third.id, first.id]).expect(204);
+    expect(await subtaskTitles()).toEqual(["Third", "Second", "First"]);
+    await order([second.id, third.id, first.id]).expect(204);
+    expect(await subtaskTitles()).toEqual(["Second", "Third", "First"]);
+    // The same order under the parent in a list.
+    const listed = (await api().get(`/api/tasks?parentId=${parent.id}&sort=position`).expect(200))
+      .body.items;
+    expect(listed.map((task: { title: string }) => task.title)).toEqual([
+      "Second",
+      "Third",
+      "First",
+    ]);
+
+    // A new subtask, and one moved here from another task, go last.
+    await createTask({ title: "New", parentId: parent.id });
+    await api().patch(`/api/tasks/${other.id}`).send({ parentId: parent.id }).expect(200);
+    expect(await subtaskTitles()).toEqual(["Second", "Third", "First", "New", "Other"]);
+    expect(await titles()).toEqual(["Parent"]);
+  });
+
+  it("refuses tasks that aren't siblings", async () => {
+    const parent = await createTask({ title: "Parent" });
+    const another = await createTask({ title: "Another" });
+    const sub = await createTask({ title: "Sub", parentId: parent.id });
+    const otherSub = await createTask({ title: "Other sub", parentId: another.id });
+
+    const mixed = await order([sub.id, another.id]).expect(400);
+    expect(mixed.body.error.code).toBe("different_parents");
+    const cousins = await order([sub.id, otherSub.id]).expect(400);
+    expect(cousins.body.error.code).toBe("different_parents");
+  });
+
+  it("refuses unknown and repeated tasks, and isn't recorded in the history", async () => {
+    const a = await createTask({ title: "A" });
+    await order([a.id, 999]).expect(404);
+    await order([a.id, a.id]).expect(400);
+
+    const b = await createTask({ title: "B" });
+    await order([a.id, b.id]).expect(204);
+    const events = (await api().get(`/api/tasks/${a.id}`).expect(200)).body.events;
+    expect(events.map((event: { type: string }) => event.type)).toEqual(["created"]);
   });
 });
