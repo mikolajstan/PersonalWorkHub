@@ -36,11 +36,11 @@ export function useTasks(query: TaskListQuery) {
   });
 }
 
-export function useTask(id: number | null) {
+export function useTask(id: number | null, options: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: ["task", id],
     queryFn: () => api.get<TaskDetail>(`/tasks/${id}`),
-    enabled: id !== null,
+    enabled: id !== null && options.enabled !== false,
   });
 }
 

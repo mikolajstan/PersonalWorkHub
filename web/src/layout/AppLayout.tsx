@@ -9,7 +9,10 @@ import {
 } from "@tabler/icons-react";
 import { Link, Outlet, useLocation } from "react-router";
 import { AlertWatcher } from "../alerts/AlertWatcher";
+import { DockedTaskPanel } from "../components/tasks/DockedTaskPanel";
 import { TaskDrawer } from "../components/tasks/TaskDrawer";
+import { useOpenTask } from "../components/tasks/useOpenTask";
+import { useTaskPanelDock } from "../components/tasks/useTaskPanelDock";
 import { ApiStatus } from "./ApiStatus";
 import { ColorSchemeToggle } from "./ColorSchemeToggle";
 import { TerminalButton } from "../terminal/TerminalButton";
@@ -39,11 +42,21 @@ const isActive = (item: NavItem, pathname: string) =>
 export function AppLayout() {
   const [navOpened, nav] = useDisclosure();
   const { pathname } = useLocation();
+  const { openTaskId, isNewTask } = useOpenTask();
+  const panel = useTaskPanelDock();
+  const panelDocked = panel.docked && (openTaskId !== null || isNewTask);
 
   return (
     <AppShell
       header={{ height: 56 }}
       navbar={{ width: 220, breakpoint: "sm", collapsed: { mobile: !navOpened } }}
+      // The task panel beside the page, on wide windows. AppShell makes room for it.
+      aside={{
+        width: panel.width,
+        breakpoint: "sm",
+        collapsed: { desktop: !panelDocked, mobile: true },
+      }}
+      resize={panel.resize}
       padding="md"
     >
       <AppShell.Header>
@@ -108,8 +121,10 @@ export function AppLayout() {
         </Box>
       </AppShell.Main>
 
-      {/* The task side panel. It opens on any page when the address has ?task=12. */}
-      <TaskDrawer />
+      {/* The task panel. It opens on any page when the address has ?task=12: beside the page on a
+          wide window, over it on a narrower one. */}
+      <DockedTaskPanel docked={panel.docked} />
+      {!panel.docked && <TaskDrawer />}
       {/* Pops up alerts when their time comes, and puts the number of tasks due in the tab title. */}
       <AlertWatcher />
     </AppShell>

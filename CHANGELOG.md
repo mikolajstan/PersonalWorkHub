@@ -10,6 +10,12 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 0.28.0 (2026-12-20)
+
+### Added
+
+- **The task panel sits beside the page on a wide window** (from 1,400 px), option A from the mock-ups. The page stays usable next to it: clicking another task shows that one in the panel, and the list marks which task is open. Drag the panel's left edge to make it wider or narrower (420 to 900 px, and never so wide that the page gets narrower than 520 px); the width is remembered in this browser, and a double-click on the edge goes back to 560 px. The × or Escape closes it, and the page takes the whole width again. On a narrower window, and on a phone, the panel still opens over the page. It works on every page, and in Liquid Glass it floats like the side menu.
+
 ## 0.27.0 (2026-12-20)
 
 Batch 2 from the polish and ideas brief, toward 1.0.
