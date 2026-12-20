@@ -2,13 +2,25 @@
 
 What changed in each version of Personal Work Hub, newest first. The version number is in `package.json` (and in each package's own `package.json`), and the API reports it at `/api/health`.
 
-Versions follow [semantic versioning](https://semver.org): while the app is below 1.0, the middle number goes up for new features and the last one for fixes and small improvements.
+Versions follow [semantic versioning](https://semver.org). Since 1.0.0 the first number goes up for a change that needs something from you, such as an API change that breaks a script or an agent, or a step to take by hand. The middle number goes up for new features, and the last one for fixes and small improvements.
 
 How a release is made:
 
 1. Work happens on a branch cut from `develop`, such as `fix/...` or `feature/...`, and goes back into `develop` through a pull request.
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
+
+## 1.0.0 (2026-12-20)
+
+The first stable version: the task list now replaces the Reminders app for everyday work. It's the same app as 0.29.0, with nothing new of its own. It closes Batch 2 from the polish and ideas brief, which followed the 0.26.5 pre-release.
+
+What came since 0.26.5, in short (the sections below have the details):
+
+- **The task panel sits beside the list** on a wide window, with a width you drag (0.28.0).
+- **Pages load when you first open them**, and `npm start` builds only when the code changed (0.27.0).
+- **A linter** (`npm run lint`) and **smoke tests in a browser** (`npm run test:e2e`) run in CI with the other checks (0.27.0, 0.29.0).
+
+There are no database changes since 0.26.5, so nothing runs on your data when you start 1.0.0.
 
 ## 0.29.0 (2026-12-20)
 

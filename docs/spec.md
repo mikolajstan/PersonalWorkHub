@@ -223,8 +223,8 @@ The app is expected to stay open in a browser tab during the workday (a pinned t
 2. **Clients, projects and tasks** (done): the API and screens for everything in sections 3 to 7.
 3. **Alerts and dashboard** (done): sections 8 and 9.
 4. **Everyday features** (done, 0.1.1 to 0.23.0): editable statuses, named notes, the notification bell, the list rework with sections and drag to reorder, the change log, the server log, the terminal with claude and the agent guidelines, time tracking, the Liquid Glass look. [CHANGELOG.md](../CHANGELOG.md) has the details.
-5. **Batch 1, polish before a pre-release** (0.24.0): the tidy-ups from the December review, then `develop` goes into `master` as a pre-release.
-6. **Batch 2, version 1.0**: the task panel beside the list, tests for the screens, smaller downloads, a linter and the other items left for 1.0.
+5. **Batch 1, polish before a pre-release** (done, 0.24.0 to 0.26.5): the tidy-ups from the December review, then `develop` went into `master` as the 0.26.5 pre-release.
+6. **Batch 2, version 1.0** (done, 0.27.0 to 0.29.0, released as 1.0.0): the task panel beside the list, smoke tests for the screens, smaller downloads, a linter and a faster start.
 7. **After 1.0**: small changes together on one branch, then larger features each on its own branch (My day, keyboard shortcuts, sending a task to an agent, a review of past days, an MCP server, saved filter sets, images in notes, quick add, task templates and others), in the order agreed in the review document.
 
 ## 12. Decisions from review
