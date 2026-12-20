@@ -80,7 +80,7 @@ export function FinishedPerWeekCard({ weeks, groups }: FinishedPerWeekCardProps)
       table={series.length > 0 && <WeeksTable rows={rows} series={series} />}
     >
       {series.length > 0 ? (
-        <WeeksChart rows={rows} series={series} />
+        <WeeksChart rows={rows} />
       ) : (
         <Text size="sm" c="dimmed">
           Nothing was moved to Done in these weeks.
@@ -95,7 +95,7 @@ export function FinishedPerWeekCard({ weeks, groups }: FinishedPerWeekCardProps)
  * per group, from the bottom in the groups' order. Heights are in pixels, worked out from the
  * value scale, so a bar of 10 is exactly twice as tall as a bar of 5.
  */
-function WeeksChart({ rows, series }: { rows: WeekRow[]; series: Series[] }) {
+function WeeksChart({ rows }: { rows: WeekRow[] }) {
   const colors = useChartColors();
   const ticks = niceTicks(Math.max(...rows.map((row) => row.total)));
   const top = ticks.at(-1) ?? 1;

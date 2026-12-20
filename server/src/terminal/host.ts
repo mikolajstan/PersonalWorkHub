@@ -160,7 +160,8 @@ function waitForServer(): void {
 }
 
 function shutDown(code: number): never {
-  for (const id of [...sessions.keys()]) close(id);
+  // A copy of the ids, as close() takes each one out of the map.
+  for (const id of Array.from(sessions.keys())) close(id);
   if (process.platform !== "win32") rmSync(socketPath, { force: true });
   rmSync(tokenPath, { force: true });
   process.exit(code);

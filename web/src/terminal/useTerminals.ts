@@ -48,6 +48,7 @@ export function useTerminals(container: HTMLDivElement | null, { visible }: { vi
   const socket = useRef<WebSocket | null>(null);
   const active = useRef<string | null>(null);
   const shown = useRef(visible);
+  // oxlint-disable-next-line react/refs -- read only by callbacks, never while rendering
   shown.current = visible;
 
   const send = useCallback((message: TerminalClientMessage) => {
@@ -74,6 +75,7 @@ export function useTerminals(container: HTMLDivElement | null, { visible }: { vi
       active.current = id;
       setActiveId(id);
       for (const [key, view] of views.current) {
+        // oxlint-disable-next-line react/immutability -- the terminal's own element, outside React
         view.element.style.display = key === id ? "block" : "none";
       }
       requestAnimationFrame(() => {

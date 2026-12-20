@@ -78,6 +78,7 @@
   :is(
     .mantine-AppShell-header,
     .mantine-AppShell-navbar,
+    .mantine-AppShell-aside,
     .mantine-Card-root,
     .mantine-Paper-root[data-with-border],
     .mantine-Popover-dropdown,
@@ -100,6 +101,7 @@
     .mantine-Popover-dropdown,
     .mantine-Modal-content,
     .mantine-Drawer-content,
+    .mantine-AppShell-aside,
     .mantine-Notification-root
   )[class] {
   /* [class] makes this win over the shared glass rule above, which a bordered Paper makes stronger. */
@@ -125,6 +127,28 @@
     padding-inline-start: calc(
       var(--app-shell-navbar-offset, 0rem) + var(--app-shell-padding) + 18px
     );
+  }
+}
+/* The task panel beside the page (wide windows) floats like the side menu, on the right. A closed
+   one moves far enough to take its shadow along. The page keeps the same gap to it as to the menu. */
+@media (min-width: 48em) {
+  :root[data-theme="glass"] .mantine-AppShell-aside {
+    top: calc(var(--app-shell-header-offset, 0rem) + 22px);
+    height: calc(100dvh - var(--app-shell-header-offset, 0rem) - 34px);
+    inset-inline-end: 12px;
+    border-radius: 26px;
+  }
+  :root[data-theme="glass"] .mantine-AppShell-aside:not([data-open]) {
+    transform: translateX(calc(100% + 80px));
+  }
+  :root[data-theme="glass"] .mantine-AppShell-resizeHandle {
+    top: 26px;
+    bottom: 26px;
+  }
+  :root[data-theme="glass"]
+    .mantine-AppShell-root:has(.mantine-AppShell-aside[data-open])
+    .mantine-AppShell-main {
+    padding-inline-end: calc(var(--app-shell-aside-offset, 0rem) + var(--app-shell-padding) + 18px);
   }
 }
 @media (max-width: 47.99em) {

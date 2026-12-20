@@ -17,6 +17,8 @@ data/
 
 # Tooling and OS noise
 coverage/
+test-results/
+playwright-report/
 *.log
 .DS_Store
 Thumbs.db
