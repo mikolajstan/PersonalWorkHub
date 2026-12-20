@@ -122,7 +122,7 @@ function toTasks(db: DbOrTx, rows: TaskRows, now = new Date()): Task[] {
     .from(taskTags)
     .innerJoin(tags, eq(taskTags.tagId, tags.id))
     .where(and(inArray(taskTags.taskId, ids), isNull(tags.deletedAt)))
-    .orderBy(asc(sql`${tags.name} collate nocase`))
+    .orderBy(asc(tags.position), asc(sql`${tags.name} collate nocase`))
     .all();
   for (const { taskId, id, name, color } of tagRows) {
     tagsByTask.set(taskId, [

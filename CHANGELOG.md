@@ -10,6 +10,26 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 0.26.0 (2026-12-20)
+
+### Added
+
+- **Drag to reorder, the same way everywhere.** Groups and tags in Settings, a task's checklist steps and notes, and a passport's details while you edit it now move by their grip (⋮⋮), like task statuses and tasks. The up and down arrows on groups are gone.
+- **Tags have an order of their own** (migration 0016), the one set by dragging, which task rows and pickers follow too. Existing tags start in name order; a new tag goes last.
+
+### Changed
+
+- **The task panel's header holds the task**: its number, title and status, so they stay in view while the rest scrolls. The dates (created, started, in this status since, and Edit dates) moved to the bottom of the panel.
+- **A clearer Details line**: the client and project in bold, as links to their pages, then the other details set apart by thin lines, and the priority at the right edge. With the section open, _Open <client>_ at its top right goes to the client's page.
+- **Help pop-ups stay open while the pointer is on them**, so their text can be read or copied, and close shortly after it leaves.
+- **Task statuses each sit in a soft box** again, inside their kind's section.
+- **Show more on a long note entry** is a real button on a thin line under the text.
+- **Fields edited in place show a small pencil** at their end, faint until the pointer is over them, so they read as editable at a glance.
+
+### API
+
+- Tags have a `position`; `PATCH /api/tags/{id}` takes one, and `GET /api/tags` lists them in that order.
+
 ## 0.25.2 (2026-12-20)
 
 ### Changed

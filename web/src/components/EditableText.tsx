@@ -1,4 +1,5 @@
 import { Textarea, type TextareaProps } from "@mantine/core";
+import { IconPencil } from "@tabler/icons-react";
 import { useRef } from "react";
 import { useDraft } from "../lib/useDraft";
 import classes from "./inline-edit.module.css";
@@ -18,7 +19,8 @@ interface EditableTextProps extends Omit<TextareaProps, "value" | "onChange" | "
  *
  * It's a one-line text that wraps when it's too long, rather than an input that cuts it off,
  * so long titles stay readable on a phone. Line breaks aren't allowed: Enter saves instead.
- * A thin, light border shows it's a field; it's outlined in the app's colour while editing.
+ * A small pencil at its end shows it can be edited (clearer under the pointer, gone while typing);
+ * it's outlined in the app's colour while editing.
  */
 export function EditableText({ value, onSave, fontSize, ...props }: EditableTextProps) {
   const [draft, setDraft] = useDraft(value);
@@ -35,8 +37,7 @@ export function EditableText({ value, onSave, fontSize, ...props }: EditableText
       styles={{
         input: { fontWeight: 600, fontSize, lineHeight: 1.3, minHeight: 0, paddingBlock: 2 },
       }}
-      // A heading-sized text (a task's title, a client's name) gets a heavier underline in the
-      // Liquid Glass look (glass.css).
+      {...inlinePencil}
       {...props}
       value={draft}
       // A pasted line break becomes a space.
@@ -67,3 +68,14 @@ export function EditableText({ value, onSave, fontSize, ...props }: EditableText
     />
   );
 }
+
+/**
+ * The pencil at the end of a field edited in place (EditableText, a checklist step), as props for
+ * a Mantine input. It lets clicks through to the field. inline-edit.module.css makes it faint, a
+ * little stronger under the pointer, and hides it while typing.
+ */
+export const inlinePencil = {
+  rightSection: <IconPencil size={14} className={classes.pencil} aria-hidden />,
+  rightSectionWidth: 24,
+  rightSectionPointerEvents: "none",
+} as const;

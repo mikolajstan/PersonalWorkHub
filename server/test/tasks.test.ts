@@ -357,10 +357,25 @@ describe("tags", () => {
     expect(updated.body.tags.map((t: { name: string }) => t.name)).toEqual(["Backups"]);
 
     const list = (await api().get("/api/tags")).body.items;
+    // In the order they were made: a new tag goes last.
     expect(list.map((t: { name: string; taskCount: number }) => [t.name, t.taskCount])).toEqual([
-      ["Backups", 1],
       ["SEO", 1],
+      ["Backups", 1],
     ]);
+  });
+
+  it("keep the order set by dragging, and new ones go last", async () => {
+    await createTask({ title: "Tagged", tags: ["beta", "Alpha"] });
+    const names = async () =>
+      (await api().get("/api/tags")).body.items.map((tag: { name: string }) => tag.name);
+    expect(await names()).toEqual(["beta", "Alpha"]);
+
+    const { body } = await api().get("/api/tags");
+    const alpha = body.items.find((tag: { name: string }) => tag.name === "Alpha");
+    await api().patch(`/api/tags/${alpha.id}`).send({ position: 0 }).expect(200);
+    expect(await names()).toEqual(["Alpha", "beta"]);
+    await api().post("/api/tags").send({ name: "Gamma" }).expect(201);
+    expect(await names()).toEqual(["Alpha", "beta", "Gamma"]);
   });
 
   it("disappear from tasks when deleted and come back when restored", async () => {

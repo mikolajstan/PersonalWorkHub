@@ -7,16 +7,27 @@ import {
 } from "../../api/tasks";
 import { useDraft } from "../../lib/useDraft";
 import classes from "../inline-edit.module.css";
+import { inlinePencil } from "../EditableText";
+import { droppedPosition, SortableList } from "../SortableList";
 import { AddStepButton } from "./AddStepButton";
 
+/** A task's checklist: steps to tick, rename, remove, add and drag into another order. */
 export function ChecklistEditor({ taskId, items }: { taskId: number; items: ChecklistItem[] }) {
   const addItem = useAddChecklistItem();
+  const updateItem = useUpdateChecklistItem();
 
   return (
     <Stack gap={2}>
-      {items.map((item) => (
-        <ChecklistLine key={item.id} item={item} />
-      ))}
+      <SortableList
+        items={items}
+        gap={2}
+        onReorder={(next, item) =>
+          updateItem.mutate({ id: item.id, position: droppedPosition(next, item) })
+        }
+        gripLabel={(item) => `Drag the step "${item.text}" to reorder it`}
+      >
+        {(item) => <ChecklistLine item={item} />}
+      </SortableList>
       <AddStepButton onAdd={(text) => addItem.mutate({ taskId, text })} />
     </Stack>
   );
@@ -58,6 +69,7 @@ function ChecklistLine({ item }: { item: ChecklistItem }) {
           if (event.key === "Enter") event.currentTarget.blur();
         }}
         aria-label="Checklist step"
+        {...inlinePencil}
       />
       <CloseButton size="sm" onClick={() => deleteItem.mutate(item.id)} aria-label="Remove step" />
     </Group>

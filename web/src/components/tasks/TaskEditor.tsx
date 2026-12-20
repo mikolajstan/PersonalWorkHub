@@ -10,14 +10,12 @@ import {
   Stack,
   TagsInput,
   Text,
-  Textarea,
   TextInput,
 } from "@mantine/core";
 import {
   IconAlertTriangle,
   IconArrowBackUp,
   IconExternalLink,
-  IconPencil,
   IconPlus,
   IconX,
 } from "@tabler/icons-react";
@@ -32,13 +30,13 @@ import {
 import { useLocalStorage } from "@mantine/hooks";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { Link } from "react-router";
 import { useTags } from "../../api/tags";
 import { useOrderTasks, useUpdateTask } from "../../api/tasks";
 import { useStatuses } from "../../api/taskStatuses";
-import { formatDateTime, fromNow, subtasksLeft, taskLabel } from "../../lib/format";
+import { formatDateTime, subtasksLeft, taskLabel } from "../../lib/format";
 import { useDraft } from "../../lib/useDraft";
 import { EditableText } from "../EditableText";
-import { Markdown } from "../Markdown";
 import { AgentField } from "./AgentField";
 import { AlertField } from "./AlertField";
 import { ChecklistEditor } from "./ChecklistEditor";
@@ -65,7 +63,7 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
   const updateTask = useUpdateTask();
   const save = (changes: TaskUpdate) => updateTask.mutate({ id: task.id, ...changes });
   const { setStatus, dialog } = useTaskStatus(task);
-  const { openTask, openNewTask } = useOpenTask();
+  const { openNewTask } = useOpenTask();
   const tags = useTags();
   const statuses = useStatuses();
   const closed = isClosedCategory(task.statusCategory);
@@ -102,37 +100,18 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
 
   return (
     <Stack gap="lg">
-      <Stack gap={6}>
-        {task.parent && (
-          <Text size="xs" c="dimmed">
-            Subtask of{" "}
-            <Anchor size="xs" component="button" onClick={() => openTask(task.parent!.id)}>
-              {taskLabel(task.parent.id, task.parent.title)}
-            </Anchor>
-          </Text>
-        )}
-        <EditableText
-          value={task.title}
-          onSave={(title) => updateTask.mutateAsync({ id: task.id, title })}
-          fontSize="var(--mantine-font-size-xl)"
-          aria-label="Task title"
-        />
-        <Group gap="xs">
-          <StatusMenu status={task.status} onChange={setStatus} />
-          {task.isStuck && (
-            <Badge color="red" variant="light" leftSection={<IconAlertTriangle size={12} />}>
-              Stuck since {formatDateTime(task.statusChangedAt)}
-            </Badge>
-          )}
-        </Group>
-        <TaskDates task={task} onChange={save} />
-      </Stack>
-
       <FoldSection
         title="Details"
         open={folds.details}
         onToggle={() => toggle("details")}
         folded={<DetailsSummary task={task} onOpen={() => toggle("details")} />}
+        action={
+          task.clientId && (
+            <Anchor component={Link} to={`/clients/${task.clientId}`} size="xs">
+              Open {task.clientName}
+            </Anchor>
+          )
+        }
       >
         <Stack gap="md">
           <ClientProjectPicker
@@ -256,6 +235,9 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
       </FoldSection>
 
       <Divider />
+      {/* When it was created, started and ended, and how long it's been in its status: looked at
+          less often than the rest, so at the bottom. */}
+      <TaskDates task={task} onChange={save} />
       <Group justify="space-between">
         <Text size="xs" c="dimmed">
           {cancelled
@@ -282,6 +264,47 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
           >
             Cancel task
           </Button>
+        )}
+      </Group>
+      {dialog}
+    </Stack>
+  );
+}
+
+/**
+ * The top of the task panel, in its header, so it stays in view while the rest scrolls: the
+ * task's number (and its parent, for a subtask), its title, edited in place, and its status.
+ */
+export function TaskHeader({ task }: { task: TaskDetail }) {
+  const updateTask = useUpdateTask();
+  const { setStatus, dialog } = useTaskStatus(task);
+  const { openTask } = useOpenTask();
+
+  return (
+    <Stack gap={4}>
+      <Text size="xs" c="dimmed">
+        Task #{task.id}
+        {task.parent && (
+          <>
+            {" · subtask of "}
+            <Anchor size="xs" component="button" onClick={() => openTask(task.parent!.id)}>
+              {taskLabel(task.parent.id, task.parent.title)}
+            </Anchor>
+          </>
+        )}
+      </Text>
+      <EditableText
+        value={task.title}
+        onSave={(title) => updateTask.mutateAsync({ id: task.id, title })}
+        fontSize="var(--mantine-font-size-xl)"
+        aria-label="Task title"
+      />
+      <Group gap="xs">
+        <StatusMenu status={task.status} onChange={setStatus} />
+        {task.isStuck && (
+          <Badge color="red" variant="light" leftSection={<IconAlertTriangle size={12} />}>
+            Stuck since {formatDateTime(task.statusChangedAt)}
+          </Badge>
         )}
       </Group>
       {dialog}

@@ -406,7 +406,7 @@ function KindBox({
       <Text size="xs" fw={700} tt="uppercase" c="dimmed" mb={4}>
         {STATUS_CATEGORY_LABELS[category]}
       </Text>
-      <Stack gap={0} mih={32}>
+      <Stack gap={4} mih={32}>
         {children}
       </Stack>
     </div>

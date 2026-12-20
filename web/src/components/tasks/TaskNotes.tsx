@@ -23,6 +23,7 @@ import {
 import { undoDelete } from "../../api/notifications";
 import { formatDateTime, fromNow } from "../../lib/format";
 import { EditableText } from "../EditableText";
+import { droppedPosition, SortableList } from "../SortableList";
 import { Shortened } from "./expandAll";
 import { Markdown } from "../Markdown";
 import { notifyDeleted } from "../notifyDeleted";
@@ -48,12 +49,20 @@ function editKeys(save: () => void, cancel: () => void) {
  */
 export function TaskNotes({ taskId, notes }: { taskId: number; notes: TaskNote[] }) {
   const [adding, setAdding] = useState(false);
+  const updateNote = useUpdateNote();
 
   return (
     <Stack gap="sm">
-      {notes.map((note) => (
-        <NoteCard key={note.id} note={note} />
-      ))}
+      <SortableList
+        items={notes}
+        gap="var(--mantine-spacing-sm)"
+        onReorder={(next, note) =>
+          updateNote.mutate({ id: note.id, position: droppedPosition(next, note) })
+        }
+        gripLabel={(note) => `Drag the note "${note.label}" to reorder it`}
+      >
+        {(note) => <NoteCard note={note} />}
+      </SortableList>
       {adding ? (
         <NewNoteForm taskId={taskId} onDone={() => setAdding(false)} />
       ) : (

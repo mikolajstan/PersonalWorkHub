@@ -350,6 +350,8 @@ export const tags = sqliteTable("tags", {
   id: id(),
   name: text("name").notNull().unique(),
   color: text("color").notNull().default("gray"),
+  /** The order set by dragging in Settings, lowest first (0016: by name to start with). */
+  position: real("position").notNull().default(0),
   deletedAt: deletedAt(),
   ...timestamps(),
 });

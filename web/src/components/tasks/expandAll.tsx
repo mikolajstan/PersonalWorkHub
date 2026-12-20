@@ -1,4 +1,5 @@
-import { Anchor, Box } from "@mantine/core";
+import { Box, Button, Divider } from "@mantine/core";
+import { IconChevronDown, IconChevronUp } from "@tabler/icons-react";
 import {
   createContext,
   useContext,
@@ -17,7 +18,8 @@ export const ExpandAllContext = createContext(false);
 export const useExpandAll = () => useContext(ExpandAllContext);
 
 /**
- * Text cut after about four lines, with a fade and "Show more" when there's more. "Expand all"
+ * Text cut after about four lines, with a fade and a "Show more" button on a thin line under it
+ * when there's more. "Expand all"
  * in the panel shows every one in full.
  */
 export function Shortened({ children }: { children: ReactNode }) {
@@ -42,9 +44,22 @@ export function Shortened({ children }: { children: ReactNode }) {
         {children}
       </Box>
       {overflows && !expandAll && (
-        <Anchor component="button" size="xs" onClick={() => setOpen((value) => !value)}>
-          {open ? "Show less" : "Show more"}
-        </Anchor>
+        // A thin line with a button in its middle, so it reads as part of the entry's end.
+        <Divider
+          mt={6}
+          labelPosition="center"
+          label={
+            <Button
+              variant="default"
+              size="compact-xs"
+              radius="xl"
+              leftSection={open ? <IconChevronUp size={12} /> : <IconChevronDown size={12} />}
+              onClick={() => setOpen((value) => !value)}
+            >
+              {open ? "Show less" : "Show more"}
+            </Button>
+          }
+        />
       )}
     </div>
   );

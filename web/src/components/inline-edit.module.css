@@ -43,3 +43,16 @@
 [data-mantine-color-scheme] .inline.inline[data-variant="unstyled"]:focus-within {
   --input-bg: var(--mantine-color-body);
 }
+
+/* The pencil at the end of the field: says "editable" at a glance without shouting. */
+.pencil {
+  color: var(--mantine-color-dimmed);
+  opacity: 0.45;
+  transition: opacity 100ms ease;
+}
+.inline:hover .pencil {
+  opacity: 0.9;
+}
+.inline:focus-within .pencil {
+  opacity: 0;
+}
