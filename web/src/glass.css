@@ -201,3 +201,20 @@
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
 }
+
+/*
+ * Text edited in place (a task's title, a note's label, a checklist step, names in Settings):
+ * the classic look gives it a thin box (inline-edit.module.css), which looks heavy on glass. Here
+ * it's an underline instead, heavier for headings (a task's title, a client's name) than for the
+ * smaller fields, and in the app's colour while you type.
+ */
+:root[data-theme="glass"] [data-variant="unstyled"] :is(input, textarea) {
+  border-width: 0 0 1px;
+  border-radius: 0;
+}
+:root[data-theme="glass"] [data-variant="unstyled"] textarea[data-heading] {
+  border-bottom-width: 2px;
+}
+:root[data-theme="glass"] [data-variant="unstyled"]:hover {
+  --input-bg: transparent;
+}

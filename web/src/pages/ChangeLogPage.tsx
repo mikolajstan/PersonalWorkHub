@@ -105,7 +105,7 @@ export function ChangeLogPage() {
   }
 
   return (
-    <Stack maw={1200}>
+    <Stack>
       <Breadcrumbs>
         <Anchor component={Link} to="/settings?tab=app" size="sm">
           Settings

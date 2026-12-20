@@ -1,4 +1,7 @@
 import {
+  Box,
+  Button,
+  Collapse,
   Group,
   ScrollArea,
   SegmentedControl,
@@ -9,8 +12,8 @@ import {
   Title,
   Tooltip,
 } from "@mantine/core";
-import { useDebouncedValue, useLocalStorage, useMediaQuery } from "@mantine/hooks";
-import { IconSearch } from "@tabler/icons-react";
+import { useDebouncedValue, useDisclosure, useLocalStorage, useMediaQuery } from "@mantine/hooks";
+import { IconFilter, IconSearch } from "@tabler/icons-react";
 import {
   TASK_GROUPING_LABELS,
   TASK_GROUPINGS,
@@ -86,6 +89,8 @@ export function TasksPage() {
   const projects = useProjects();
   const tags = useTags();
   const isPhone = useMediaQuery("(max-width: 36em)");
+  const [filtersOpened, filtersOpen] = useDisclosure(false);
+  const activeFilters = [groupId, clientId, projectId, tagId, priority].filter(Boolean).length;
 
   const clientNames = new Map((clients.data ?? []).map((c) => [c.id, c.name]));
   // With a client picked, only its projects; otherwise all of them, named with their client.
@@ -113,7 +118,7 @@ export function TasksPage() {
   };
 
   return (
-    <Stack maw={960}>
+    <Stack>
       <Group justify="space-between">
         <Title order={2}>Tasks</Title>
         <NewTaskButton defaults={newTaskDefaults} />
@@ -146,70 +151,155 @@ export function TasksPage() {
         </Group>
       </Group>
 
-      <Group gap="xs" grow preventGrowOverflow={false} wrap="wrap">
-        <Tooltip label={SEARCH_HELP} multiline w={300} openDelay={500}>
-          <TextInput
-            placeholder="Search"
-            leftSection={<IconSearch size={16} />}
-            value={search}
-            onChange={(event) => setSearch(event.currentTarget.value)}
-            miw={160}
-            aria-description={SEARCH_HELP}
+      {isPhone ? (
+        // On a phone the five filters would fill the screen: they wait behind a button, which
+        // counts the ones in use.
+        <Stack gap="xs">
+          <Group gap="xs" wrap="nowrap">
+            <Box style={{ flex: 1 }}>
+              <Tooltip label={SEARCH_HELP} multiline w={300} openDelay={500}>
+                <TextInput
+                  placeholder="Search"
+                  leftSection={<IconSearch size={16} />}
+                  value={search}
+                  onChange={(event) => setSearch(event.currentTarget.value)}
+                  miw={160}
+                  aria-description={SEARCH_HELP}
+                />
+              </Tooltip>
+            </Box>
+            <Button
+              variant={activeFilters > 0 ? "light" : "default"}
+              leftSection={<IconFilter size={16} />}
+              onClick={filtersOpen.toggle}
+              aria-expanded={filtersOpened}
+            >
+              Filters{activeFilters > 0 ? ` (${activeFilters})` : ""}
+            </Button>
+          </Group>
+          <Collapse expanded={filtersOpened}>
+            <Stack gap="xs">
+              <Select
+                placeholder="All groups"
+                data={(groups.data ?? []).map((g) => ({ value: String(g.id), label: g.name }))}
+                value={groupId}
+                onChange={setGroupId}
+                clearable
+                miw={140}
+              />
+              <Select
+                placeholder="All clients"
+                data={(clients.data ?? []).map((c) => ({ value: String(c.id), label: c.name }))}
+                value={clientId}
+                onChange={(value) => {
+                  setClientId(value);
+                  // A project of another client would leave the list empty.
+                  const project = projects.data?.find((p) => String(p.id) === projectId);
+                  if (value && project && project.clientId !== Number(value)) setProjectId(null);
+                }}
+                searchable
+                clearable
+                miw={140}
+              />
+              <Select
+                placeholder="All projects"
+                data={projectOptions}
+                value={projectId}
+                onChange={setProjectId}
+                searchable
+                clearable
+                miw={140}
+                nothingFoundMessage="No projects"
+              />
+              <Select
+                placeholder="All tags"
+                data={(tags.data ?? []).map((t) => ({ value: String(t.id), label: t.name }))}
+                value={tagId}
+                onChange={setTagId}
+                searchable
+                clearable
+                miw={120}
+              />
+              <Select
+                placeholder="Any priority"
+                data={TASK_PRIORITIES.filter((p) => p !== "none").map((p) => ({
+                  value: p,
+                  label: TASK_PRIORITY_LABELS[p],
+                }))}
+                value={priority}
+                onChange={setPriority}
+                clearable
+                miw={120}
+              />
+            </Stack>
+          </Collapse>
+        </Stack>
+      ) : (
+        <Group gap="xs" grow preventGrowOverflow={false} wrap="wrap">
+          <Tooltip label={SEARCH_HELP} multiline w={300} openDelay={500}>
+            <TextInput
+              placeholder="Search"
+              leftSection={<IconSearch size={16} />}
+              value={search}
+              onChange={(event) => setSearch(event.currentTarget.value)}
+              miw={160}
+              aria-description={SEARCH_HELP}
+            />
+          </Tooltip>
+          <Select
+            placeholder="All groups"
+            data={(groups.data ?? []).map((g) => ({ value: String(g.id), label: g.name }))}
+            value={groupId}
+            onChange={setGroupId}
+            clearable
+            miw={140}
           />
-        </Tooltip>
-        <Select
-          placeholder="All groups"
-          data={(groups.data ?? []).map((g) => ({ value: String(g.id), label: g.name }))}
-          value={groupId}
-          onChange={setGroupId}
-          clearable
-          miw={140}
-        />
-        <Select
-          placeholder="All clients"
-          data={(clients.data ?? []).map((c) => ({ value: String(c.id), label: c.name }))}
-          value={clientId}
-          onChange={(value) => {
-            setClientId(value);
-            // A project of another client would leave the list empty.
-            const project = projects.data?.find((p) => String(p.id) === projectId);
-            if (value && project && project.clientId !== Number(value)) setProjectId(null);
-          }}
-          searchable
-          clearable
-          miw={140}
-        />
-        <Select
-          placeholder="All projects"
-          data={projectOptions}
-          value={projectId}
-          onChange={setProjectId}
-          searchable
-          clearable
-          miw={140}
-          nothingFoundMessage="No projects"
-        />
-        <Select
-          placeholder="All tags"
-          data={(tags.data ?? []).map((t) => ({ value: String(t.id), label: t.name }))}
-          value={tagId}
-          onChange={setTagId}
-          searchable
-          clearable
-          miw={120}
-        />
-        <Select
-          placeholder="Any priority"
-          data={TASK_PRIORITIES.filter((p) => p !== "none").map((p) => ({
-            value: p,
-            label: TASK_PRIORITY_LABELS[p],
-          }))}
-          value={priority}
-          onChange={setPriority}
-          clearable
-          miw={120}
-        />
-      </Group>
+          <Select
+            placeholder="All clients"
+            data={(clients.data ?? []).map((c) => ({ value: String(c.id), label: c.name }))}
+            value={clientId}
+            onChange={(value) => {
+              setClientId(value);
+              // A project of another client would leave the list empty.
+              const project = projects.data?.find((p) => String(p.id) === projectId);
+              if (value && project && project.clientId !== Number(value)) setProjectId(null);
+            }}
+            searchable
+            clearable
+            miw={140}
+          />
+          <Select
+            placeholder="All projects"
+            data={projectOptions}
+            value={projectId}
+            onChange={setProjectId}
+            searchable
+            clearable
+            miw={140}
+            nothingFoundMessage="No projects"
+          />
+          <Select
+            placeholder="All tags"
+            data={(tags.data ?? []).map((t) => ({ value: String(t.id), label: t.name }))}
+            value={tagId}
+            onChange={setTagId}
+            searchable
+            clearable
+            miw={120}
+          />
+          <Select
+            placeholder="Any priority"
+            data={TASK_PRIORITIES.filter((p) => p !== "none").map((p) => ({
+              value: p,
+              label: TASK_PRIORITY_LABELS[p],
+            }))}
+            value={priority}
+            onChange={setPriority}
+            clearable
+            miw={120}
+          />
+        </Group>
+      )}
 
       <TaskList
         query={query}

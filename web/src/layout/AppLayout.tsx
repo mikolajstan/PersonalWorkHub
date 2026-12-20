@@ -1,7 +1,6 @@
-import { AppShell, Burger, Group, NavLink, Title } from "@mantine/core";
+import { AppShell, Box, Burger, Group, NavLink, Text, Title } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import {
-  IconApi,
   IconChartBar,
   IconChecklist,
   IconSettings,
@@ -30,6 +29,9 @@ const NAV_ITEMS: NavItem[] = [
   { to: "/dashboard", label: "Dashboard", icon: IconChartBar },
 ];
 
+/** The widest a page's content gets, on every page. */
+const PAGE_MAX_WIDTH = 1200;
+
 const isActive = (item: NavItem, pathname: string) =>
   [item.to, ...(item.alsoActiveOn ?? [])].some((path) => pathname.startsWith(path));
 
@@ -45,8 +47,8 @@ export function AppLayout() {
       padding="md"
     >
       <AppShell.Header>
-        <Group h="100%" px="md" justify="space-between">
-          <Group gap="sm">
+        <Group h="100%" px="md" justify="space-between" wrap="nowrap">
+          <Group gap="sm" wrap="nowrap">
             <Burger
               opened={navOpened}
               onClick={nav.toggle}
@@ -56,10 +58,14 @@ export function AppLayout() {
             />
             <Title order={4}>Work Hub</Title>
           </Group>
-          <Group gap="sm">
+          <Group gap="sm" wrap="nowrap">
             <ApiStatus />
-            <ColorSchemeToggle />
-            <TerminalButton />
+            {/* On a phone the top bar keeps one line: the colour scheme switch moves into the menu,
+                and the terminal, which needs a keyboard, stays on larger screens. */}
+            <Group gap="sm" wrap="nowrap" visibleFrom="sm">
+              <ColorSchemeToggle />
+              <TerminalButton />
+            </Group>
             <NotificationBell />
           </Group>
         </Group>
@@ -88,18 +94,18 @@ export function AppLayout() {
             active={pathname.startsWith("/settings")}
             onClick={nav.close}
           />
-          <NavLink
-            href="/api/docs"
-            target="_blank"
-            label="API docs"
-            description="Try the API in your browser"
-            leftSection={<IconApi size={18} stroke={1.6} />}
-          />
+          <Group hiddenFrom="sm" px="sm" py="xs" gap="sm">
+            <ColorSchemeToggle />
+            <Text size="sm">Light or dark</Text>
+          </Group>
         </AppShell.Section>
       </AppShell.Navbar>
 
       <AppShell.Main>
-        <Outlet />
+        {/* Every page has the same width, so moving between them doesn't shift the content. */}
+        <Box maw={PAGE_MAX_WIDTH}>
+          <Outlet />
+        </Box>
       </AppShell.Main>
 
       {/* The task side panel. It opens on any page when the address has ?task=12. */}

@@ -179,12 +179,12 @@ function SectionHeader({
   return (
     <UnstyledButton onClick={onToggle} aria-expanded={open} style={{ alignSelf: "flex-start" }}>
       <Group gap={8} wrap="nowrap" py={2}>
-        <IconChevronRight size={14} className={classes.chevron} data-open={open || undefined} />
-        {dot && <ColorSwatch color={dot} size={10} withShadow={false} />}
-        <Text fw={700} size="sm" c={section.late ? "red" : undefined}>
+        <IconChevronRight size={16} className={classes.chevron} data-open={open || undefined} />
+        {dot && <ColorSwatch color={dot} size={12} withShadow={false} />}
+        <Text fw={700} size="lg" c={section.late ? "red" : undefined}>
           {section.label}
         </Text>
-        <Text size="sm" c="dimmed">
+        <Text size="md" c="dimmed">
           {section.tasks.length}
         </Text>
       </Group>

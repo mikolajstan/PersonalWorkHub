@@ -35,6 +35,9 @@ export function EditableText({ value, onSave, fontSize, ...props }: EditableText
       styles={{
         input: { fontWeight: 600, fontSize, lineHeight: 1.3, minHeight: 0, paddingBlock: 2 },
       }}
+      // A heading-sized text (a task's title, a client's name) gets a heavier underline in the
+      // Liquid Glass look (glass.css).
+      data-heading={fontSize ? true : undefined}
       {...props}
       value={draft}
       // A pasted line break becomes a space.

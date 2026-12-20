@@ -43,7 +43,7 @@ export function ProjectPage() {
   const deleted = Boolean(p.deletedAt);
 
   return (
-    <Stack maw={1200}>
+    <Stack>
       <Breadcrumbs>
         <Anchor component={Link} to="/clients" size="sm">
           Clients

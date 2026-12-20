@@ -1,4 +1,4 @@
-import { Anchor, Group, Text, Timeline } from "@mantine/core";
+import { Anchor, Group, Stack, Text } from "@mantine/core";
 import { describeTaskEvent, type TaskEvent } from "@workhub/shared";
 import { useCallback, useState } from "react";
 import { useStatuses } from "../../api/taskStatuses";
@@ -19,34 +19,55 @@ export function useDescribeTaskEvent(): (event: TaskEvent) => string {
 }
 
 /** A long history starts with only its latest entries. */
-const SHOWN_AT_FIRST = 10;
+const SHOWN_AT_FIRST = 5;
 
-/** Everything that happened to the task, oldest first, with exact times. */
+/**
+ * Everything that happened to the task, oldest first: one compact line per change, what happened
+ * on the left and when on the right (the exact time, how long ago on hover).
+ */
 export function TaskHistory({ events }: { events: TaskEvent[] }) {
   const describe = useDescribeTaskEvent();
   const [showAll, setShowAll] = useState(false);
-  const hidden =
-    showAll || events.length <= SHOWN_AT_FIRST + 2 ? 0 : events.length - SHOWN_AT_FIRST;
+  const hidden = showAll ? 0 : hiddenCount(events);
   const shown = events.slice(hidden);
 
   return (
     <>
       {hidden > 0 && (
-        <Group mb="sm">
+        <Group mb={6}>
           <Anchor component="button" size="xs" onClick={() => setShowAll(true)}>
-            Show {hidden} earlier {hidden === 1 ? "change" : "changes"}
+            Show all, {hidden} earlier {hidden === 1 ? "change" : "changes"}
           </Anchor>
         </Group>
       )}
-      <Timeline bulletSize={12} lineWidth={2} active={shown.length - 1}>
+      {showAll && hiddenCount(events) > 0 && (
+        <Group mb={6}>
+          <Anchor component="button" size="xs" onClick={() => setShowAll(false)}>
+            Show only the latest {SHOWN_AT_FIRST}
+          </Anchor>
+        </Group>
+      )}
+      <Stack gap={2}>
         {shown.map((event) => (
-          <Timeline.Item key={event.id} title={<Text size="sm">{describe(event)}</Text>}>
-            <Text size="xs" c="dimmed" title={fromNow(event.createdAt)}>
+          <Group key={event.id} gap="sm" wrap="nowrap" align="baseline" justify="space-between">
+            <Text size="sm" style={{ minWidth: 0, overflowWrap: "anywhere" }}>
+              {describe(event)}
+            </Text>
+            <Text
+              size="xs"
+              c="dimmed"
+              title={fromNow(event.createdAt)}
+              style={{ flexShrink: 0, whiteSpace: "nowrap" }}
+            >
               {formatDateTime(event.createdAt)}
             </Text>
-          </Timeline.Item>
+          </Group>
         ))}
-      </Timeline>
+      </Stack>
     </>
   );
 }
+
+/** How many of the earliest changes are left out until Show all. */
+const hiddenCount = (events: TaskEvent[]) =>
+  events.length <= SHOWN_AT_FIRST + 1 ? 0 : events.length - SHOWN_AT_FIRST;

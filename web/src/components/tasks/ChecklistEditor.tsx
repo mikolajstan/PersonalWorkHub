@@ -1,6 +1,5 @@
 import { Checkbox, CloseButton, Group, Stack, TextInput } from "@mantine/core";
 import type { ChecklistItem } from "@workhub/shared";
-import { useState } from "react";
 import {
   useAddChecklistItem,
   useDeleteChecklistItem,
@@ -8,32 +7,17 @@ import {
 } from "../../api/tasks";
 import { useDraft } from "../../lib/useDraft";
 import classes from "../inline-edit.module.css";
+import { AddStepButton } from "./AddStepButton";
 
 export function ChecklistEditor({ taskId, items }: { taskId: number; items: ChecklistItem[] }) {
   const addItem = useAddChecklistItem();
-  const [text, setText] = useState("");
-
-  function add() {
-    const trimmed = text.trim();
-    if (trimmed) addItem.mutate({ taskId, text: trimmed }, { onSuccess: () => setText("") });
-  }
 
   return (
     <Stack gap={2}>
       {items.map((item) => (
         <ChecklistLine key={item.id} item={item} />
       ))}
-      <TextInput
-        size="xs"
-        mt={4}
-        placeholder="Add a step and press Enter"
-        value={text}
-        onChange={(event) => setText(event.currentTarget.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") add();
-        }}
-        aria-label="New checklist step"
-      />
+      <AddStepButton onAdd={(text) => addItem.mutate({ taskId, text })} />
     </Stack>
   );
 }

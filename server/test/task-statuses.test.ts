@@ -115,6 +115,26 @@ describe("task statuses", () => {
     expect((await createTask({ title: "New" })).status).toBe("inbox");
   });
 
+  it("take the stuck mark of the category they move to, unless the request sets it", async () => {
+    const review = await addStatus({ label: "Review", category: "waiting" });
+    expect(review.countsForStuck).toBe(true);
+    let res = await api()
+      .patch(`/api/task-statuses/${review.id}`)
+      .send({ category: "done" })
+      .expect(200);
+    expect(res.body.countsForStuck).toBe(false);
+    res = await api()
+      .patch(`/api/task-statuses/${review.id}`)
+      .send({ category: "in_progress" })
+      .expect(200);
+    expect(res.body.countsForStuck).toBe(true);
+    res = await api()
+      .patch(`/api/task-statuses/${review.id}`)
+      .send({ category: "todo", countsForStuck: true })
+      .expect(200);
+    expect(res.body.countsForStuck).toBe(true);
+  });
+
   it("keep their category once a task has used them", async () => {
     const review = await addStatus({ label: "Review", category: "waiting" });
     await api().patch(`/api/task-statuses/${review.id}`).send({ category: "todo" }).expect(200);

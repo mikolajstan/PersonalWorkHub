@@ -1,5 +1,16 @@
-import { ActionIcon, Button, Group, Modal, Select, Stack, Text, Tooltip } from "@mantine/core";
 import {
+  ActionIcon,
+  Button,
+  Group,
+  Menu,
+  Modal,
+  Select,
+  Stack,
+  Text,
+  Tooltip,
+} from "@mantine/core";
+import {
+  IconArrowsExchange,
   IconChevronDown,
   IconChevronUp,
   IconHourglassHigh,
@@ -20,6 +31,7 @@ import {
   useTaskStatusList,
   useUpdateTaskStatus,
 } from "../../api/taskStatuses";
+import { NameModal } from "../NameModal";
 import { notifyDeleted } from "../notifyDeleted";
 import { ListCard, ListRow } from "./ListCard";
 
@@ -28,12 +40,27 @@ const CATEGORY_OPTIONS = STATUS_CATEGORIES.map((value) => ({
   label: STATUS_CATEGORY_LABELS[value],
 }));
 
+/** What each kind of status means to the app, shown over its statuses. */
+const KIND_MEANINGS: Record<StatusCategory, string> = {
+  todo: "Open, not started yet. New tasks and Reopen use its star.",
+  in_progress: "Open and being worked on. The first move here sets the task's start date.",
+  waiting: "Open, but waiting for someone else, such as a client's reply.",
+  done: "Closed and finished: sets the end date, and counts as done on the dashboard.",
+  cancelled: "Closed without being done: sets the end date, doesn't count as done.",
+};
+
+/** Whether statuses of a kind count for stuck when nothing says otherwise. */
+const stuckByDefault = (category: StatusCategory) =>
+  category === "in_progress" || category === "waiting";
+
 /**
- * The statuses a task can have: rename, recolour, reorder, add and delete them. Each belongs to a
- * kind (category), which decides what it means to the app: open or closed, started, done.
+ * The statuses a task can have, grouped by their kind (category): the kind decides what a status
+ * means to the app (open or closed, started, done). Rename, recolour, reorder, add, delete and
+ * move statuses to another kind here.
  */
 export function TaskStatusesCard() {
   const [showDeleted, setShowDeleted] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [newCategory, setNewCategory] = useState<StatusCategory>("in_progress");
   const [deleting, setDeleting] = useState<TaskStatusDefinition | null>(null);
   const list = useTaskStatusList();
@@ -46,12 +73,18 @@ export function TaskStatusesCard() {
   const active = all.filter((status) => !status.deletedAt);
   const shown = showDeleted ? all : active;
 
-  /** Swaps a status's place with the one shown above (-1) or below (+1) it. */
+  /** Swaps a status's place with the one shown above (-1) or below (+1) it in its kind. */
   function move(status: TaskStatusDefinition, direction: -1 | 1) {
-    const neighbour = shown[shown.indexOf(status) + direction];
+    const sameKind = shown.filter((other) => other.category === status.category);
+    const neighbour = sameKind[sameKind.indexOf(status) + direction];
     if (!neighbour) return;
     updateStatus.mutate({ id: status.id, position: neighbour.position });
     updateStatus.mutate({ id: neighbour.id, position: status.position });
+  }
+
+  /** Moves a status to another kind. Its stuck mark follows the new kind's usual one. */
+  function changeKind(status: TaskStatusDefinition, category: StatusCategory) {
+    updateStatus.mutate({ id: status.id, category, countsForStuck: stuckByDefault(category) });
   }
 
   const restore = (status: TaskStatusDefinition) => restoreStatus.mutate(status.id);
@@ -63,134 +96,165 @@ export function TaskStatusesCard() {
     );
   }
 
-  return (
-    <>
-      <ListCard
-        title="Task statuses"
-        description="The statuses a task can have, in the order menus show them. Each is of one kind, which decides what it means: To do, In progress and Waiting are open, Done and Cancelled close a task. The star marks the status each kind starts with (new tasks, the done circle, Reopen, Cancel task). The hourglass marks the statuses that count for stuck."
-        loading={!list.data}
-        emptyText="No statuses."
-        showDeleted={showDeleted}
-        onShowDeletedChange={setShowDeleted}
-        addPlaceholder="Add a status and press Enter"
-        onAdd={(label) => createStatus.mutateAsync({ label, category: newCategory })}
-        addExtra={
-          <Select
-            size="xs"
-            w={130}
-            data={CATEGORY_OPTIONS}
-            value={newCategory}
-            onChange={(value) => value && setNewCategory(value as StatusCategory)}
-            allowDeselect={false}
-            aria-label="Kind of the new status"
-          />
-        }
-      >
-        {shown.map((status, index) => {
-          const kind = STATUS_CATEGORY_LABELS[status.category];
-          return (
-            <ListRow
-              key={status.id}
-              name={status.label}
-              color={status.color}
-              deleted={Boolean(status.deletedAt)}
-              wrap
-              onRename={(label) => updateStatus.mutateAsync({ id: status.id, label })}
-              onColorChange={(color) => updateStatus.mutate({ id: status.id, color })}
-              onDelete={() => (status.taskCount > 0 ? setDeleting(status) : retire(status))}
-              onRestore={() => restore(status)}
-            >
-              {!status.deletedAt && (
-                <Group gap={4} wrap="nowrap">
-                  <Text size="xs" c="dimmed" w={52} ta="right">
-                    {status.taskCount} {status.taskCount === 1 ? "task" : "tasks"}
-                  </Text>
+  const rows = (category: StatusCategory) => {
+    const sameKind = shown.filter((status) => status.category === category);
+    return sameKind.map((status, index) => {
+      const kind = STATUS_CATEGORY_LABELS[status.category];
+      const locked = status.taskCount > 0 || status.isDefault;
+      return (
+        <ListRow
+          key={status.id}
+          name={status.label}
+          color={status.color}
+          deleted={Boolean(status.deletedAt)}
+          wrap
+          onRename={(label) => updateStatus.mutateAsync({ id: status.id, label })}
+          onColorChange={(color) => updateStatus.mutate({ id: status.id, color })}
+          onDelete={() => (status.taskCount > 0 ? setDeleting(status) : retire(status))}
+          onRestore={() => restore(status)}
+        >
+          {!status.deletedAt && (
+            <Group gap={4} wrap="nowrap">
+              <Text size="xs" c="dimmed" w={52} ta="right">
+                {status.taskCount} {status.taskCount === 1 ? "task" : "tasks"}
+              </Text>
+              <Menu position="bottom-end" withinPortal>
+                <Menu.Target>
                   <Tooltip
                     label={
                       status.taskCount > 0
-                        ? "Tasks have this status, so its kind can't change"
-                        : "What this status means"
-                    }
-                  >
-                    <Select
-                      size="xs"
-                      w={118}
-                      data={CATEGORY_OPTIONS}
-                      value={status.category}
-                      disabled={status.taskCount > 0 || status.isDefault}
-                      onChange={(value) =>
-                        value &&
-                        updateStatus.mutate({ id: status.id, category: value as StatusCategory })
-                      }
-                      allowDeselect={false}
-                      aria-label={`Kind of ${status.label}`}
-                    />
-                  </Tooltip>
-                  <Tooltip
-                    label={
-                      status.isDefault
-                        ? `What ${kind} starts with`
-                        : `Make it what ${kind} starts with`
+                        ? "Tasks have this status, so it stays in its kind. Add a new status instead."
+                        : status.isDefault
+                          ? "The starred status stays. Star another one first."
+                          : "Move to another kind"
                     }
                   >
                     <ActionIcon
                       variant="subtle"
-                      color={status.isDefault ? "yellow" : "gray"}
-                      onClick={() =>
-                        !status.isDefault && updateStatus.mutate({ id: status.id, isDefault: true })
-                      }
-                      aria-label={`Make ${status.label} the default for ${kind}`}
-                      aria-pressed={status.isDefault}
+                      color="gray"
+                      disabled={locked}
+                      aria-label={`Move ${status.label} to another kind`}
                     >
-                      {status.isDefault ? <IconStarFilled size={16} /> : <IconStar size={16} />}
+                      <IconArrowsExchange size={16} />
                     </ActionIcon>
                   </Tooltip>
-                  <Tooltip
-                    label={status.countsForStuck ? "Counts for stuck" : "Doesn't count for stuck"}
-                  >
-                    <ActionIcon
-                      variant={status.countsForStuck ? "light" : "subtle"}
-                      color={status.countsForStuck ? "red" : "gray"}
-                      onClick={() =>
-                        updateStatus.mutate({
-                          id: status.id,
-                          countsForStuck: !status.countsForStuck,
-                        })
-                      }
-                      aria-label={`${status.label} counts for stuck`}
-                      aria-pressed={status.countsForStuck}
-                    >
-                      <IconHourglassHigh size={16} />
-                    </ActionIcon>
-                  </Tooltip>
-                  {/* The first status can't go up, nor the last down: their button is hidden,
-                      but keeps its space so the buttons stay lined up. */}
-                  <ActionIcon
-                    variant="subtle"
-                    color="gray"
-                    disabled={updateStatus.isPending}
-                    style={{ visibility: index === 0 ? "hidden" : undefined }}
-                    onClick={() => move(status, -1)}
-                    aria-label={`Move ${status.label} up`}
-                  >
-                    <IconChevronUp size={16} />
-                  </ActionIcon>
-                  <ActionIcon
-                    variant="subtle"
-                    color="gray"
-                    disabled={updateStatus.isPending}
-                    style={{ visibility: index === shown.length - 1 ? "hidden" : undefined }}
-                    onClick={() => move(status, 1)}
-                    aria-label={`Move ${status.label} down`}
-                  >
-                    <IconChevronDown size={16} />
-                  </ActionIcon>
-                </Group>
-              )}
-            </ListRow>
-          );
-        })}
+                </Menu.Target>
+                <Menu.Dropdown>
+                  <Menu.Label>Move to</Menu.Label>
+                  {STATUS_CATEGORIES.filter((other) => other !== status.category).map((other) => (
+                    <Menu.Item key={other} onClick={() => changeKind(status, other)}>
+                      {STATUS_CATEGORY_LABELS[other]}
+                    </Menu.Item>
+                  ))}
+                </Menu.Dropdown>
+              </Menu>
+              <Tooltip
+                label={
+                  status.isDefault ? `What ${kind} starts with` : `Make it what ${kind} starts with`
+                }
+              >
+                <ActionIcon
+                  variant="subtle"
+                  color={status.isDefault ? "yellow" : "gray"}
+                  onClick={() =>
+                    !status.isDefault && updateStatus.mutate({ id: status.id, isDefault: true })
+                  }
+                  aria-label={`Make ${status.label} the default for ${kind}`}
+                  aria-pressed={status.isDefault}
+                >
+                  {status.isDefault ? <IconStarFilled size={16} /> : <IconStar size={16} />}
+                </ActionIcon>
+              </Tooltip>
+              <Tooltip
+                label={status.countsForStuck ? "Counts for stuck" : "Doesn't count for stuck"}
+              >
+                <ActionIcon
+                  variant={status.countsForStuck ? "light" : "subtle"}
+                  color={status.countsForStuck ? "red" : "gray"}
+                  onClick={() =>
+                    updateStatus.mutate({ id: status.id, countsForStuck: !status.countsForStuck })
+                  }
+                  aria-label={`${status.label} counts for stuck`}
+                  aria-pressed={status.countsForStuck}
+                >
+                  <IconHourglassHigh size={16} />
+                </ActionIcon>
+              </Tooltip>
+              {/* The first status of a kind can't go up, nor the last down: their button is
+                  hidden, but keeps its space so the buttons stay lined up. */}
+              <ActionIcon
+                variant="subtle"
+                color="gray"
+                disabled={updateStatus.isPending}
+                style={{ visibility: index === 0 ? "hidden" : undefined }}
+                onClick={() => move(status, -1)}
+                aria-label={`Move ${status.label} up`}
+              >
+                <IconChevronUp size={16} />
+              </ActionIcon>
+              <ActionIcon
+                variant="subtle"
+                color="gray"
+                disabled={updateStatus.isPending}
+                style={{ visibility: index === sameKind.length - 1 ? "hidden" : undefined }}
+                onClick={() => move(status, 1)}
+                aria-label={`Move ${status.label} down`}
+              >
+                <IconChevronDown size={16} />
+              </ActionIcon>
+            </Group>
+          )}
+        </ListRow>
+      );
+    });
+  };
+
+  return (
+    <>
+      <ListCard
+        title="Task statuses"
+        description="The statuses a task can have, grouped by kind: the kind decides what a status means to the app. The star marks what each kind starts with, the hourglass what counts for stuck."
+        loading={!list.data}
+        emptyText="No statuses."
+        showDeleted={showDeleted}
+        onShowDeletedChange={setShowDeleted}
+        addLabel="Add status"
+        onAddClick={() => setAdding(true)}
+      >
+        {list.data &&
+          STATUS_CATEGORIES.map((category) => (
+            <Stack key={category} gap={6} mt="xs">
+              <div>
+                <Text fw={600} size="sm">
+                  {STATUS_CATEGORY_LABELS[category]}
+                </Text>
+                <Text size="xs" c="dimmed">
+                  {KIND_MEANINGS[category]}
+                </Text>
+              </div>
+              {rows(category)}
+            </Stack>
+          ))}
       </ListCard>
+
+      <NameModal
+        opened={adding}
+        onClose={() => setAdding(false)}
+        title="New status"
+        submitLabel="Add status"
+        placeholder="In review"
+        onSubmit={(label) => createStatus.mutateAsync({ label, category: newCategory })}
+      >
+        <Select
+          label="Kind"
+          description={KIND_MEANINGS[newCategory]}
+          data={CATEGORY_OPTIONS}
+          value={newCategory}
+          onChange={(value) => value && setNewCategory(value as StatusCategory)}
+          allowDeselect={false}
+          comboboxProps={{ withinPortal: true }}
+        />
+      </NameModal>
 
       <MoveTasksModal
         status={deleting}

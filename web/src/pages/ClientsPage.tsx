@@ -39,7 +39,7 @@ export function ClientsPage() {
   );
 
   return (
-    <Stack maw={1100}>
+    <Stack>
       <Group justify="space-between">
         <Title order={2}>Clients</Title>
         <Group gap="sm">
@@ -116,9 +116,9 @@ function ClientSection({
   return (
     <Stack gap="xs">
       <Group gap="xs">
-        <ColorSwatch color={colorCss(color)} size={12} />
-        <Title order={4}>{title}</Title>
-        <Text c="dimmed" size="sm">
+        <ColorSwatch color={colorCss(color)} size={14} />
+        <Title order={3}>{title}</Title>
+        <Text c="dimmed" size="md">
           {clients.length}
         </Text>
       </Group>
