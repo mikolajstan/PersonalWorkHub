@@ -1,6 +1,6 @@
 import { Textarea, type TextareaProps } from "@mantine/core";
 import { IconPencil } from "@tabler/icons-react";
-import { useRef } from "react";
+import { useRef, type CSSProperties } from "react";
 import { useDraft } from "../lib/useDraft";
 import classes from "./inline-edit.module.css";
 
@@ -10,6 +10,10 @@ interface EditableTextProps extends Omit<TextareaProps, "value" | "onChange" | "
   onSave: (value: string) => unknown;
   /** Font size of the text, e.g. a page title. */
   fontSize?: string;
+  /** Font weight: bold (600) for titles and names, 400 for plain text such as a checklist step. */
+  fontWeight?: number;
+  /** More style for the text itself, e.g. struck through for a ticked step. */
+  inputStyle?: CSSProperties;
 }
 
 /**
@@ -22,7 +26,14 @@ interface EditableTextProps extends Omit<TextareaProps, "value" | "onChange" | "
  * A small pencil at its end shows it can be edited (clearer under the pointer, gone while typing);
  * it's outlined in the app's colour while editing.
  */
-export function EditableText({ value, onSave, fontSize, ...props }: EditableTextProps) {
+export function EditableText({
+  value,
+  onSave,
+  fontSize,
+  fontWeight = 600,
+  inputStyle,
+  ...props
+}: EditableTextProps) {
   const [draft, setDraft] = useDraft(value);
   // Escape leaves the field without saving. A ref (not state) because the blur that follows
   // runs straight away, before React re-renders with new state.
@@ -35,7 +46,14 @@ export function EditableText({ value, onSave, fontSize, ...props }: EditableText
       autosize
       minRows={1}
       styles={{
-        input: { fontWeight: 600, fontSize, lineHeight: 1.3, minHeight: 0, paddingBlock: 2 },
+        input: {
+          fontWeight,
+          fontSize,
+          lineHeight: 1.3,
+          minHeight: 0,
+          paddingBlock: 2,
+          ...inputStyle,
+        },
       }}
       {...inlinePencil}
       {...props}

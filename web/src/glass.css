@@ -20,6 +20,7 @@
   --glass-rim: rgba(255, 255, 255, 0.6);
   --glass-edge: rgba(255, 255, 255, 0.95);
   --glass-line: rgba(20, 30, 60, 0.1);
+  --glass-hover-edge: rgba(20, 30, 60, 0.2);
   --glass-shadow: 0 10px 36px rgba(30, 45, 90, 0.1), 0 1px 3px rgba(30, 45, 90, 0.06);
   --glass-blur: blur(28px) saturate(180%);
   --glass-active: rgba(255, 255, 255, 0.85);
@@ -45,6 +46,7 @@
   --glass-rim: rgba(255, 255, 255, 0.1);
   --glass-edge: rgba(255, 255, 255, 0.2);
   --glass-line: rgba(255, 255, 255, 0.09);
+  --glass-hover-edge: rgba(255, 255, 255, 0.25);
   --glass-shadow: 0 16px 44px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.3);
 
   --glass-active: rgba(255, 255, 255, 0.12);
@@ -208,28 +210,30 @@
 /*
  * Text edited in place (a task's title, a note's label, a checklist step, names in Settings):
  * the classic look gives it a thin box (inline-edit.module.css), which looks heavy on glass. Here
- * it reads as plain text until the pointer is over it: then a soft frosted patch shows that it can
- * be edited, and while you type it gets a ring in the app's colour.
+ * it reads as plain text with a small pencil at its end; with the pointer over it, a rounded
+ * outline shows the field (no fill), and while you type it gets a ring in the app's colour.
  */
 :root[data-theme="glass"] [data-variant="unstyled"] :is(input, textarea) {
   border-color: transparent;
   border-radius: 10px;
   background-color: transparent;
 }
-:root[data-theme="glass"] [data-variant="unstyled"]:hover :is(input, textarea),
-:root[data-theme="glass"] [data-variant="unstyled"] :is(input, textarea):focus {
-  background-color: var(--glass-field);
+:root[data-theme="glass"] [data-variant="unstyled"]:hover :is(input, textarea) {
+  border-color: var(--glass-hover-edge);
 }
 :root[data-theme="glass"] [data-variant="unstyled"] :is(input, textarea):focus {
+  background-color: var(--glass-field);
   border-color: var(--mantine-primary-color-filled);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--mantine-primary-color-filled) 25%, transparent);
 }
 
-/* Lists that open from a field (the options of a select) are nearly solid: they often open over
-   other fields, whose labels would show through. */
+/* Lists that open from a field (the options of a select, the hours of a time, the date reels) are
+   nearly solid: they often open over other fields, whose labels would show through. */
 :root[data-theme="glass"]
   :is(
     .mantine-Combobox-dropdown,
+    .mantine-TimePicker-dropdown,
+    .workhub-solid-dropdown,
     .mantine-Select-dropdown,
     .mantine-MultiSelect-dropdown,
     .mantine-Autocomplete-dropdown,

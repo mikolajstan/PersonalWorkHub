@@ -10,6 +10,17 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 0.26.2 (2026-12-20)
+
+### Changed
+
+- **Add time by hand starts at the hour you're in**: from its full hour to now (at 19:50, 19:00 to 19:50), or the whole hour before in the first quarter of an hour (at 20:05, 19:00 to 20:00), since time can't end in the future. Before, the times started empty, which Safari showed as 12:30 PM.
+- **24-hour times and DD-MM-YYYY dates in the time form.** The times no longer follow the browser's AM/PM, and their clock lists hours and minutes (5 apart) to pick from. The day is picked on three reels, day, month and year, turned by scrolling or clicking, with Yesterday and Today buttons.
+- **The time form takes two rows**: the day and the times, then the note across the whole width.
+- **Fields edited in place no longer fill with colour under the pointer**: their rounded outline gets a little stronger instead, and the pencil says they can be edited.
+- **Long checklist steps wrap onto more lines**, so a whole step can be read without clicking in and scrolling. The box for a new step wraps too.
+- In the Liquid Glass look, the lists of hours and the date reels are solid, like the options of a select.
+
 ## 0.26.1 (2026-12-20)
 
 ### Changed

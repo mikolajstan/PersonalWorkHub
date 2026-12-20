@@ -1,15 +1,14 @@
-import { Checkbox, CloseButton, Group, Stack, TextInput } from "@mantine/core";
+import { Checkbox, CloseButton, Group, Stack } from "@mantine/core";
 import type { ChecklistItem } from "@workhub/shared";
 import {
   useAddChecklistItem,
   useDeleteChecklistItem,
   useUpdateChecklistItem,
 } from "../../api/tasks";
-import { useDraft } from "../../lib/useDraft";
-import classes from "../inline-edit.module.css";
-import { inlinePencil } from "../EditableText";
+import { EditableText } from "../EditableText";
 import { droppedPosition, SortableList } from "../SortableList";
 import { AddStepButton } from "./AddStepButton";
+import { KEEP_PANEL_ON_ESCAPE } from "./keepPanel";
 
 /** A task's checklist: steps to tick, rename, remove, add and drag into another order. */
 export function ChecklistEditor({ taskId, items }: { taskId: number; items: ChecklistItem[] }) {
@@ -33,45 +32,42 @@ export function ChecklistEditor({ taskId, items }: { taskId: number; items: Chec
   );
 }
 
+/**
+ * One step: its box to tick, its text edited in place, and a button to remove it. A long step wraps
+ * onto more lines, so the whole of it can be read without clicking in and scrolling.
+ */
 function ChecklistLine({ item }: { item: ChecklistItem }) {
   const updateItem = useUpdateChecklistItem();
   const deleteItem = useDeleteChecklistItem();
-  const [draft, setDraft] = useDraft(item.text);
-
-  function saveText() {
-    const trimmed = draft.trim();
-    if (!trimmed) setDraft(item.text);
-    else if (trimmed !== item.text) updateItem.mutate({ id: item.id, text: trimmed });
-  }
 
   return (
-    <Group gap="xs" wrap="nowrap">
+    <Group gap="xs" wrap="nowrap" align="flex-start">
       <Checkbox
+        mt={4}
         checked={item.done}
         onChange={(event) => updateItem.mutate({ id: item.id, done: event.currentTarget.checked })}
         aria-label={item.done ? "Untick step" : "Tick step"}
       />
-      <TextInput
-        variant="unstyled"
-        classNames={{ wrapper: classes.inline }}
+      <EditableText
         size="sm"
         style={{ flex: 1 }}
-        styles={{
-          input: {
-            textDecoration: item.done ? "line-through" : undefined,
-            color: item.done ? "var(--mantine-color-dimmed)" : undefined,
-          },
+        fontWeight={400}
+        inputStyle={{
+          paddingBlock: 4,
+          textDecoration: item.done ? "line-through" : undefined,
+          color: item.done ? "var(--mantine-color-dimmed)" : undefined,
         }}
-        value={draft}
-        onChange={(event) => setDraft(event.currentTarget.value)}
-        onBlur={saveText}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") event.currentTarget.blur();
-        }}
+        value={item.text}
+        onSave={(text) => updateItem.mutateAsync({ id: item.id, text })}
         aria-label="Checklist step"
-        {...inlinePencil}
+        {...KEEP_PANEL_ON_ESCAPE}
       />
-      <CloseButton size="sm" onClick={() => deleteItem.mutate(item.id)} aria-label="Remove step" />
+      <CloseButton
+        mt={2}
+        size="sm"
+        onClick={() => deleteItem.mutate(item.id)}
+        aria-label="Remove step"
+      />
     </Group>
   );
 }

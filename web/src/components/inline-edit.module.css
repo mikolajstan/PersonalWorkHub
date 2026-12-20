@@ -1,8 +1,9 @@
 /*
  * Text that can be edited in place (EditableText, a checklist step): a Mantine input in its
  * "unstyled" variant, which would look like plain text. So that it reads as a field, it has a thin,
- * light, slightly rounded border all the time, a light background when the pointer is over it,
- * and an outline in the app's colour while you type in it.
+ * light, slightly rounded border all the time, which gets a little darker when the pointer is over
+ * it (no fill, the pencil at its end already says it can be edited), and an outline in the app's
+ * colour while you type in it.
  *
  * Put the class on the input's wrapper (classNames={{ wrapper: classes.inline }}). Mantine sets
  * these variables on the same element, hence the longer selectors that win over its own.
@@ -34,14 +35,12 @@
   --input-bd-focus: var(--mantine-primary-color-filled);
 }
 
-[data-mantine-color-scheme] .inline.inline[data-variant="unstyled"]:hover {
-  --input-bd: var(--mantine-color-default-border);
-  --input-bg: var(--mantine-color-default-hover);
+[data-mantine-color-scheme="light"] .inline.inline[data-variant="unstyled"]:hover {
+  --input-bd: var(--mantine-color-gray-5);
 }
 
-/* While typing, a plain field: no hover tint behind the text. */
-[data-mantine-color-scheme] .inline.inline[data-variant="unstyled"]:focus-within {
-  --input-bg: var(--mantine-color-body);
+[data-mantine-color-scheme="dark"] .inline.inline[data-variant="unstyled"]:hover {
+  --input-bd: var(--mantine-color-dark-2);
 }
 
 /* The pencil at the end of the field: says "editable" at a glance without shouting. */

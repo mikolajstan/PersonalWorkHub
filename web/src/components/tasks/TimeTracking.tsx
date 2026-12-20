@@ -9,7 +9,7 @@ import {
   TextInput,
   Tooltip,
 } from "@mantine/core";
-import { DatePickerInput, TimeInput } from "@mantine/dates";
+import { TimePicker } from "@mantine/dates";
 import { IconPencil, IconPlus, IconRobot, IconTrash } from "@tabler/icons-react";
 import { formatDuration, secondsBetween, type TaskDetail, type TimeEntry } from "@workhub/shared";
 import dayjs from "dayjs";
@@ -18,6 +18,7 @@ import { undoDelete } from "../../api/notifications";
 import { useAddTimeEntry, useDeleteTimeEntry, useUpdateTimeEntry } from "../../api/tasks";
 import { formatClock, todayDate } from "../../lib/format";
 import { useNow } from "../../lib/useNow";
+import { DateReel } from "../DateReel";
 import { notifyDeleted } from "../notifyDeleted";
 import { KEEP_PANEL_ON_ESCAPE } from "./keepPanel";
 import { useExpandAll } from "./expandAll";
@@ -189,9 +190,29 @@ function EntryLine({ entry, now, first }: { entry: TimeEntry; now: Date; first: 
 }
 
 /**
+ * Where a new stretch of work starts and ends at first: the hour we are in, from its full hour to
+ * now (to the 5 minutes), since time can't end in the future. In the first quarter of an hour,
+ * the whole hour before it, which has just ended.
+ */
+export function defaultTimes(now = dayjs()): { day: string; from: string; to: string } {
+  const hour = now.startOf("hour");
+  if (now.minute() < 15) {
+    const start = hour.subtract(1, "hour");
+    return {
+      day: start.format("YYYY-MM-DD"),
+      from: start.format("HH:mm"),
+      to: hour.format("HH:mm"),
+    };
+  }
+  const end = now.minute(now.minute() - (now.minute() % 5));
+  return { day: hour.format("YYYY-MM-DD"), from: hour.format("HH:mm"), to: end.format("HH:mm") };
+}
+
+/**
  * A stretch of work as a day, a start and an end time, and a note: a new one (no `entry`), or one
- * to correct. An end earlier than the start is on the next day. A running timer has no end yet:
- * only its start and note can be changed.
+ * to correct. Times are 24-hour, the day is picked on reels and shown as DD-MM-YYYY. An end earlier
+ * than the start is on the next day. A running timer has no end yet: only its start and note can
+ * be changed.
  */
 function EntryForm({
   taskId,
@@ -205,11 +226,18 @@ function EntryForm({
   const addEntry = useAddTimeEntry();
   const updateEntry = useUpdateTimeEntry();
   const running = entry !== undefined && entry.endedAt === null;
-  const [day, setDay] = useState<string | null>(
-    entry ? dayjs(entry.startedAt).format("YYYY-MM-DD") : todayDate(),
+  const [start] = useState(() =>
+    entry
+      ? {
+          day: dayjs(entry.startedAt).format("YYYY-MM-DD"),
+          from: dayjs(entry.startedAt).format("HH:mm"),
+          to: entry.endedAt ? dayjs(entry.endedAt).format("HH:mm") : "",
+        }
+      : defaultTimes(),
   );
-  const [from, setFrom] = useState(entry ? dayjs(entry.startedAt).format("HH:mm") : "");
-  const [to, setTo] = useState(entry?.endedAt ? dayjs(entry.endedAt).format("HH:mm") : "");
+  const [day, setDay] = useState(start.day);
+  const [from, setFrom] = useState(start.from);
+  const [to, setTo] = useState(start.to);
   const [note, setNote] = useState(entry?.note ?? "");
   const [error, setError] = useState<string | null>(null);
 
@@ -243,46 +271,31 @@ function EntryForm({
     if (event.key === "Escape") onDone();
   };
   const field = { size: "xs" as const, onKeyDown: keys, ...KEEP_PANEL_ON_ESCAPE };
+  /** 24-hour times; the clock button opens lists of hours and minutes (5 apart) to pick from. */
+  const time = { format: "24h" as const, withDropdown: true, minutesStep: 5, w: 100 };
 
   return (
     <Stack gap={6}>
       <Group gap="xs" align="flex-end" wrap="wrap">
-        <DatePickerInput
-          size="xs"
-          label="Day"
-          valueFormat="D MMM YYYY"
-          value={day}
-          onChange={setDay}
-          w={130}
-          maxDate={todayDate()}
-        />
-        <TimeInput
+        <DateReel label="Day" value={day} onChange={setDay} maxDate={todayDate()} w={130} />
+        <TimePicker
           {...field}
+          {...time}
           label="From"
           value={from}
-          onChange={(event) => setFrom(event.currentTarget.value)}
-          w={100}
-          data-autofocus
+          onChange={setFrom}
+          hoursInputProps={{ "data-autofocus": true }}
         />
-        {!running && (
-          <TimeInput
-            {...field}
-            label="To"
-            value={to}
-            onChange={(event) => setTo(event.currentTarget.value)}
-            w={100}
-          />
-        )}
-        <TextInput
-          {...field}
-          label="What did you do?"
-          placeholder="Optional"
-          maxLength={500}
-          value={note}
-          onChange={(event) => setNote(event.currentTarget.value)}
-          style={{ flex: 1, minWidth: 180 }}
-        />
+        {!running && <TimePicker {...field} {...time} label="To" value={to} onChange={setTo} />}
       </Group>
+      <TextInput
+        {...field}
+        label="What did you do?"
+        placeholder="Optional"
+        maxLength={500}
+        value={note}
+        onChange={(event) => setNote(event.currentTarget.value)}
+      />
       <Group gap="xs">
         <Button size="xs" onClick={save} loading={addEntry.isPending || updateEntry.isPending}>
           {entry ? "Save" : "Add"}
