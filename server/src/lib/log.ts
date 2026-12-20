@@ -143,7 +143,7 @@ function write(entryLevel: EntryLevel, kind: LogKind, message: string, error?: u
 
   const print = entryLevel === "error" || entryLevel === "warn" ? console.error : console.log;
   print(
-    useColor()
+    colorWanted()
       ? `${styleText("dim", stamp)} ${styleText(COLORS[entryLevel], label)} ${styleText("bold", kindLabel)} ${message}${detail}`
       : `${stamp} ${label} ${kindLabel} ${message}${detail}`,
   );
@@ -154,7 +154,7 @@ function write(entryLevel: EntryLevel, kind: LogKind, message: string, error?: u
  * Colour only when the output is a terminal, unless NO_COLOR asks for none or FORCE_COLOR asks
  * for it anyway (npm run dev's concurrently sets FORCE_COLOR, as it passes the output on).
  */
-function useColor(): boolean {
+function colorWanted(): boolean {
   if (process.env.NO_COLOR) return false;
   if (process.env.FORCE_COLOR !== undefined) return process.env.FORCE_COLOR !== "0";
   return process.stdout.isTTY === true;

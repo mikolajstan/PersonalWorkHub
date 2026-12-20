@@ -7,7 +7,7 @@ type Rgb = [number, number, number];
 
 /** "#3a7bd5" → [58, 123, 213]. Also takes the short form, "#fff". */
 export function hexToRgb(hex: string): Rgb {
-  const digits = hex.length === 4 ? [...hex.slice(1)].map((d) => d + d).join("") : hex.slice(1);
+  const digits = hex.length === 4 ? hex.slice(1).replace(/./g, (d) => d + d) : hex.slice(1);
   const value = Number.parseInt(digits, 16);
   return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
 }

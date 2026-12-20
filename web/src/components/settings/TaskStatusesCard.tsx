@@ -40,7 +40,7 @@ import {
   type StatusCategory,
   type TaskStatusDefinition,
 } from "@workhub/shared";
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   useCreateTaskStatus,
@@ -141,16 +141,18 @@ export function TaskStatusesCard() {
   const [deleting, setDeleting] = useState<TaskStatusDefinition | null>(null);
   const [dragged, setDragged] = useState<TaskStatusDefinition | null>(null);
   const [overKind, setOverKind] = useState<StatusCategory | null>(null);
-  // The order just dropped, shown until the list comes back from the server.
-  const [dropped, setDropped] = useState<TaskStatusDefinition[] | null>(null);
+  // The order just dropped, shown until the list comes back from the server (a new list.data).
+  const [dropped, setDropped] = useState<{
+    from: TaskStatusDefinition[] | undefined;
+    statuses: TaskStatusDefinition[];
+  } | null>(null);
   const list = useTaskStatusList();
   const createStatus = useCreateTaskStatus();
   const updateStatus = useUpdateTaskStatus();
   const retireStatus = useRetireTaskStatus();
   const restoreStatus = useRestoreTaskStatus();
-  useEffect(() => setDropped(null), [list.data]);
 
-  const all = dropped ?? list.data ?? [];
+  const all = (dropped?.from === list.data ? dropped?.statuses : undefined) ?? list.data ?? [];
   const active = all.filter((status) => !status.deletedAt);
   const shown = showDeleted ? all : active;
   const ofKind = (category: StatusCategory) =>
@@ -209,7 +211,7 @@ export function TaskStatusesCard() {
       return [...rows.slice(0, index), moved, ...rows.slice(index)];
     });
     const ordered = kinds.flat().map((other, index) => ({ ...other, position: index + 1 }));
-    setDropped(ordered);
+    setDropped({ from: list.data, statuses: ordered });
     for (const next of ordered) {
       const before = all.find((other) => other.id === next.id)!;
       const kindChanged = next.category !== before.category;

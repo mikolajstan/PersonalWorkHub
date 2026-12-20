@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, isNotNull, lt, lte, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNotNull, lt, lte, sql, type SQL } from "drizzle-orm";
 import { OPEN_STATUS_CATEGORIES, type Dashboard, type DashboardGroup } from "@workhub/shared";
 import type { DbOrTx } from "../db";
 import { clients, tasks } from "../db/schema";

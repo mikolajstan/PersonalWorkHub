@@ -21,7 +21,7 @@ import { notifications } from "@mantine/notifications";
 import { moveTask, type Task } from "@workhub/shared";
 import type { ComponentProps, HTMLAttributes, SyntheticEvent } from "react";
 import classes from "./TaskList.module.css";
-import { TaskRow, type RowDrag } from "./TaskRow";
+import { TaskRow } from "./TaskRow";
 
 type RowProps = Omit<ComponentProps<typeof TaskRow>, "task" | "drag">;
 

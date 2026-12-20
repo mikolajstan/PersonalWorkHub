@@ -18,7 +18,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { IconGripVertical } from "@tabler/icons-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 interface SortableListProps<T extends { id: number }> {
   items: T[];
@@ -57,14 +57,16 @@ export function SortableList<T extends { id: number }>({
   gap = 6,
   gripTop,
 }: SortableListProps<T>) {
-  const [dropped, setDropped] = useState<number[] | null>(null);
-  // Once the items come back in another order (the saved one), the list follows them again.
+  // The order just dropped, kept with the order the items had then: once they come back in
+  // another order (the saved one), the list follows them again.
   const order = items.map((item) => item.id).join(",");
-  useEffect(() => setDropped(null), [order]);
+  const [dropped, setDropped] = useState<{ from: string; ids: number[] } | null>(null);
   const byId = new Map(items.map((item) => [item.id, item]));
   const shown =
-    dropped && dropped.length === items.length && dropped.every((id) => byId.has(id))
-      ? dropped.map((id) => byId.get(id)!)
+    dropped?.from === order &&
+    dropped.ids.length === items.length &&
+    dropped.ids.every((id) => byId.has(id))
+      ? dropped.ids.map((id) => byId.get(id)!)
       : items;
 
   const sensors = useSensors(
@@ -78,7 +80,7 @@ export function SortableList<T extends { id: number }>({
     const to = shown.findIndex((item) => item.id === over.id);
     if (from === -1 || to === -1) return;
     const next = arrayMove(shown, from, to);
-    setDropped(next.map((item) => item.id));
+    setDropped({ from: order, ids: next.map((item) => item.id) });
     onReorder(next, shown[from]!);
   }
 

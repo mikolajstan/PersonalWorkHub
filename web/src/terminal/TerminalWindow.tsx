@@ -96,7 +96,9 @@ export default function TerminalWindow({
   const running = terminals.sessions.filter((session) => session.running).length;
   const noTerminal = terminals.connection === "open" && terminals.sessions.length === 0;
 
-  // A terminal opened (or you switched to another): the new chat panel has done its job.
+  // A terminal opened (or you switched to another): the new chat panel has done its job. The
+  // terminal opens when the server says so, over the socket, hence an effect.
+  // oxlint-disable-next-line react/set-state-in-effect
   useEffect(() => setStarting(false), [terminals.activeId]);
 
   // The folders of the open terminals become suggestions for the next new chat.
@@ -109,6 +111,7 @@ export default function TerminalWindow({
 
   // The latest place, for saving it when a drag or resize ends.
   const rectRef = useRef(rect);
+  // oxlint-disable-next-line react/refs -- read only by the drag handlers, never while rendering
   rectRef.current = rect;
 
   // Resizing from an edge or a corner (the handles along the window's border).

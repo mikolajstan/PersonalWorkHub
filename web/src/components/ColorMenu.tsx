@@ -1,5 +1,5 @@
 import { ColorSwatch, Popover, UnstyledButton } from "@mantine/core";
-import { isPaletteColor, type Color } from "@workhub/shared";
+import { isPaletteColor } from "@workhub/shared";
 import { useState } from "react";
 import { colorCss } from "../lib/colors";
 import { ColorChooser, type ColorChooserProps } from "./ColorChooser";

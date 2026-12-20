@@ -10,6 +10,35 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 0.29.0 (2026-12-20)
+
+### Added
+
+- **Smoke tests in a real browser** (`npm run test:e2e`, with [Playwright](https://playwright.dev)): every page opens without errors, a task is added from the New task panel, its timer starts and stops with a note, and on a wide window the task panel sits beside the list and switches tasks. They start their own server on port 4330 with an empty in-memory database, so they never touch your data. CI runs them in Chromium on Linux, and keeps the report when one fails. To run them on your computer, install the browser once with `npx playwright install chromium`.
+
+## 0.28.0 (2026-12-20)
+
+### Added
+
+- **The task panel sits beside the page on a wide window** (from 1,400 px), option A from the mock-ups. The page stays usable next to it: clicking another task shows that one in the panel, and the list marks which task is open. Drag the panel's left edge to make it wider or narrower (420 to 900 px, and never so wide that the page gets narrower than 520 px); the width is remembered in this browser, and a double-click on the edge goes back to 560 px. The × or Escape closes it, and the page takes the whole width again. On a narrower window, and on a phone, the panel still opens over the page. It works on every page, and in Liquid Glass it floats like the side menu.
+
+## 0.27.0 (2026-12-20)
+
+Batch 2 from the polish and ideas brief, toward 1.0.
+
+### Changed
+
+- **Pages load when you first open them.** Only the Tasks page comes with the app's main script. Clients, a client, a project, the Dashboard, Settings, the change log and the terminal page are each a file of their own, loaded the first time you open them. The script loaded at start shrank from 1.36 MB to 0.77 MB (all the code still adds up the same).
+- **`npm start` builds the web app only when its code changed.** It keeps a fingerprint of the code it was built from (`web/dist/.build-fingerprint`) and skips the build when nothing changed, so a restart takes a moment instead of a build. `npm run build` still always builds.
+
+### Added
+
+- **`npm run lint`**, with [oxlint](https://oxc.rs): it catches likely bugs, including the React hooks rules (a hook called conditionally, an effect missing a dependency). CI runs it too. It's oxlint rather than ESLint because ESLint's TypeScript support doesn't work with TypeScript 7 yet.
+
+### Fixed
+
+- What the first run of the linter found: unused imports and a parameter, a server log helper named like a React hook (`useColor`, now `colorWanted`), and two lists (drag to reorder, task statuses) that reset their dropped order from an effect, which now just compare with the order they were dropped from.
+
 ## 0.26.5 (2026-12-20)
 
 ### Changed

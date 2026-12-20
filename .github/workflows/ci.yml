@@ -1,5 +1,6 @@
-# Runs on every push and pull request: install, type-check, test and build,
-# on Linux and on Windows, so the app keeps working for colleagues on Windows.
+# Runs on every push and pull request: install, format and lint checks, type-check, test and build,
+# on Linux and on Windows, so the app keeps working for colleagues on Windows. Then the smoke tests
+# click through the app in a browser (Chromium on Linux).
 name: CI
 
 on:
@@ -23,6 +24,27 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run format:check
+      - run: npm run lint
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+  e2e:
+    name: Smoke tests in a browser
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      # What the browser saw, when a test failed: the report with screenshots and traces.
+      - uses: actions/upload-artifact@v5
+        if: failure()
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 14
