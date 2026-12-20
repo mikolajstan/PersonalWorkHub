@@ -10,6 +10,13 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 0.24.1 (2026-12-20)
+
+### Changed
+
+- **The task panel in a new order.** Under the title and status, one line sums up the details: client and project, priority, due date, alert, tags, and marks for a CRM link and an agent. Click it to open the eight fields in place. Then come three sections that fold under their titles: **Subtasks**, **Checklist, notes and time** (in that order), and **History**, which starts folded. Which sections are open is remembered in this browser.
+- **Notes and time entries are shortened.** A note entry longer than about four lines fades out, with _Show more_. A time entry's note stays on one line, and the whole note shows on hover. Only the latest 5 time entries show, then _Show all_. _Expand all_ on the section shows everything in full.
+
 ## 0.24.0 (2026-12-20)
 
 Batch 1 of the December review: polish before the pre-release.

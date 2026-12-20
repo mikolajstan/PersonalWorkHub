@@ -1,4 +1,14 @@
-import { ActionIcon, Button, Group, Paper, Stack, Text, TextInput, Tooltip } from "@mantine/core";
+import {
+  ActionIcon,
+  Anchor,
+  Button,
+  Group,
+  Paper,
+  Stack,
+  Text,
+  TextInput,
+  Tooltip,
+} from "@mantine/core";
 import { DatePickerInput, TimeInput } from "@mantine/dates";
 import { IconPencil, IconPlus, IconRobot, IconTrash } from "@tabler/icons-react";
 import { formatDuration, secondsBetween, type TaskDetail, type TimeEntry } from "@workhub/shared";
@@ -10,6 +20,7 @@ import { formatClock, todayDate } from "../../lib/format";
 import { useNow } from "../../lib/useNow";
 import { notifyDeleted } from "../notifyDeleted";
 import { KEEP_PANEL_ON_ESCAPE } from "./keepPanel";
+import { useExpandAll } from "./expandAll";
 import { TimerButton } from "./TimerButton";
 
 /**
@@ -28,6 +39,12 @@ export function TimeTracking({ task }: { task: TaskDetail }) {
     0,
   );
   const total = task.trackedSeconds + running;
+  // The latest few entries, newest first, unless Show all or the panel's Expand all.
+  const expandAll = useExpandAll();
+  const [showAll, setShowAll] = useState(false);
+  const all = expandAll || showAll || task.timeEntries.length <= ENTRIES_SHOWN_AT_FIRST + 1;
+  const shownEntries = all ? task.timeEntries : task.timeEntries.slice(0, ENTRIES_SHOWN_AT_FIRST);
+  const hiddenEntries = task.timeEntries.length - shownEntries.length;
 
   return (
     <Stack gap="xs">
@@ -46,11 +63,16 @@ export function TimeTracking({ task }: { task: TaskDetail }) {
       {task.timeEntries.length > 0 && (
         <Paper withBorder radius="md" p={0}>
           <Stack gap={0}>
-            {task.timeEntries.map((entry, index) => (
+            {shownEntries.map((entry, index) => (
               <EntryLine key={entry.id} entry={entry} now={now} first={index === 0} />
             ))}
           </Stack>
         </Paper>
+      )}
+      {hiddenEntries > 0 && (
+        <Anchor component="button" size="xs" w="fit-content" onClick={() => setShowAll(true)}>
+          Show all, {hiddenEntries} older {hiddenEntries === 1 ? "entry" : "entries"}
+        </Anchor>
       )}
 
       {adding ? (
@@ -70,7 +92,11 @@ export function TimeTracking({ task }: { task: TaskDetail }) {
   );
 }
 
+/** How many time entries a task shows before Show all. */
+const ENTRIES_SHOWN_AT_FIRST = 5;
+
 function EntryLine({ entry, now, first }: { entry: TimeEntry; now: Date; first: boolean }) {
+  const expandAll = useExpandAll();
   const deleteEntry = useDeleteTimeEntry();
   const [editing, setEditing] = useState(false);
   const running = entry.endedAt === null;
@@ -115,13 +141,22 @@ function EntryLine({ entry, now, first }: { entry: TimeEntry; now: Date; first: 
       >
         {running ? formatClock(seconds) : formatDuration(seconds)}
       </Text>
-      <Text size="sm" style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
-        {entry.note ?? (
-          <Text span c="dimmed" size="sm">
-            No note
+      {entry.note === null ? (
+        <Text size="sm" c="dimmed" style={{ flex: 1, minWidth: 0 }}>
+          No note
+        </Text>
+      ) : expandAll ? (
+        <Text size="sm" style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
+          {entry.note}
+        </Text>
+      ) : (
+        // One line; the whole note on hover.
+        <Tooltip label={entry.note} multiline maw={360} openDelay={300} withArrow>
+          <Text size="sm" truncate style={{ flex: 1, minWidth: 0 }}>
+            {entry.note}
           </Text>
-        )}
-      </Text>
+        </Tooltip>
+      )}
       <Group gap={2} wrap="nowrap" style={{ flexShrink: 0 }}>
         {entry.agent && (
           <Tooltip label={`Tracked by ${entry.agent}`}>

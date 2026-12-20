@@ -1,0 +1,16 @@
+.summary {
+  border-radius: var(--mantine-radius-sm);
+  padding: 4px 6px;
+  margin-inline: -6px;
+}
+.summary:hover {
+  background-color: var(--mantine-color-default-hover);
+}
+
+.chevron {
+  flex-shrink: 0;
+  transition: transform 150ms ease;
+}
+.chevron[data-open] {
+  transform: rotate(90deg);
+}

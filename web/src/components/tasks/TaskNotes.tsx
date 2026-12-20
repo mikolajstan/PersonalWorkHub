@@ -23,6 +23,7 @@ import {
 import { undoDelete } from "../../api/notifications";
 import { formatDateTime, fromNow } from "../../lib/format";
 import { EditableText } from "../EditableText";
+import { Shortened } from "./expandAll";
 import { Markdown } from "../Markdown";
 import { notifyDeleted } from "../notifyDeleted";
 import { KEEP_PANEL_ON_ESCAPE } from "./keepPanel";
@@ -343,7 +344,9 @@ function Entry({ entry }: { entry: TaskNoteEntry }) {
           </Group>
         </Stack>
       ) : (
-        <Markdown>{entry.body}</Markdown>
+        <Shortened>
+          <Markdown>{entry.body}</Markdown>
+        </Shortened>
       )}
     </Stack>
   );
