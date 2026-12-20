@@ -42,6 +42,7 @@ import { NameModal } from "../components/NameModal";
 import { NewGroupModal } from "../components/clients/NewGroupModal";
 import { ApiDocsCard } from "../components/settings/ApiDocsCard";
 import { AgentGuidelinesCard } from "../components/settings/AgentGuidelinesCard";
+import { BackupsCard } from "../components/settings/BackupsCard";
 import { ChangeLogCard } from "../components/settings/ChangeLogCard";
 import { ListCard, ListRow } from "../components/settings/ListCard";
 import { droppedPosition, SortableList } from "../components/SortableList";
@@ -110,6 +111,7 @@ export function SettingsPage() {
               <NotificationsCard />
               <ModulesCard />
             </SimpleGrid>
+            <BackupsCard />
             <ServerLogCard />
             <ChangeLogCard />
             <ApiDocsCard />

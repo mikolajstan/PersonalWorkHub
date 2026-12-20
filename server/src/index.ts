@@ -6,6 +6,7 @@ import { loadConfig, loadEnvFile } from "./config";
 import { openDatabase } from "./db";
 import { copyLiveIntoDev } from "./db/copy";
 import { log, logError, setLogRetentionDays, startLogFiles, stopLogFiles } from "./lib/log";
+import { startDailyBackups } from "./services/backups";
 import { getSettings } from "./services/settings";
 import { attachTerminalSocket } from "./terminal/socket";
 
@@ -20,9 +21,21 @@ const copiedLive =
   !existsSync(config.databasePath) &&
   existsSync(config.liveDatabasePath);
 if (copiedLive) await copyLiveIntoDev(config);
-const { db, sqlite } = openDatabase(config.databasePath);
+const { db, sqlite } = openDatabase(config.databasePath, {
+  backupDir: config.backupDir,
+});
 const { logRetentionDays } = getSettings(db);
 setLogRetentionDays(logRetentionDays);
+// A copy every day, for the live database only: dev data is a copy already, and "Back up now"
+// in Settings still works there.
+const stopBackups =
+  config.database === "live" && config.backupDir
+    ? startDailyBackups(
+        sqlite,
+        { dir: config.backupDir, databaseFile: config.databasePath },
+        () => getSettings(db).backupRetentionDays,
+      )
+    : null;
 const terminal = createTerminalManager(config);
 const app = createApp({ db, config, terminal });
 
@@ -56,6 +69,14 @@ const server = app.listen(config.port, config.host, (error) => {
   } else if (existsSync(path.join(config.webDistDir, "index.html"))) {
     log("server", `Built app:    ${url}`);
   }
+  if (config.backupDir) {
+    log(
+      "server",
+      `Backups:      ${config.backupDir} (kept ${getSettings(db).backupRetentionDays} days, changed in Settings)`,
+    );
+  } else {
+    log("server", `Backups:      off`);
+  }
   if (config.logDir) {
     log(
       "server",
@@ -75,6 +96,7 @@ void terminal.reconnect();
 
 // Close the database cleanly when the server is stopped (Ctrl+C, or tsx restarting it).
 function shutdown(): void {
+  stopBackups?.();
   terminal.close();
   server.close();
   sqlite.close();

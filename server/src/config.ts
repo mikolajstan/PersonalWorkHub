@@ -42,6 +42,12 @@ export interface Config {
    * are kept is a setting (Settings, or logRetentionDays in /api/settings).
    */
   logDir: string | null;
+  /**
+   * Folder for the database backups, or null when backups are off: BACKUP_DIR is empty, or the
+   * database is a throwaway one in memory. How many days are kept is a setting (Settings, or
+   * backupRetentionDays in /api/settings).
+   */
+  backupDir: string | null;
   terminal: TerminalConfig;
 }
 
@@ -106,6 +112,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     version: readVersion(),
     logLevel: parseLogLevel(env.LOG_LEVEL),
     logDir: env.LOG_DIR === "" ? null : path.resolve(ROOT_DIR, env.LOG_DIR ?? "data/logs"),
+    backupDir:
+      env.BACKUP_DIR === "" || (development ? devDatabasePath : liveDatabasePath) === ":memory:"
+        ? null
+        : path.resolve(ROOT_DIR, env.BACKUP_DIR ?? "data/backups"),
     terminal: terminalConfig(env, development ? "dev" : "live", port),
   };
 }
