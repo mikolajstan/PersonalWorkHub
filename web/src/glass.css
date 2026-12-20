@@ -1,0 +1,203 @@
+/*
+ * The Liquid Glass look (Settings > App > Look). Every rule starts with :root[data-theme="glass"],
+ * so nothing here applies to the classic look.
+ *
+ * How it works: the page gets a soft coloured background, and the panels on top of it (top bar,
+ * side menu, cards, menus, side panels) are half see-through and blur what's behind them
+ * (backdrop-filter), with a thin bright rim and a light top edge, like frosted glass.
+ * The colours and blur are variables, so light and dark only swap the variables.
+ */
+
+:root[data-theme="glass"] {
+  --glass-wall: #e8edf7;
+  --glass-blob-1: #9ccaff;
+  --glass-blob-2: #ffcfb0;
+  --glass-blob-3: #a6e6d3;
+  --glass-blob-4: #d9c7ff;
+  --glass-panel: rgba(255, 255, 255, 0.55);
+  --glass-panel-strong: rgba(255, 255, 255, 0.78);
+  --glass-field: rgba(255, 255, 255, 0.6);
+  --glass-rim: rgba(255, 255, 255, 0.6);
+  --glass-edge: rgba(255, 255, 255, 0.95);
+  --glass-line: rgba(20, 30, 60, 0.1);
+  --glass-shadow: 0 10px 36px rgba(30, 45, 90, 0.1), 0 1px 3px rgba(30, 45, 90, 0.06);
+  --glass-blur: blur(28px) saturate(180%);
+  --glass-active: rgba(255, 255, 255, 0.85);
+
+  /* Mantine's own colours, so every component picks the glass up. */
+  --mantine-color-body: var(--glass-panel-strong);
+  --mantine-color-default: var(--glass-field);
+  --mantine-color-default-hover: rgba(255, 255, 255, 0.85);
+  --mantine-color-default-border: var(--glass-line);
+  --app-shell-border-color: transparent;
+}
+
+:root[data-theme="glass"][data-mantine-color-scheme="dark"] {
+  --glass-wall: #0a0c16;
+  --glass-blob-1: #1d4aa8;
+  --glass-blob-2: #6c2a62;
+  --glass-blob-3: #0d5e52;
+  --glass-blob-4: #43299a;
+  --glass-panel: rgba(36, 40, 58, 0.5);
+  --glass-panel-strong: rgba(30, 34, 50, 0.82);
+  --glass-field: rgba(255, 255, 255, 0.07);
+  --glass-rim: rgba(255, 255, 255, 0.1);
+  --glass-edge: rgba(255, 255, 255, 0.2);
+  --glass-line: rgba(255, 255, 255, 0.09);
+  --glass-shadow: 0 16px 44px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.3);
+
+  --glass-active: rgba(255, 255, 255, 0.12);
+
+  --mantine-color-default-hover: rgba(255, 255, 255, 0.12);
+}
+
+/* The background: a plain colour with four large soft colour patches, fixed behind everything. */
+:root[data-theme="glass"] body {
+  background: var(--glass-wall);
+}
+:root[data-theme="glass"] body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(40vmax 40vmax at 8% 4%, var(--glass-blob-1), transparent 70%),
+    radial-gradient(34vmax 34vmax at 96% 22%, var(--glass-blob-2), transparent 70%),
+    radial-gradient(38vmax 38vmax at 42% 108%, var(--glass-blob-3), transparent 70%),
+    radial-gradient(28vmax 28vmax at 60% 30%, var(--glass-blob-4), transparent 70%);
+  opacity: 0.9;
+}
+
+/* The glass itself, shared by every panel. */
+:root[data-theme="glass"]
+  :is(
+    .mantine-AppShell-header,
+    .mantine-AppShell-navbar,
+    .mantine-Card-root,
+    .mantine-Paper-root[data-with-border],
+    .mantine-Popover-dropdown,
+    .mantine-Modal-content,
+    .mantine-Drawer-content,
+    .mantine-Notification-root
+  ) {
+  background-color: var(--glass-panel);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-rim);
+  box-shadow:
+    inset 0 1px 0 var(--glass-edge),
+    var(--glass-shadow);
+}
+
+/* Things that float over other content are less see-through, so their text stays easy to read. */
+:root[data-theme="glass"]
+  :is(
+    .mantine-Popover-dropdown,
+    .mantine-Modal-content,
+    .mantine-Drawer-content,
+    .mantine-Notification-root
+  ) {
+  background-color: var(--glass-panel-strong);
+}
+
+/* On wider screens the top bar floats as a rounded bar, and the side menu as a rounded column
+   below it. On a phone they stay at the edges, where the menu slides in over the page. */
+@media (min-width: 48em) {
+  :root[data-theme="glass"] .mantine-AppShell-header {
+    inset-inline: 12px;
+    top: 10px;
+    border-radius: 22px;
+  }
+  :root[data-theme="glass"] .mantine-AppShell-navbar {
+    top: calc(var(--app-shell-header-offset, 0rem) + 22px);
+    height: calc(100dvh - var(--app-shell-header-offset, 0rem) - 34px);
+    inset-inline-start: 12px;
+    border-radius: 24px;
+  }
+  :root[data-theme="glass"] .mantine-AppShell-main {
+    padding-top: calc(var(--app-shell-header-offset, 0rem) + var(--app-shell-padding) + 22px);
+    padding-inline-start: calc(
+      var(--app-shell-navbar-offset, 0rem) + var(--app-shell-padding) + 18px
+    );
+  }
+}
+@media (max-width: 47.99em) {
+  :root[data-theme="glass"] :is(.mantine-AppShell-header, .mantine-AppShell-navbar) {
+    border-width: 0;
+  }
+}
+
+/* The task side panel floats as a rounded sheet, away from the window's edges. */
+:root[data-theme="glass"] .mantine-Drawer-inner {
+  padding: 12px;
+}
+:root[data-theme="glass"] .mantine-Drawer-content {
+  border-radius: 26px;
+}
+:root[data-theme="glass"] .mantine-Drawer-header {
+  background-color: transparent;
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+
+/* Cards: rounder, and their bordered rows and sections sit on a lighter layer of glass. */
+:root[data-theme="glass"] .mantine-Card-root {
+  border-radius: 24px;
+}
+:root[data-theme="glass"] .mantine-Card-root[data-with-border] {
+  border-color: var(--glass-rim);
+}
+
+/* The menu's links: rounded, the current page as a lighter pill. */
+:root[data-theme="glass"] .mantine-NavLink-root {
+  border-radius: 14px;
+  margin-bottom: 2px;
+}
+:root[data-theme="glass"] .mantine-NavLink-root[data-active] {
+  background-color: var(--glass-active);
+  box-shadow: inset 0 1px 0 var(--glass-edge);
+}
+
+/* Fields: frosted, with no hard grey line. */
+:root[data-theme="glass"] .mantine-Input-wrapper[data-variant="default"] {
+  --input-bg: var(--glass-field);
+  --input-bd: var(--glass-line);
+}
+
+/* Switches like Open / Today / Done: a glass track with a raised, bright thumb. */
+:root[data-theme="glass"] .mantine-SegmentedControl-root {
+  background-color: var(--glass-field);
+  box-shadow: inset 0 0 0 1px var(--glass-line);
+}
+:root[data-theme="glass"] .mantine-SegmentedControl-indicator {
+  background-color: var(--glass-panel-strong);
+  box-shadow:
+    inset 0 1px 0 var(--glass-edge),
+    0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+/* Default buttons: glass pills. Filled buttons (New task) get a soft glow in their colour. */
+:root[data-theme="glass"]
+  :is(.mantine-Button-root, .mantine-ActionIcon-root)[data-variant="default"] {
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: inset 0 1px 0 var(--glass-edge);
+}
+:root[data-theme="glass"] .mantine-Button-root[data-variant="filled"] {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 6px 18px
+      color-mix(in srgb, var(--button-bg, var(--mantine-primary-color-filled)) 35%, transparent);
+}
+
+/* Tags and statuses: pills. */
+:root[data-theme="glass"] .mantine-Badge-root {
+  border-radius: 999px;
+}
+
+/* The page behind a modal: dimmed and blurred rather than just dimmed. */
+:root[data-theme="glass"] .mantine-Overlay-root {
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
