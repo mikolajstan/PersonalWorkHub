@@ -11,7 +11,7 @@ import {
   Text,
   Title,
 } from "@mantine/core";
-import { IconPlus, IconSettings } from "@tabler/icons-react";
+import { IconBuildingCommunity, IconPlus, IconSettings } from "@tabler/icons-react";
 import type { Client, Color } from "@workhub/shared";
 import { useState } from "react";
 import { Link } from "react-router";
@@ -39,7 +39,7 @@ export function ClientsPage() {
   );
 
   return (
-    <Stack maw={1100}>
+    <Stack>
       <Group justify="space-between">
         <Title order={2}>Clients</Title>
         <Group gap="sm">
@@ -110,37 +110,55 @@ function ClientSection({
   /** False for the "No group" section. */
   grouped?: boolean;
 }) {
-  // The group's own client comes first; the others follow by name, as the API sorts them.
-  const sorted = [...clients].sort((a, b) => Number(b.builtIn) - Number(a.builtIn));
+  // The group's own client (Netivo (internal)) comes first, framed in the group's colour, so it
+  // reads as the group itself rather than one more client. The others follow by name, as the API
+  // sorts them.
+  const own = clients.filter((client) => client.builtIn);
+  const others = clients.filter((client) => !client.builtIn);
+  const groupColor = colorCss(color);
 
   return (
     <Stack gap="xs">
       <Group gap="xs">
-        <ColorSwatch color={colorCss(color)} size={12} />
-        <Title order={4}>{title}</Title>
-        <Text c="dimmed" size="sm">
-          {clients.length}
+        <ColorSwatch color={colorCss(color)} size={14} />
+        <Title order={3}>{title}</Title>
+        <Text c="dimmed" size="md">
+          {others.length}
         </Text>
       </Group>
-      {clients.length === 0 ? (
+      {others.length === 0 && own.length === 0 ? (
         <Text size="sm" c="dimmed">
           No clients in this group yet.
         </Text>
       ) : (
         <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing="sm">
-          {sorted.map((client) => (
+          {[...own, ...others].map((client) => (
             <Card
               key={client.id}
               component={Link}
               to={`/clients/${client.id}`}
               withBorder
               padding="sm"
-              style={{ opacity: client.deletedAt ? 0.6 : 1 }}
+              style={{
+                opacity: client.deletedAt ? 0.6 : 1,
+                ...(client.builtIn && grouped
+                  ? {
+                      borderColor: groupColor,
+                      borderWidth: 2,
+                      boxShadow: `0 0 0 3px color-mix(in srgb, ${groupColor} 18%, transparent)`,
+                    }
+                  : {}),
+              }}
             >
               <Group justify="space-between" wrap="nowrap">
-                <Text fw={600} truncate>
-                  {client.name}
-                </Text>
+                <Group gap={6} wrap="nowrap" style={{ minWidth: 0 }}>
+                  {client.builtIn && (
+                    <IconBuildingCommunity size={16} color={groupColor} style={{ flexShrink: 0 }} />
+                  )}
+                  <Text fw={600} truncate>
+                    {client.name}
+                  </Text>
+                </Group>
                 {client.deletedAt && (
                   <Badge size="xs" color="gray">
                     Deleted

@@ -148,6 +148,10 @@ function keyFromLabel(db: DbOrTx, label: string): string {
   return key;
 }
 
+/** Whether a status of this category counts for stuck unless told otherwise. */
+const stuckByDefault = (category: StatusCategory) =>
+  category === "in_progress" || category === "waiting";
+
 const builtInColor = (category: StatusCategory): Color =>
   BUILT_IN_STATUSES.find((status) => status.category === category)!.color as Color;
 
@@ -169,7 +173,7 @@ export function createTaskStatus(db: Db, input: TaskStatusCreate): TaskStatusDef
         color: input.color ?? builtInColor(input.category),
         category: input.category,
         position: input.position ?? (last ?? 0) + 1,
-        countsForStuck: input.countsForStuck ?? ["in_progress", "waiting"].includes(input.category),
+        countsForStuck: input.countsForStuck ?? stuckByDefault(input.category),
       })
       .returning()
       .get();
@@ -229,7 +233,13 @@ export function updateTaskStatus(
         color: input.color,
         category: input.category,
         position: input.position,
-        countsForStuck: input.countsForStuck,
+        // A status moved to another category takes that category's usual stuck mark, unless the
+        // request says otherwise: Done or To do don't count for stuck, In progress and Waiting do.
+        countsForStuck:
+          input.countsForStuck ??
+          (input.category !== undefined && input.category !== row.category
+            ? stuckByDefault(input.category)
+            : undefined),
         isDefault: input.isDefault,
         updatedAt: now,
       })

@@ -1,8 +1,6 @@
 import {
-  ActionIcon,
   Button,
   Card,
-  Code,
   Group,
   NumberInput,
   SimpleGrid,
@@ -19,8 +17,6 @@ import {
   IconBellOff,
   IconApps,
   IconChecklist,
-  IconChevronDown,
-  IconChevronUp,
   IconUsers,
 } from "@tabler/icons-react";
 // The shared `Group` type is renamed here, because Mantine also has a <Group> component.
@@ -35,21 +31,20 @@ import {
 import { useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
 import { useDraft } from "../lib/useDraft";
-import {
-  useCreateGroup,
-  useGroups,
-  useReorderGroups,
-  useSetGroupDeleted,
-  useUpdateGroup,
-} from "../api/groups";
+import { useGroups, useReorderGroups, useSetGroupDeleted, useUpdateGroup } from "../api/groups";
 import { useSettings, useUpdateSettings } from "../api/settings";
 import { useCreateTag, useSetTagDeleted, useTags, useUpdateTag } from "../api/tags";
 import { useNotificationPermission } from "../alerts/useNotificationPermission";
 import { useGroupsLookingLike, useLookAlikeGroups } from "../components/dashboard/chartColors";
 import { notifyDeleted } from "../components/notifyDeleted";
+import { HelpTip } from "../components/HelpTip";
+import { NameModal } from "../components/NameModal";
+import { NewGroupModal } from "../components/clients/NewGroupModal";
+import { ApiDocsCard } from "../components/settings/ApiDocsCard";
 import { AgentGuidelinesCard } from "../components/settings/AgentGuidelinesCard";
 import { ChangeLogCard } from "../components/settings/ChangeLogCard";
 import { ListCard, ListRow } from "../components/settings/ListCard";
+import { droppedPosition, SortableList } from "../components/SortableList";
 import { LookCard } from "../components/settings/LookCard";
 import { ModulesCard } from "../components/settings/ModulesCard";
 import { TaskStatusesCard } from "../components/settings/TaskStatusesCard";
@@ -81,7 +76,7 @@ export function SettingsPage() {
   }
 
   return (
-    <Stack maw={1100}>
+    <Stack>
       <Title order={2}>Settings</Title>
       <Tabs value={tab} onChange={openTab} keepMounted={false}>
         <Tabs.List mb="lg">
@@ -117,6 +112,7 @@ export function SettingsPage() {
             </SimpleGrid>
             <ServerLogCard />
             <ChangeLogCard />
+            <ApiDocsCard />
             {/* Last, as it's long. */}
             <AgentGuidelinesCard />
           </Stack>
@@ -143,11 +139,15 @@ function StuckTasksCard() {
 
   return (
     <Card withBorder padding="md">
-      <Title order={4}>Stuck tasks</Title>
+      <Group gap={4}>
+        <Title order={4}>Stuck tasks</Title>
+        <HelpTip>
+          Only statuses marked with the hourglass under Task statuses count (at first In progress
+          and Waiting). Stuck tasks get a red badge, and have their own view on the Tasks page.
+        </HelpTip>
+      </Group>
       <Text size="sm" c="dimmed" mt={4} mb="sm">
-        A task counts as stuck when it stays this many days without a status change in a status
-        marked with the hourglass under Task statuses (at first In progress and Waiting). Stuck
-        tasks get a red badge, and have their own view on the Tasks page.
+        Days without a status change before a task counts as stuck.
       </Text>
       {settings.data ? (
         <NumberInput
@@ -191,16 +191,20 @@ function ServerLogCard() {
 
   return (
     <Card withBorder padding="md">
-      <Title order={4}>Server log</Title>
+      <Group gap={4}>
+        <Title order={4}>Server log</Title>
+        <HelpTip>
+          In the terminal where the server runs, and in one file per day in data/logs.
+        </HelpTip>
+      </Group>
       <Text size="sm" c="dimmed" mt={4} mb="sm">
-        The server writes a line for each request from the app and for each change to a task: in the
-        terminal where it runs, and in one file per day in <Code>data/logs</Code>.
+        A line for every change and every refused request.
       </Text>
       {settings.data ? (
         <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="lg">
           <NumberInput
             label="Days to keep log files"
-            description="Older files are deleted, today's included in the count. Lowering it deletes them right away."
+            description="Lowering it deletes older files right away."
             maw={260}
             min={LOG_RETENTION_DAYS_MIN}
             max={LOG_RETENTION_DAYS_MAX}
@@ -215,7 +219,7 @@ function ServerLogCard() {
           />
           <Switch
             label="Show debug entries"
-            description="The log always has every change, and every request that was refused or failed. Debug adds each request that went fine (the app's health checks too), with its time, size and who sent it, and what each change sent. Use it to look into a problem. It turns off again when the server restarts, unless LOG_LEVEL=debug is in .env."
+            description="Every request, to look into a problem. Off again after a restart, unless LOG_LEVEL=debug is in .env."
             checked={level === "debug"}
             onChange={(event) =>
               updateSettings.mutate({ logLevel: event.currentTarget.checked ? "debug" : "info" })
@@ -291,12 +295,22 @@ function NotificationsCard() {
   );
 }
 
+/**
+ * The whole order after the shown items were reordered: hidden ones (deleted groups) stay in
+ * their places, and the shown ones fill the other places in their new order.
+ */
+function keepHiddenInPlace<T>(all: T[], shown: T[], reordered: T[]): T[] {
+  const visible = new Set(shown);
+  const queue = [...reordered];
+  return all.map((item) => (visible.has(item) ? queue.shift()! : item));
+}
+
 function GroupsCard() {
   const [showDeleted, setShowDeleted] = useState(false);
+  const [adding, setAdding] = useState(false);
   // Deleted groups are always loaded, even when hidden, so that moving a group keeps them in
   // their place in the order.
   const groups = useGroups({ includeDeleted: true });
-  const createGroup = useCreateGroup();
   const updateGroup = useUpdateGroup();
   const setDeleted = useSetGroupDeleted();
   const reorder = useReorderGroups();
@@ -308,95 +322,82 @@ function GroupsCard() {
   const lookAlikes = useLookAlikeGroups(active);
   const lookingLike = useGroupsLookingLike(active);
 
-  /** Swaps a group with the one shown above (-1) or below (+1) it, then saves the new order. */
-  function move(group: ClientGroup, direction: -1 | 1) {
-    const neighbour = shown[shown.indexOf(group) + direction];
-    if (!neighbour) return;
-    const order = [...all];
-    order[all.indexOf(group)] = neighbour;
-    order[all.indexOf(neighbour)] = group;
-    reorder.mutate(order);
+  /** Saves the order shown after a drag. Hidden (deleted) groups keep their places. */
+  function reorderShown(next: ClientGroup[]) {
+    reorder.mutate(keepHiddenInPlace(all, shown, next));
   }
 
   const restore = (group: ClientGroup) => setDeleted.mutate({ id: group.id, deleted: false });
 
   return (
-    <ListCard
-      title="Groups"
-      description="Where your work comes from. Each client belongs to one group, and the dashboard splits your work by group. Every group also has its own client, like Netivo (internal), for work for the group itself. Deleting a group deletes its own client with it; its other clients show under No group until you restore it."
-      loading={!groups.data}
-      emptyText="No groups. Add one below."
-      showDeleted={showDeleted}
-      onShowDeletedChange={setShowDeleted}
-      addPlaceholder="Add a group and press Enter"
-      onAdd={(name) => createGroup.mutateAsync({ name })}
-      notice={
-        lookAlikes.length > 0 && (
-          <Group gap={6} wrap="nowrap" align="flex-start" mt={4}>
-            <IconAlertTriangle
-              size={16}
-              color="var(--mantine-color-yellow-filled)"
-              style={{ flexShrink: 0, marginTop: 2 }}
-            />
-            <Text size="sm">
-              On the dashboard, {lookAlikeSentence(lookAlikes.map(([a, b]) => [a.name, b.name]))}.
-              Pick a more different colour for one of them.
-            </Text>
-          </Group>
-        )
-      }
-    >
-      {shown.map((group, index) => (
-        <ListRow
-          key={group.id}
-          name={group.name}
-          color={group.color}
-          deleted={Boolean(group.deletedAt)}
-          onRename={(name) => updateGroup.mutateAsync({ id: group.id, name })}
-          onColorChange={(color) => updateGroup.mutate({ id: group.id, color })}
-          warnColor={(color) => groupColorWarning(lookingLike(color, group.id))}
-          onDelete={() =>
-            setDeleted.mutate(
-              { id: group.id, deleted: true },
-              { onSuccess: () => notifyDeleted(`Group "${group.name}"`, () => restore(group)) },
-            )
-          }
-          onRestore={() => restore(group)}
-        >
-          {!group.deletedAt && (
-            <Group gap={0} wrap="nowrap">
-              {/* The first group can't go up, nor the last down: their button is hidden, but
-                  keeps its space so the buttons stay lined up. */}
-              <ActionIcon
-                variant="subtle"
-                color="gray"
-                disabled={reorder.isPending}
-                style={{ visibility: index === 0 ? "hidden" : undefined }}
-                onClick={() => move(group, -1)}
-                aria-label={`Move ${group.name} up`}
-              >
-                <IconChevronUp size={16} />
-              </ActionIcon>
-              <ActionIcon
-                variant="subtle"
-                color="gray"
-                disabled={reorder.isPending}
-                style={{ visibility: index === shown.length - 1 ? "hidden" : undefined }}
-                onClick={() => move(group, 1)}
-                aria-label={`Move ${group.name} down`}
-              >
-                <IconChevronDown size={16} />
-              </ActionIcon>
+    <>
+      <ListCard
+        title="Groups"
+        description="Where your work comes from. The dashboard splits your work by group."
+        help="Each client belongs to one group. Every group also has its own client, like Netivo (internal), for work for the group itself. Deleting a group deletes its own client with it; its other clients show under No group until you restore it."
+        loading={!groups.data}
+        emptyText="No groups yet."
+        showDeleted={showDeleted}
+        onShowDeletedChange={setShowDeleted}
+        addLabel="Add group"
+        onAddClick={() => setAdding(true)}
+        notice={
+          lookAlikes.length > 0 && (
+            <Group gap={6} wrap="nowrap" align="flex-start" mt={4}>
+              <IconAlertTriangle
+                size={16}
+                color="var(--mantine-color-yellow-filled)"
+                style={{ flexShrink: 0, marginTop: 2 }}
+              />
+              <Text size="sm">
+                On the dashboard, {lookAlikeSentence(lookAlikes.map(([a, b]) => [a.name, b.name]))}.
+                Pick a more different colour for one of them.
+              </Text>
             </Group>
-          )}
-        </ListRow>
-      ))}
-    </ListCard>
+          )
+        }
+      >
+        {shown.length > 0
+          ? [
+              <SortableList
+                key="groups"
+                items={shown}
+                onReorder={reorderShown}
+                locked={(group) => Boolean(group.deletedAt)}
+                gripLabel={(group) => `Drag ${group.name} to reorder it`}
+              >
+                {(group) => (
+                  <ListRow
+                    name={group.name}
+                    color={group.color}
+                    deleted={Boolean(group.deletedAt)}
+                    onRename={(name) => updateGroup.mutateAsync({ id: group.id, name })}
+                    onColorChange={(color) => updateGroup.mutate({ id: group.id, color })}
+                    warnColor={(color) => groupColorWarning(lookingLike(color, group.id))}
+                    onDelete={() =>
+                      setDeleted.mutate(
+                        { id: group.id, deleted: true },
+                        {
+                          onSuccess: () =>
+                            notifyDeleted(`Group "${group.name}"`, () => restore(group)),
+                        },
+                      )
+                    }
+                    onRestore={() => restore(group)}
+                  />
+                )}
+              </SortableList>,
+            ]
+          : []}
+      </ListCard>
+      <NewGroupModal opened={adding} onClose={() => setAdding(false)} />
+    </>
   );
 }
 
 function TagsCard() {
   const [showDeleted, setShowDeleted] = useState(false);
+  const [adding, setAdding] = useState(false);
   const tags = useTags({ includeDeleted: showDeleted });
   const createTag = useCreateTag();
   const updateTag = useUpdateTag();
@@ -405,37 +406,64 @@ function TagsCard() {
   const restore = (tag: Tag) => setDeleted.mutate({ id: tag.id, deleted: false });
 
   return (
-    <ListCard
-      title="Tags"
-      description="Free labels for tasks, for anything groups and projects don't cover. You can also type new tags straight into a task. A deleted tag disappears from its tasks until you restore it."
-      loading={!tags.data}
-      emptyText="No tags yet. Add one below, or type one into a task's Tags field."
-      showDeleted={showDeleted}
-      onShowDeletedChange={setShowDeleted}
-      addPlaceholder="Add a tag and press Enter"
-      onAdd={(name) => createTag.mutateAsync({ name })}
-    >
-      {tags.data?.map((tag) => (
-        <ListRow
-          key={tag.id}
-          name={tag.name}
-          color={tag.color}
-          deleted={Boolean(tag.deletedAt)}
-          onRename={(name) => updateTag.mutateAsync({ id: tag.id, name })}
-          onColorChange={(color) => updateTag.mutate({ id: tag.id, color })}
-          onDelete={() =>
-            setDeleted.mutate(
-              { id: tag.id, deleted: true },
-              { onSuccess: () => notifyDeleted(`Tag "${tag.name}"`, () => restore(tag)) },
-            )
-          }
-          onRestore={() => restore(tag)}
-        >
-          <Text size="xs" c="dimmed" style={{ flexShrink: 0 }}>
-            {tag.taskCount} {tag.taskCount === 1 ? "task" : "tasks"}
-          </Text>
-        </ListRow>
-      ))}
-    </ListCard>
+    <>
+      <ListCard
+        title="Tags"
+        description="Free labels for tasks, for anything groups and projects don't cover."
+        help="You can also type new tags straight into a task. A deleted tag disappears from its tasks until you restore it."
+        loading={!tags.data}
+        emptyText="No tags yet."
+        showDeleted={showDeleted}
+        onShowDeletedChange={setShowDeleted}
+        addLabel="Add tag"
+        onAddClick={() => setAdding(true)}
+      >
+        {tags.data?.length
+          ? [
+              <SortableList
+                key="tags"
+                items={tags.data}
+                onReorder={(items, tag) =>
+                  updateTag.mutate({ id: tag.id, position: droppedPosition(items, tag) })
+                }
+                locked={(tag) => Boolean(tag.deletedAt)}
+                gripLabel={(tag) => `Drag ${tag.name} to reorder it`}
+              >
+                {(tag) => (
+                  <ListRow
+                    name={tag.name}
+                    color={tag.color}
+                    deleted={Boolean(tag.deletedAt)}
+                    onRename={(name) => updateTag.mutateAsync({ id: tag.id, name })}
+                    onColorChange={(color) => updateTag.mutate({ id: tag.id, color })}
+                    onDelete={() =>
+                      setDeleted.mutate(
+                        { id: tag.id, deleted: true },
+                        {
+                          onSuccess: () => notifyDeleted(`Tag "${tag.name}"`, () => restore(tag)),
+                        },
+                      )
+                    }
+                    onRestore={() => restore(tag)}
+                  >
+                    {/* A fixed width, so "1 task" and "12 tasks" leave every name field as wide. */}
+                    <Text size="xs" c="dimmed" w={56} ta="right" style={{ flexShrink: 0 }}>
+                      {tag.taskCount} {tag.taskCount === 1 ? "task" : "tasks"}
+                    </Text>
+                  </ListRow>
+                )}
+              </SortableList>,
+            ]
+          : []}
+      </ListCard>
+      <NameModal
+        opened={adding}
+        onClose={() => setAdding(false)}
+        title="New tag"
+        submitLabel="Add tag"
+        placeholder="SEO"
+        onSubmit={(name) => createTag.mutateAsync({ name })}
+      />
+    </>
   );
 }

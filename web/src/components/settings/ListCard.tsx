@@ -9,54 +9,48 @@ import {
   Stack,
   Switch,
   Text,
-  TextInput,
   Title,
   Tooltip,
 } from "@mantine/core";
 import { IconArrowBackUp, IconPlus, IconTrash } from "@tabler/icons-react";
 import type { Color } from "@workhub/shared";
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { colorCss } from "../../lib/colors";
 import { ColorMenu } from "../ColorMenu";
 import { EditableText } from "../EditableText";
+import { HelpTip } from "../HelpTip";
 
 // The building blocks of Settings' list cards (groups, tags, task statuses).
 
 export interface ListCardProps {
   title: string;
+  /** One line under the title. */
   description: string;
+  /** The longer explanation, behind an "i" next to the title. */
+  help?: ReactNode;
   loading: boolean;
   emptyText: string;
   showDeleted: boolean;
   onShowDeletedChange: (showDeleted: boolean) => void;
-  addPlaceholder: string;
-  /** Creates an item with this name. The box empties once the API has saved it. */
-  onAdd: (name: string) => Promise<unknown>;
+  /** The add button's words, e.g. "Add tag". */
+  addLabel: string;
+  /** Opens the pop-up that adds an item. */
+  onAddClick: () => void;
   /** Shown under the rows, e.g. a warning about them. */
   notice?: ReactNode;
-  /** Shown next to the add box, e.g. a choice that goes with the new item. */
-  addExtra?: ReactNode;
   /** The rows. */
   children: ReactNode[] | undefined;
 }
 
-/** A card listing editable items (groups or tags), with a box to add one. */
+/** A card listing editable items (groups, tags or statuses), with a button to add one. */
 export function ListCard(props: ListCardProps) {
-  const [name, setName] = useState("");
-
-  function add() {
-    const trimmed = name.trim();
-    if (!trimmed) return;
-    props.onAdd(trimmed).then(
-      () => setName(""),
-      () => {}, // Keep what was typed. The reason is already shown as a notification.
-    );
-  }
-
   return (
     <Card withBorder padding="md">
       <Group justify="space-between">
-        <Title order={4}>{props.title}</Title>
+        <Group gap={4}>
+          <Title order={4}>{props.title}</Title>
+          {props.help && <HelpTip>{props.help}</HelpTip>}
+        </Group>
         <Switch
           size="xs"
           label="Show deleted"
@@ -78,21 +72,16 @@ export function ListCard(props: ListCardProps) {
           </Text>
         )}
         {props.notice}
-        <Group gap="xs" mt={4} wrap="nowrap">
-          <TextInput
-            size="xs"
-            style={{ flex: 1 }}
-            placeholder={props.addPlaceholder}
-            leftSection={<IconPlus size={14} />}
-            value={name}
-            onChange={(event) => setName(event.currentTarget.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") add();
-            }}
-            aria-label={props.addPlaceholder}
-          />
-          {props.addExtra}
-        </Group>
+        <Button
+          mt={4}
+          size="xs"
+          variant="light"
+          w="fit-content"
+          leftSection={<IconPlus size={14} />}
+          onClick={props.onAddClick}
+        >
+          {props.addLabel}
+        </Button>
       </Stack>
     </Card>
   );

@@ -1,6 +1,7 @@
 import {
   ActionIcon,
   Button,
+  Divider,
   Group,
   Paper,
   Stack,
@@ -23,6 +24,8 @@ import {
 import { undoDelete } from "../../api/notifications";
 import { formatDateTime, fromNow } from "../../lib/format";
 import { EditableText } from "../EditableText";
+import { droppedPosition, SortableList } from "../SortableList";
+import { Shortened } from "./expandAll";
 import { Markdown } from "../Markdown";
 import { notifyDeleted } from "../notifyDeleted";
 import { KEEP_PANEL_ON_ESCAPE } from "./keepPanel";
@@ -47,12 +50,20 @@ function editKeys(save: () => void, cancel: () => void) {
  */
 export function TaskNotes({ taskId, notes }: { taskId: number; notes: TaskNote[] }) {
   const [adding, setAdding] = useState(false);
+  const updateNote = useUpdateNote();
 
   return (
     <Stack gap="sm">
-      {notes.map((note) => (
-        <NoteCard key={note.id} note={note} />
-      ))}
+      <SortableList
+        items={notes}
+        gap="var(--mantine-spacing-sm)"
+        onReorder={(next, note) =>
+          updateNote.mutate({ id: note.id, position: droppedPosition(next, note) })
+        }
+        gripLabel={(note) => `Drag the note "${note.label}" to reorder it`}
+      >
+        {(note) => <NoteCard note={note} />}
+      </SortableList>
       {adding ? (
         <NewNoteForm taskId={taskId} onDone={() => setAdding(false)} />
       ) : (
@@ -242,8 +253,8 @@ function NoteCard({ note }: { note: TaskNote }) {
         )}
 
         <Stack gap="sm">
-          {note.entries.map((entry) => (
-            <Entry key={entry.id} entry={entry} />
+          {note.entries.map((entry, index) => (
+            <Entry key={entry.id} entry={entry} last={index === note.entries.length - 1} />
           ))}
         </Stack>
       </Stack>
@@ -251,7 +262,8 @@ function NoteCard({ note }: { note: TaskNote }) {
   );
 }
 
-function Entry({ entry }: { entry: TaskNoteEntry }) {
+/** One dated entry of a note; a thin line parts it from the next one (`last` has none). */
+function Entry({ entry, last }: { entry: TaskNoteEntry; last: boolean }) {
   const updateEntry = useUpdateNoteEntry();
   const setDeleted = useSetNoteEntryDeleted();
   const [editing, setEditing] = useState(false);
@@ -343,8 +355,11 @@ function Entry({ entry }: { entry: TaskNoteEntry }) {
           </Group>
         </Stack>
       ) : (
-        <Markdown>{entry.body}</Markdown>
+        <Shortened divider={!last}>
+          <Markdown>{entry.body}</Markdown>
+        </Shortened>
       )}
+      {editing && !last && <Divider mt={6} />}
     </Stack>
   );
 }

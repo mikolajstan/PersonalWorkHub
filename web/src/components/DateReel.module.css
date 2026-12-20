@@ -1,0 +1,59 @@
+/*
+ * The date reels: three columns five lines high, side by side. Each scrolls a line at a time
+ * (scroll snapping), with two empty lines' worth of padding above and below so the first and last
+ * lines can reach the middle. The band across the middle marks the chosen line; lines further
+ * from it fade out, like a wheel turning away.
+ */
+.reels {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1.3fr 1.3fr;
+  height: 160px;
+}
+
+.band {
+  position: absolute;
+  inset-inline: 0;
+  top: 64px;
+  height: 32px;
+  border-radius: var(--mantine-radius-md);
+  background-color: var(--mantine-color-default-hover);
+  pointer-events: none;
+}
+
+.reel {
+  position: relative;
+  height: 160px;
+  overflow-y: auto;
+  scroll-snap-type: y mandatory;
+  padding-block: 64px;
+  scrollbar-width: none;
+  mask-image: linear-gradient(to bottom, transparent, black 35%, black 65%, transparent);
+  outline: none;
+}
+
+.reel::-webkit-scrollbar {
+  display: none;
+}
+
+.reel:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--mantine-primary-color-filled);
+  border-radius: var(--mantine-radius-md);
+}
+
+.item {
+  height: 32px;
+  line-height: 32px;
+  text-align: center;
+  scroll-snap-align: center;
+  font-size: var(--mantine-font-size-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--mantine-color-dimmed);
+  cursor: pointer;
+  user-select: none;
+}
+
+.item[data-selected] {
+  color: var(--mantine-color-text);
+  font-weight: 600;
+}

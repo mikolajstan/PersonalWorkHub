@@ -1,5 +1,15 @@
-import { ActionIcon, Button, Group, Paper, Stack, Text, TextInput, Tooltip } from "@mantine/core";
-import { DatePickerInput, TimeInput } from "@mantine/dates";
+import {
+  ActionIcon,
+  Anchor,
+  Button,
+  Group,
+  Paper,
+  Stack,
+  Text,
+  TextInput,
+  Tooltip,
+} from "@mantine/core";
+import { TimePicker } from "@mantine/dates";
 import { IconPencil, IconPlus, IconRobot, IconTrash } from "@tabler/icons-react";
 import { formatDuration, secondsBetween, type TaskDetail, type TimeEntry } from "@workhub/shared";
 import dayjs from "dayjs";
@@ -8,8 +18,10 @@ import { undoDelete } from "../../api/notifications";
 import { useAddTimeEntry, useDeleteTimeEntry, useUpdateTimeEntry } from "../../api/tasks";
 import { formatClock, todayDate } from "../../lib/format";
 import { useNow } from "../../lib/useNow";
+import { DateReel } from "../DateReel";
 import { notifyDeleted } from "../notifyDeleted";
 import { KEEP_PANEL_ON_ESCAPE } from "./keepPanel";
+import { useExpandAll } from "./expandAll";
 import { TimerButton } from "./TimerButton";
 
 /**
@@ -28,6 +40,12 @@ export function TimeTracking({ task }: { task: TaskDetail }) {
     0,
   );
   const total = task.trackedSeconds + running;
+  // The latest few entries, newest first, unless Show all or the panel's Expand all.
+  const expandAll = useExpandAll();
+  const [showAll, setShowAll] = useState(false);
+  const all = expandAll || showAll || task.timeEntries.length <= ENTRIES_SHOWN_AT_FIRST + 1;
+  const shownEntries = all ? task.timeEntries : task.timeEntries.slice(0, ENTRIES_SHOWN_AT_FIRST);
+  const hiddenEntries = task.timeEntries.length - shownEntries.length;
 
   return (
     <Stack gap="xs">
@@ -46,11 +64,16 @@ export function TimeTracking({ task }: { task: TaskDetail }) {
       {task.timeEntries.length > 0 && (
         <Paper withBorder radius="md" p={0}>
           <Stack gap={0}>
-            {task.timeEntries.map((entry, index) => (
+            {shownEntries.map((entry, index) => (
               <EntryLine key={entry.id} entry={entry} now={now} first={index === 0} />
             ))}
           </Stack>
         </Paper>
+      )}
+      {hiddenEntries > 0 && (
+        <Anchor component="button" size="xs" w="fit-content" onClick={() => setShowAll(true)}>
+          Show all, {hiddenEntries} older {hiddenEntries === 1 ? "entry" : "entries"}
+        </Anchor>
       )}
 
       {adding ? (
@@ -70,7 +93,11 @@ export function TimeTracking({ task }: { task: TaskDetail }) {
   );
 }
 
+/** How many time entries a task shows before Show all. */
+const ENTRIES_SHOWN_AT_FIRST = 5;
+
 function EntryLine({ entry, now, first }: { entry: TimeEntry; now: Date; first: boolean }) {
+  const expandAll = useExpandAll();
   const deleteEntry = useDeleteTimeEntry();
   const [editing, setEditing] = useState(false);
   const running = entry.endedAt === null;
@@ -115,13 +142,22 @@ function EntryLine({ entry, now, first }: { entry: TimeEntry; now: Date; first: 
       >
         {running ? formatClock(seconds) : formatDuration(seconds)}
       </Text>
-      <Text size="sm" style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
-        {entry.note ?? (
-          <Text span c="dimmed" size="sm">
-            No note
+      {entry.note === null ? (
+        <Text size="sm" c="dimmed" style={{ flex: 1, minWidth: 0 }}>
+          No note
+        </Text>
+      ) : expandAll ? (
+        <Text size="sm" style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
+          {entry.note}
+        </Text>
+      ) : (
+        // One line; the whole note on hover.
+        <Tooltip label={entry.note} multiline maw={360} openDelay={300} withArrow>
+          <Text size="sm" truncate style={{ flex: 1, minWidth: 0 }}>
+            {entry.note}
           </Text>
-        )}
-      </Text>
+        </Tooltip>
+      )}
       <Group gap={2} wrap="nowrap" style={{ flexShrink: 0 }}>
         {entry.agent && (
           <Tooltip label={`Tracked by ${entry.agent}`}>
@@ -154,9 +190,29 @@ function EntryLine({ entry, now, first }: { entry: TimeEntry; now: Date; first: 
 }
 
 /**
+ * Where a new stretch of work starts and ends at first: the hour we are in, from its full hour to
+ * now (to the 5 minutes), since time can't end in the future. In the first quarter of an hour,
+ * the whole hour before it, which has just ended.
+ */
+export function defaultTimes(now = dayjs()): { day: string; from: string; to: string } {
+  const hour = now.startOf("hour");
+  if (now.minute() < 15) {
+    const start = hour.subtract(1, "hour");
+    return {
+      day: start.format("YYYY-MM-DD"),
+      from: start.format("HH:mm"),
+      to: hour.format("HH:mm"),
+    };
+  }
+  const end = now.minute(now.minute() - (now.minute() % 5));
+  return { day: hour.format("YYYY-MM-DD"), from: hour.format("HH:mm"), to: end.format("HH:mm") };
+}
+
+/**
  * A stretch of work as a day, a start and an end time, and a note: a new one (no `entry`), or one
- * to correct. An end earlier than the start is on the next day. A running timer has no end yet:
- * only its start and note can be changed.
+ * to correct. Times are 24-hour, the day is picked on reels and shown as DD-MM-YYYY. An end earlier
+ * than the start is on the next day. A running timer has no end yet: only its start and note can
+ * be changed.
  */
 function EntryForm({
   taskId,
@@ -170,11 +226,18 @@ function EntryForm({
   const addEntry = useAddTimeEntry();
   const updateEntry = useUpdateTimeEntry();
   const running = entry !== undefined && entry.endedAt === null;
-  const [day, setDay] = useState<string | null>(
-    entry ? dayjs(entry.startedAt).format("YYYY-MM-DD") : todayDate(),
+  const [start] = useState(() =>
+    entry
+      ? {
+          day: dayjs(entry.startedAt).format("YYYY-MM-DD"),
+          from: dayjs(entry.startedAt).format("HH:mm"),
+          to: entry.endedAt ? dayjs(entry.endedAt).format("HH:mm") : "",
+        }
+      : defaultTimes(),
   );
-  const [from, setFrom] = useState(entry ? dayjs(entry.startedAt).format("HH:mm") : "");
-  const [to, setTo] = useState(entry?.endedAt ? dayjs(entry.endedAt).format("HH:mm") : "");
+  const [day, setDay] = useState(start.day);
+  const [from, setFrom] = useState(start.from);
+  const [to, setTo] = useState(start.to);
   const [note, setNote] = useState(entry?.note ?? "");
   const [error, setError] = useState<string | null>(null);
 
@@ -208,46 +271,31 @@ function EntryForm({
     if (event.key === "Escape") onDone();
   };
   const field = { size: "xs" as const, onKeyDown: keys, ...KEEP_PANEL_ON_ESCAPE };
+  /** 24-hour times; the clock button opens lists of hours and minutes (5 apart) to pick from. */
+  const time = { format: "24h" as const, withDropdown: true, minutesStep: 5, w: 100 };
 
   return (
     <Stack gap={6}>
       <Group gap="xs" align="flex-end" wrap="wrap">
-        <DatePickerInput
-          size="xs"
-          label="Day"
-          valueFormat="D MMM YYYY"
-          value={day}
-          onChange={setDay}
-          w={130}
-          maxDate={todayDate()}
-        />
-        <TimeInput
+        <DateReel label="Day" value={day} onChange={setDay} maxDate={todayDate()} w={130} />
+        <TimePicker
           {...field}
+          {...time}
           label="From"
           value={from}
-          onChange={(event) => setFrom(event.currentTarget.value)}
-          w={100}
-          data-autofocus
+          onChange={setFrom}
+          hoursInputProps={{ "data-autofocus": true }}
         />
-        {!running && (
-          <TimeInput
-            {...field}
-            label="To"
-            value={to}
-            onChange={(event) => setTo(event.currentTarget.value)}
-            w={100}
-          />
-        )}
-        <TextInput
-          {...field}
-          label="What did you do?"
-          placeholder="Optional"
-          maxLength={500}
-          value={note}
-          onChange={(event) => setNote(event.currentTarget.value)}
-          style={{ flex: 1, minWidth: 180 }}
-        />
+        {!running && <TimePicker {...field} {...time} label="To" value={to} onChange={setTo} />}
       </Group>
+      <TextInput
+        {...field}
+        label="What did you do?"
+        placeholder="Optional"
+        maxLength={500}
+        value={note}
+        onChange={(event) => setNote(event.currentTarget.value)}
+      />
       <Group gap="xs">
         <Button size="xs" onClick={save} loading={addEntry.isPending || updateEntry.isPending}>
           {entry ? "Save" : "Add"}

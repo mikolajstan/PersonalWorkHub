@@ -1,0 +1,31 @@
+.summary {
+  border-radius: var(--mantine-radius-sm);
+  padding: 6px 8px;
+  margin-inline: -8px;
+  cursor: pointer;
+}
+.summary:hover {
+  background-color: var(--mantine-color-default-hover);
+}
+
+.chevron {
+  flex-shrink: 0;
+  transition: transform 150ms ease;
+}
+.chevron[data-open] {
+  transform: rotate(90deg);
+}
+
+/* Under a folded section's title, lined up with the title's text (past the chevron). */
+.folded {
+  padding-inline-start: 16px;
+}
+
+/* The summary's parts wrap onto more lines on a narrow panel; each keeps its divider with it. */
+.part {
+  min-height: 24px;
+}
+.divider {
+  align-self: center;
+  height: 14px;
+}

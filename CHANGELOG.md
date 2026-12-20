@@ -10,6 +10,125 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 0.26.5 (2026-12-20)
+
+### Changed
+
+- **A thin line between every entry of a note**, not only under the ones long enough for Show more (there, the button sits on that line). The last entry has none.
+
+## 0.26.4 (2026-12-20)
+
+### Fixed
+
+- **A checklist step's grip lines up with its checkbox.** On a step that wraps onto more lines, the grip (⋮⋮) sat in the middle of the row while the checkbox stayed at the first line; now the grip, the checkbox and the × are level with the first line.
+
+## 0.26.3 (2026-12-20)
+
+### Fixed
+
+- **Text edited in place keeps clear of its pencil.** A long checklist step (or title) ran under the pencil at its end; it now wraps before it.
+
+## 0.26.2 (2026-12-20)
+
+### Changed
+
+- **Add time by hand starts at the hour you're in**: from its full hour to now (at 19:50, 19:00 to 19:50), or the whole hour before in the first quarter of an hour (at 20:05, 19:00 to 20:00), since time can't end in the future. Before, the times started empty, which Safari showed as 12:30 PM.
+- **24-hour times and DD-MM-YYYY dates in the time form.** The times no longer follow the browser's AM/PM, and their clock lists hours and minutes (5 apart) to pick from. The day is picked on three reels, day, month and year, turned by scrolling or clicking, with Yesterday and Today buttons.
+- **The time form takes two rows**: the day and the times, then the note across the whole width.
+- **Fields edited in place no longer fill with colour under the pointer**: their rounded outline gets a little stronger instead, and the pencil says they can be edited.
+- **Long checklist steps wrap onto more lines**, so a whole step can be read without clicking in and scrolling. The box for a new step wraps too.
+- In the Liquid Glass look, the lists of hours and the date reels are solid, like the options of a select.
+
+## 0.26.1 (2026-12-20)
+
+### Changed
+
+- **Back to the parent task.** A subtask opened from its parent's panel now closes (Escape, a click outside, the ×) back to the parent's panel instead of the whole list, one step back in the browser's history. Its header has a back arrow to the parent too. A subtask opened from the list still closes to the list.
+
+## 0.26.0 (2026-12-20)
+
+### Added
+
+- **Drag to reorder, the same way everywhere.** Groups and tags in Settings, a task's checklist steps and notes, and a passport's details while you edit it now move by their grip (⋮⋮), like task statuses and tasks. The up and down arrows on groups are gone.
+- **Tags have an order of their own** (migration 0016), the one set by dragging, which task rows and pickers follow too. Existing tags start in name order; a new tag goes last.
+
+### Changed
+
+- **The task panel's header holds the task**: its number, title and status, so they stay in view while the rest scrolls. The dates (created, started, in this status since, and Edit dates) moved to the bottom of the panel.
+- **A clearer Details line**: the client and project in bold, as links to their pages, then the other details set apart by thin lines, and the priority at the right edge. With the section open, _Open <client>_ at its top right goes to the client's page.
+- **Help pop-ups stay open while the pointer is on them**, so their text can be read or copied, and close shortly after it leaves.
+- **Task statuses each sit in a soft box** again, inside their kind's section.
+- **Show more on a long note entry** is a real button on a thin line under the text.
+- **Fields edited in place show a small pencil** at their end, faint until the pointer is over them, so they read as editable at a glance.
+
+### API
+
+- Tags have a `position`; `PATCH /api/tags/{id}` takes one, and `GET /api/tags` lists them in that order.
+
+## 0.25.2 (2026-12-20)
+
+### Changed
+
+- **Filters keep still while you pick.** In the Filters pop-up a field stays one line high however many values it holds, and its list always opens below it, so options no longer jump when the task list behind reloads. Option lists are nearly solid in the Liquid Glass look, so the fields under them don't show through. On a phone the filters open at once instead of sliding open.
+- **Help pop-ups in the page's colours**, with a border, a shadow and more room around the text, instead of a tooltip in the opposite colours. They close as soon as the pointer leaves the "i".
+- **Task statuses without nested boxes**: each kind is a heading with its statuses under it, separated by a thin line. A kind only gets an outline while a status is dragged over it.
+- **The task panel**: the details are a _Details_ section like the others (folded, one line sums them up); _Checklist_, _Notes_ and _Time_ are separate sections, with _Expand all_ on Notes and on Time; the history is a timeline again, with the latest 5 changes and a button for the earlier ones.
+- **The group's own client is a card again**, first in its group and framed in the group's colour.
+- **In-place fields in the Liquid Glass look** read as plain text until the pointer is over them (a soft frosted patch), and get a ring in the app's colour while you type, instead of an underline.
+- **A DEV badge** beside the globe on the dev data, instead of a yellow dot; the dot stays green while connected.
+- The terminal's New chat panel is solid in the Liquid Glass look, so the open chat doesn't show through. Tag names in Settings all get the same width.
+
+## 0.25.1 (2026-12-20)
+
+### Changed
+
+- **Statuses sit in one box per kind** in Settings → Tasks. Drag a status by its grip to reorder it, or into another kind's box to move it there; the box shows blue when the status may go there and red when it may not (a status that tasks have, or that has the star, stays in its kind). The up and down arrows and the Move to menu are gone.
+- **A legend instead of the grey text.** The "i" next to _Task statuses_ explains the star, the hourglass and the grip, and what each kind means.
+- **Agent rules (issue #20) are settled.** CLAUDE.md no longer says they are still to be agreed: the agent guidelines in Settings are the rules.
+
+## 0.25.0 (2026-12-20)
+
+### Changed
+
+- **One Filters button on the Tasks page.** The search box takes the row, beside a _Filters_ button that counts the filters in use. It opens a pop-up with Group, Client, Project, Tags and Priority (on a phone, the panel opens under the button). The filters in use show as chips under the search; × on a chip drops it, _Clear all_ drops them all.
+- **Several values per filter.** Pick several clients, projects, groups, tags or priorities: a task matches any of them. With two tags or more, _Match_ chooses whether a task needs any of them or all.
+- **Filters are kept in the address**, such as `/tasks?clientId=3&priority=high&q=header`, so a reload, a bookmark or a link keeps them. The Tasks item in the menu clears them.
+
+### API
+
+- `GET /api/tasks` takes `priority`, `groupId`, `clientId`, `projectId` and `tagId` more than once (`?tagId=1&tagId=2`), and `tagMatch=all` for tasks with every tag listed. One value works as before.
+
+## 0.24.1 (2026-12-20)
+
+### Changed
+
+- **The task panel in a new order.** Under the title and status, one line sums up the details: client and project, priority, due date, alert, tags, and marks for a CRM link and an agent. Click it to open the eight fields in place. Then come three sections that fold under their titles: **Subtasks**, **Checklist, notes and time** (in that order), and **History**, which starts folded. Which sections are open is remembered in this browser.
+- **Notes and time entries are shortened.** A note entry longer than about four lines fades out, with _Show more_. A time entry's note stays on one line, and the whole note shows on hover. Only the latest 5 time entries show, then _Show all_. _Expand all_ on the section shows everything in full.
+
+## 0.24.0 (2026-12-20)
+
+Batch 1 of the December review: polish before the pre-release.
+
+### Added
+
+- **A connection globe in the top bar** instead of the _API connected_ badge. Its dot is green when connected, yellow on the dev data, red when the API can't be reached or the server runs another version (_Restart the server_), and grey while connecting, when the globe turns. Hovering it says what the dot means, with the error when the server can't be reached.
+- **Task statuses grouped by kind** in Settings → Tasks: To do, In progress, Waiting, Done and Cancelled, each with a line on what it means to the app. A status no task has used yet moves to another kind with the arrows button, which replaces the kind list on each row.
+- **API docs** is a card in Settings → App, instead of an item in the side menu.
+
+### Changed
+
+- **Everything new is added with a button**: _Add project_ on a client's page, _Add group_, _Add tag_ and _Add status_ in Settings open a small pop-up (a group's has its colour too, like on the Clients page), and _Add step_ in a checklist opens a box that stays open for several steps. The "press Enter" boxes are gone.
+- **_An agent can do this_ is on** for a new task or subtask, unless switched off.
+- **A status moved to another kind takes that kind's stuck mark**: off for To do, Done and Cancelled, on for In progress and Waiting. It used to keep the old one (API: `PATCH /api/task-statuses/{id}` with a new `category` and no `countsForStuck`).
+- **The task panel's history is compact**: one line per change with its time on the right, the latest 5, and _Show all_ for the rest.
+- **The group's own client is a small line** under the group's other clients on the Clients page, instead of a card of its own, which was mostly empty.
+- **Larger section titles**: the sections of a task list (High, Medium...) and the groups on the Clients page.
+- **Every page is as wide as the others** (at most 1,200 px), so the content doesn't shift between pages.
+- **Shorter help texts** in Settings and on the dashboard: one line under the title, the rest behind an "i" next to it.
+- **On a phone**, the top bar keeps one line (the light/dark switch is in the menu, and the terminal stays on larger screens), and the Tasks page's filters wait behind a _Filters_ button that counts the ones in use.
+- **Liquid Glass**: text edited in place (a task's title, a note's label, checklist steps, names in Settings) is underlined instead of boxed, with a thicker line for titles.
+- The spec's scope and roadmap are up to date.
+
 ## 0.23.0 (2026-12-13)
 
 ### Added

@@ -23,7 +23,7 @@ const toTag = ({ tag, taskCount }: { tag: TagRow; taskCount: number }): Tag => (
 export function listTags(db: DbOrTx, options: { includeDeleted: boolean }): Tag[] {
   return selectTags(db)
     .where(options.includeDeleted ? undefined : isNull(tags.deletedAt))
-    .orderBy(asc(sql`${tags.name} collate nocase`))
+    .orderBy(asc(tags.position), asc(sql`${tags.name} collate nocase`))
     .all()
     .map(toTag);
 }
@@ -48,6 +48,15 @@ export function findTagByName(db: DbOrTx, name: string, exceptId?: number): TagR
     .get();
 }
 
+/** Where a new tag goes: after the others. */
+function nextPosition(db: DbOrTx): number {
+  const last = db
+    .select({ max: sql<number | null>`max(${tags.position})` })
+    .from(tags)
+    .get()?.max;
+  return (last ?? 0) + 1;
+}
+
 /** Creates a tag. If a deleted tag has the same name, it is restored instead. */
 export function createTag(db: Db, input: TagCreate): Tag {
   return db.transaction((tx) => {
@@ -64,7 +73,7 @@ export function createTag(db: Db, input: TagCreate): Tag {
     }
     const row = tx
       .insert(tags)
-      .values({ name: input.name, color: input.color ?? "gray" })
+      .values({ name: input.name, color: input.color ?? "gray", position: nextPosition(tx) })
       .returning()
       .get();
     return getTag(tx, row.id);
@@ -79,7 +88,7 @@ export function updateTag(db: Db, id: number, input: TagUpdate): Tag {
       if (clash) conflict("tag_exists", `A tag named "${clash.name}" already exists`);
     }
     tx.update(tags)
-      .set({ name: input.name, color: input.color, updatedAt: nowIso() })
+      .set({ name: input.name, color: input.color, position: input.position, updatedAt: nowIso() })
       .where(eq(tags.id, id))
       .run();
     return getTag(tx, id);
@@ -114,7 +123,13 @@ export function resolveTagIds(db: DbOrTx, names: string[]): number[] {
       }
       ids.add(existing.id);
     } else {
-      ids.add(db.insert(tags).values({ name }).returning({ id: tags.id }).get().id);
+      ids.add(
+        db
+          .insert(tags)
+          .values({ name, position: nextPosition(db) })
+          .returning({ id: tags.id })
+          .get().id,
+      );
     }
   }
   return [...ids];

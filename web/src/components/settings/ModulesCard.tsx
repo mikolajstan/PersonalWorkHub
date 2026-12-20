@@ -1,6 +1,7 @@
-import { Card, Code, Skeleton, Stack, Switch, Text, Title } from "@mantine/core";
+import { Card, Code, Group, Skeleton, Stack, Switch, Text, Title } from "@mantine/core";
 import { useSettings, useUpdateSettings } from "../../api/settings";
 import { useTerminalStatus } from "../../api/terminal";
+import { HelpTip } from "../HelpTip";
 
 /**
  * Parts of the app that can be switched off. Off, a module's buttons and screens are gone and its
@@ -16,16 +17,18 @@ export function ModulesCard() {
 
   return (
     <Card withBorder padding="md">
-      <Title order={4}>Modules</Title>
+      <Group gap={4}>
+        <Title order={4}>Modules</Title>
+        <HelpTip>A module that's off hides its buttons and screens; what it stored stays.</HelpTip>
+      </Group>
       <Text size="sm" c="dimmed" mt={4} mb="sm">
-        Parts of the app you can switch off. A module that's off hides its buttons and screens; what
-        it stored stays.
+        Parts of the app you can switch off.
       </Text>
       {settings.data ? (
         <Stack gap="xs">
           <Switch
             label="Terminal with claude"
-            description="A button in the top bar opens a terminal window that starts claude, one terminal per chat, with your earlier chats listed beside it to resume. It runs on this computer with your permissions, and only opens from this app's page on this computer. Switching it off closes the open terminals."
+            description="A terminal window in the top bar that starts claude, one per chat. Off closes the open terminals."
             checked={terminalOn}
             onChange={(event) =>
               updateSettings.mutate({ terminalEnabled: event.currentTarget.checked })

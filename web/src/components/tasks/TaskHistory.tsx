@@ -19,14 +19,16 @@ export function useDescribeTaskEvent(): (event: TaskEvent) => string {
 }
 
 /** A long history starts with only its latest entries. */
-const SHOWN_AT_FIRST = 10;
+const SHOWN_AT_FIRST = 5;
 
-/** Everything that happened to the task, oldest first, with exact times. */
+/**
+ * Everything that happened to the task, oldest first, on a timeline with exact times (how long ago
+ * on hover). A long history starts with its latest changes, and a button shows the earlier ones.
+ */
 export function TaskHistory({ events }: { events: TaskEvent[] }) {
   const describe = useDescribeTaskEvent();
   const [showAll, setShowAll] = useState(false);
-  const hidden =
-    showAll || events.length <= SHOWN_AT_FIRST + 2 ? 0 : events.length - SHOWN_AT_FIRST;
+  const hidden = showAll ? 0 : hiddenCount(events);
   const shown = events.slice(hidden);
 
   return (
@@ -35,6 +37,13 @@ export function TaskHistory({ events }: { events: TaskEvent[] }) {
         <Group mb="sm">
           <Anchor component="button" size="xs" onClick={() => setShowAll(true)}>
             Show {hidden} earlier {hidden === 1 ? "change" : "changes"}
+          </Anchor>
+        </Group>
+      )}
+      {showAll && hiddenCount(events) > 0 && (
+        <Group mb="sm">
+          <Anchor component="button" size="xs" onClick={() => setShowAll(false)}>
+            Show only the latest {SHOWN_AT_FIRST}
           </Anchor>
         </Group>
       )}
@@ -50,3 +59,7 @@ export function TaskHistory({ events }: { events: TaskEvent[] }) {
     </>
   );
 }
+
+/** How many of the earliest changes are left out until Show all. */
+const hiddenCount = (events: TaskEvent[]) =>
+  events.length <= SHOWN_AT_FIRST + 1 ? 0 : events.length - SHOWN_AT_FIRST;

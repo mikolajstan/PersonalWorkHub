@@ -6,6 +6,7 @@ export const TagSchema = z
     id: IdSchema,
     name: z.string(),
     color: ColorSchema,
+    position: z.number().meta({ description: "The order set in Settings, lowest first." }),
     taskCount: z.number().int().meta({ description: "Tasks that have this tag." }),
     deletedAt: TimestampSchema.nullable(),
     createdAt: TimestampSchema,
@@ -22,7 +23,14 @@ export const TagCreateSchema = z
 export type TagCreate = z.infer<typeof TagCreateSchema>;
 
 export const TagUpdateSchema = z
-  .object({ name: tagName.optional(), color: ColorSchema.optional() })
+  .object({
+    name: tagName.optional(),
+    color: ColorSchema.optional(),
+    position: z
+      .number()
+      .optional()
+      .meta({ description: "The tag's place in lists, lowest first." }),
+  })
   .meta({ id: "TagUpdate" });
 export type TagUpdate = z.infer<typeof TagUpdateSchema>;
 

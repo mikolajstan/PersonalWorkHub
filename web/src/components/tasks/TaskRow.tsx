@@ -70,6 +70,8 @@ interface TaskRowProps {
   hideProject?: boolean;
   /** Leave out "Subtask of …", e.g. in the parent's own panel. */
   hideParent?: boolean;
+  /** The task whose panel lists this row: closing this task's panel goes back to it. */
+  openedFrom?: number;
   /** Shown under its parent: indented, without the client, project or parent. */
   nested?: boolean;
   /** The colour of the client's group, for the dot before the client's name. */
@@ -90,6 +92,7 @@ export function TaskRow({
   hideClient = false,
   hideProject = false,
   hideParent = false,
+  openedFrom,
   nested = false,
   groupColor,
   drag,
@@ -249,7 +252,7 @@ export function TaskRow({
           </Tooltip>
 
           <UnstyledButton
-            onClick={() => openTask(task.id)}
+            onClick={() => openTask(task.id, { backTo: openedFrom })}
             style={{ flex: 1, minWidth: 0 }}
             pt={nested ? 0 : 2}
           >

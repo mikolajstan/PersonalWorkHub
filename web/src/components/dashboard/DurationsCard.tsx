@@ -12,7 +12,8 @@ export function DurationsCard({ durations }: { durations: Dashboard["durations"]
   return (
     <DashboardCard
       title="Time spent"
-      description="The time tracked on the tasks finished in these weeks, and how much each took. A subtask's time counts for the subtask."
+      description="Time tracked on the tasks finished in these weeks."
+      help="The total, and how many tasks took how long. A subtask's time counts for the subtask, not again for its parent."
     >
       {tracked === 0 ? (
         <Text size="sm" c="dimmed">

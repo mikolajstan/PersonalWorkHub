@@ -1,0 +1,8 @@
+/* A note entry cut after about four lines, fading out at the bottom when there's more. */
+.clamped {
+  max-height: 6.2em;
+  overflow: hidden;
+}
+.clamped[data-overflows] {
+  mask-image: linear-gradient(to bottom, black 60%, transparent);
+}

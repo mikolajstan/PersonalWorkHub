@@ -28,6 +28,7 @@ import { useCreateTask, useTask } from "../../api/tasks";
 import { taskLabel } from "../../lib/format";
 import { useStatuses } from "../../api/taskStatuses";
 import { AgentField } from "./AgentField";
+import { AddStepButton } from "./AddStepButton";
 import { AlertField } from "./AlertField";
 import { ClientProjectPicker } from "./ClientProjectPicker";
 import { DueDateField } from "./DueDateField";
@@ -122,7 +123,8 @@ export function NewTaskForm() {
       remindAt: null,
       tags: [],
       externalUrl: "",
-      agentAllowed: false,
+      // On unless switched off: it was easy to forget, and most tasks can go to an agent.
+      agentAllowed: true,
       checklist: [],
       notes: [FIRST_NOTE],
     };
@@ -360,14 +362,6 @@ function DraftChecklist({
   lines: string[];
   onChange: (lines: string[]) => void;
 }) {
-  const [text, setText] = useState("");
-  const add = () => {
-    const line = text.trim();
-    if (!line) return;
-    onChange([...lines, line]);
-    setText("");
-  };
-
   return (
     <Stack gap={4}>
       {lines.map((line, index) => (
@@ -387,21 +381,7 @@ function DraftChecklist({
           </ActionIcon>
         </Group>
       ))}
-      <TextInput
-        size="xs"
-        placeholder="Add a step and press Enter"
-        aria-label="New checklist step"
-        value={text}
-        onChange={(event) => setText(event.currentTarget.value)}
-        onKeyDown={(event) => {
-          // Enter adds the step here, instead of adding the whole task.
-          if (event.key === "Enter") {
-            event.preventDefault();
-            add();
-          }
-        }}
-        onBlur={add}
-      />
+      <AddStepButton onAdd={(line) => onChange([...lines, line])} />
     </Stack>
   );
 }

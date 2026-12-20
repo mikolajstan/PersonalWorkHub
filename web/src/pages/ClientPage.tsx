@@ -63,7 +63,7 @@ export function ClientPage() {
     .map((g) => ({ value: String(g.id), label: g.deletedAt ? `${g.name} (deleted)` : g.name }));
 
   return (
-    <Stack maw={1200}>
+    <Stack>
       <Breadcrumbs>
         <Anchor component={Link} to="/clients" size="sm">
           Clients
