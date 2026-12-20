@@ -200,3 +200,11 @@
   padding: var(--mantine-spacing-lg) var(--mantine-spacing-md);
   background: var(--mantine-color-body);
 }
+
+/* In the Liquid Glass look the page's colour is see-through, so the chat behind would show:
+   the New chat panel takes the nearly solid glass instead. */
+:global(:root[data-theme="glass"]) .start {
+  background: var(--glass-solid);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}

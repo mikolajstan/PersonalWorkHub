@@ -12,7 +12,6 @@ import {
   Text,
   Textarea,
   TextInput,
-  Title,
 } from "@mantine/core";
 import {
   IconAlertTriangle,
@@ -32,7 +31,7 @@ import {
 } from "@workhub/shared";
 import { useLocalStorage } from "@mantine/hooks";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useTags } from "../../api/tags";
 import { useOrderTasks, useUpdateTask } from "../../api/tasks";
 import { useStatuses } from "../../api/taskStatuses";
@@ -75,13 +74,20 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
   const orderTasks = useOrderTasks();
   // Which parts of the panel are open, remembered in this browser for every task: the details
   // start folded under their summary line, the history too.
-  const [folds, setFolds] = useLocalStorage<Folds>({
+  const [storedFolds, setFolds] = useLocalStorage<Partial<Folds>>({
     key: "workhub.taskPanel.folds",
     defaultValue: DEFAULT_FOLDS,
   });
+  // Sections added later start as their default says.
+  const folds: Folds = { ...DEFAULT_FOLDS, ...storedFolds };
   const toggle = (part: keyof Folds) =>
-    setFolds((current) => ({ ...DEFAULT_FOLDS, ...current, [part]: !current[part] }));
-  const [expandAll, setExpandAll] = useState(false);
+    setFolds((current) => {
+      const now = { ...DEFAULT_FOLDS, ...current };
+      return { ...now, [part]: !now[part] };
+    });
+  // Notes and time entries start shortened; Expand all shows them in full, per section.
+  const [expandNotes, setExpandNotes] = useState(false);
+  const [expandTime, setExpandTime] = useState(false);
 
   // Subtasks dragged to another place: shown in the new order at once, and saved.
   function moveSubtasks(_: unknown, ids: number[]) {
@@ -122,54 +128,56 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
         <TaskDates task={task} onChange={save} />
       </Stack>
 
-      <Stack gap="sm">
-        <DetailsSummary task={task} open={folds.details} onToggle={() => toggle("details")} />
-        {folds.details && (
-          <Stack gap="md">
-            <ClientProjectPicker
-              clientId={task.clientId}
-              clientName={task.clientName}
-              projectId={task.projectId}
-              projectName={task.projectName}
-              onChange={save}
+      <FoldSection
+        title="Details"
+        open={folds.details}
+        onToggle={() => toggle("details")}
+        folded={<DetailsSummary task={task} onOpen={() => toggle("details")} />}
+      >
+        <Stack gap="md">
+          <ClientProjectPicker
+            clientId={task.clientId}
+            clientName={task.clientName}
+            projectId={task.projectId}
+            projectName={task.projectName}
+            onChange={save}
+          />
+
+          <Group grow align="flex-start">
+            <Select
+              label="Priority"
+              data={TASK_PRIORITIES.map((p) => ({ value: p, label: TASK_PRIORITY_LABELS[p] }))}
+              value={task.priority}
+              onChange={(value) => value && save({ priority: value as TaskPriority })}
+              allowDeselect={false}
             />
+            <DueDateField dueDate={task.dueDate} onChange={(dueDate) => save({ dueDate })} />
+          </Group>
 
-            <Group grow align="flex-start">
-              <Select
-                label="Priority"
-                data={TASK_PRIORITIES.map((p) => ({ value: p, label: TASK_PRIORITY_LABELS[p] }))}
-                value={task.priority}
-                onChange={(value) => value && save({ priority: value as TaskPriority })}
-                allowDeselect={false}
-              />
-              <DueDateField dueDate={task.dueDate} onChange={(dueDate) => save({ dueDate })} />
-            </Group>
+          <AlertField
+            remindAt={task.remindAt}
+            closed={closed}
+            onChange={(remindAt) => save({ remindAt })}
+          />
 
-            <AlertField
-              remindAt={task.remindAt}
-              closed={closed}
-              onChange={(remindAt) => save({ remindAt })}
-            />
+          <TagsInput
+            label="Tags"
+            placeholder="Add a tag and press Enter"
+            data={(tags.data ?? []).map((tag) => tag.name)}
+            value={task.tags.map((tag) => tag.name)}
+            onChange={(names) => save({ tags: names })}
+            clearable
+          />
 
-            <TagsInput
-              label="Tags"
-              placeholder="Add a tag and press Enter"
-              data={(tags.data ?? []).map((tag) => tag.name)}
-              value={task.tags.map((tag) => tag.name)}
-              onChange={(names) => save({ tags: names })}
-              clearable
-            />
+          <LinkField url={task.externalUrl} onSave={(externalUrl) => save({ externalUrl })} />
 
-            <LinkField url={task.externalUrl} onSave={(externalUrl) => save({ externalUrl })} />
-
-            <AgentField
-              checked={task.agentAllowed}
-              isSubtask={task.parentId !== null}
-              onChange={(agentAllowed) => save({ agentAllowed })}
-            />
-          </Stack>
-        )}
-      </Stack>
+          <AgentField
+            checked={task.agentAllowed}
+            isSubtask={task.parentId !== null}
+            onChange={(agentAllowed) => save({ agentAllowed })}
+          />
+        </Stack>
+      </FoldSection>
 
       {task.parentId === null && (
         <FoldSection
@@ -214,29 +222,32 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
       )}
 
       <FoldSection
-        title="Checklist, notes and time"
-        open={folds.work}
-        onToggle={() => toggle("work")}
-        action={
-          <Anchor component="button" size="xs" onClick={() => setExpandAll((value) => !value)}>
-            {expandAll ? "Shorten" : "Expand all"}
-          </Anchor>
-        }
+        title={`Checklist ${progress(task.checklistProgress)}`}
+        open={folds.checklist}
+        onToggle={() => toggle("checklist")}
       >
-        <ExpandAllContext.Provider value={expandAll}>
-          <Stack gap="lg">
-            <Section title={`Checklist ${progress(task.checklistProgress)}`}>
-              <ChecklistEditor taskId={task.id} items={task.checklist} />
-            </Section>
+        <ChecklistEditor taskId={task.id} items={task.checklist} />
+      </FoldSection>
 
-            <Section title="Notes">
-              <TaskNotes taskId={task.id} notes={task.notes} />
-            </Section>
+      <FoldSection
+        title="Notes"
+        open={folds.notes}
+        onToggle={() => toggle("notes")}
+        action={<ExpandAllButton expanded={expandNotes} onChange={setExpandNotes} />}
+      >
+        <ExpandAllContext.Provider value={expandNotes}>
+          <TaskNotes taskId={task.id} notes={task.notes} />
+        </ExpandAllContext.Provider>
+      </FoldSection>
 
-            <Section title="Time">
-              <TimeTracking task={task} />
-            </Section>
-          </Stack>
+      <FoldSection
+        title="Time"
+        open={folds.time}
+        onToggle={() => toggle("time")}
+        action={<ExpandAllButton expanded={expandTime} onChange={setExpandTime} />}
+      >
+        <ExpandAllContext.Provider value={expandTime}>
+          <TimeTracking task={task} />
         </ExpandAllContext.Provider>
       </FoldSection>
 
@@ -281,25 +292,38 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
 interface Folds {
   details: boolean;
   subtasks: boolean;
-  work: boolean;
+  checklist: boolean;
+  notes: boolean;
+  time: boolean;
   history: boolean;
 }
 
-const DEFAULT_FOLDS: Folds = { details: false, subtasks: true, work: true, history: false };
+const DEFAULT_FOLDS: Folds = {
+  details: false,
+  subtasks: true,
+  checklist: true,
+  notes: true,
+  time: true,
+  history: false,
+};
+
+/** Shows a section's notes or time entries in full, or shortened again. */
+function ExpandAllButton({
+  expanded,
+  onChange,
+}: {
+  expanded: boolean;
+  onChange: (expanded: boolean) => void;
+}) {
+  return (
+    <Anchor component="button" size="xs" onClick={() => onChange(!expanded)}>
+      {expanded ? "Shorten" : "Expand all"}
+    </Anchor>
+  );
+}
 
 const progress = ({ done, total }: { done: number; total: number }) =>
   total > 0 ? `(${done}/${total})` : "";
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <Stack gap="xs">
-      <Title order={6} c="dimmed" tt="uppercase" fz="xs">
-        {title}
-      </Title>
-      {children}
-    </Stack>
-  );
-}
 
 function LinkField({ url, onSave }: { url: string | null; onSave: (url: string | null) => void }) {
   const [draft, setDraft] = useDraft(url ?? "");

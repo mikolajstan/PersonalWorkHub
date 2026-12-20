@@ -1,5 +1,4 @@
 import {
-  Anchor,
   Badge,
   Button,
   Card,
@@ -111,10 +110,12 @@ function ClientSection({
   /** False for the "No group" section. */
   grouped?: boolean;
 }) {
-  // The group's own client (Netivo (internal)) is mostly empty, so it doesn't take a card: it's a
-  // small line under the others. The others follow by name, as the API sorts them.
+  // The group's own client (Netivo (internal)) comes first, framed in the group's colour, so it
+  // reads as the group itself rather than one more client. The others follow by name, as the API
+  // sorts them.
   const own = clients.filter((client) => client.builtIn);
   const others = clients.filter((client) => !client.builtIn);
+  const groupColor = colorCss(color);
 
   return (
     <Stack gap="xs">
@@ -125,25 +126,39 @@ function ClientSection({
           {others.length}
         </Text>
       </Group>
-      {others.length === 0 ? (
+      {others.length === 0 && own.length === 0 ? (
         <Text size="sm" c="dimmed">
           No clients in this group yet.
         </Text>
       ) : (
         <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing="sm">
-          {others.map((client) => (
+          {[...own, ...others].map((client) => (
             <Card
               key={client.id}
               component={Link}
               to={`/clients/${client.id}`}
               withBorder
               padding="sm"
-              style={{ opacity: client.deletedAt ? 0.6 : 1 }}
+              style={{
+                opacity: client.deletedAt ? 0.6 : 1,
+                ...(client.builtIn && grouped
+                  ? {
+                      borderColor: groupColor,
+                      borderWidth: 2,
+                      boxShadow: `0 0 0 3px color-mix(in srgb, ${groupColor} 18%, transparent)`,
+                    }
+                  : {}),
+              }}
             >
               <Group justify="space-between" wrap="nowrap">
-                <Text fw={600} truncate>
-                  {client.name}
-                </Text>
+                <Group gap={6} wrap="nowrap" style={{ minWidth: 0 }}>
+                  {client.builtIn && (
+                    <IconBuildingCommunity size={16} color={groupColor} style={{ flexShrink: 0 }} />
+                  )}
+                  <Text fw={600} truncate>
+                    {client.name}
+                  </Text>
+                </Group>
                 {client.deletedAt && (
                   <Badge size="xs" color="gray">
                     Deleted
@@ -161,28 +176,6 @@ function ClientSection({
           ))}
         </SimpleGrid>
       )}
-      {own.map((client) => (
-        <Group
-          key={client.id}
-          gap={6}
-          wrap="nowrap"
-          style={{ opacity: client.deletedAt ? 0.6 : 1 }}
-        >
-          <IconBuildingCommunity size={14} color="var(--mantine-color-dimmed)" />
-          <Anchor component={Link} to={`/clients/${client.id}`} size="sm" truncate>
-            {client.name}
-          </Anchor>
-          <Text size="xs" c="dimmed" style={{ whiteSpace: "nowrap" }}>
-            the group's own client · {client.openTaskCount} open · {client.projectCount}{" "}
-            {client.projectCount === 1 ? "project" : "projects"}
-          </Text>
-          {client.deletedAt && (
-            <Badge size="xs" color="gray">
-              Deleted
-            </Badge>
-          )}
-        </Group>
-      ))}
     </Stack>
   );
 }

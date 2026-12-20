@@ -1,7 +1,6 @@
 import {
   Box,
   Button,
-  Collapse,
   Group,
   ScrollArea,
   SegmentedControl,
@@ -190,11 +189,9 @@ export function TasksPage() {
             <TaskFiltersButton filters={filters} />
           )}
         </Group>
-        {isPhone && (
-          <Collapse expanded={filtersOpened}>
-            <TaskFilterPanel filters={filters} columns={1} />
-          </Collapse>
-        )}
+        {/* Shown at once rather than sliding open: on a phone the slide stutters behind the
+            frosted panels. */}
+        {isPhone && filtersOpened && <TaskFilterPanel filters={filters} columns={1} />}
         <TaskFilterChips filters={filters} />
       </Stack>
 

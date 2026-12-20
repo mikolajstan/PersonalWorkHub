@@ -1,4 +1,4 @@
-import { Anchor, Group, Stack, Text } from "@mantine/core";
+import { Anchor, Group, Text, Timeline } from "@mantine/core";
 import { describeTaskEvent, type TaskEvent } from "@workhub/shared";
 import { useCallback, useState } from "react";
 import { useStatuses } from "../../api/taskStatuses";
@@ -22,8 +22,8 @@ export function useDescribeTaskEvent(): (event: TaskEvent) => string {
 const SHOWN_AT_FIRST = 5;
 
 /**
- * Everything that happened to the task, oldest first: one compact line per change, what happened
- * on the left and when on the right (the exact time, how long ago on hover).
+ * Everything that happened to the task, oldest first, on a timeline with exact times (how long ago
+ * on hover). A long history starts with its latest changes, and a button shows the earlier ones.
  */
 export function TaskHistory({ events }: { events: TaskEvent[] }) {
   const describe = useDescribeTaskEvent();
@@ -34,36 +34,28 @@ export function TaskHistory({ events }: { events: TaskEvent[] }) {
   return (
     <>
       {hidden > 0 && (
-        <Group mb={6}>
+        <Group mb="sm">
           <Anchor component="button" size="xs" onClick={() => setShowAll(true)}>
-            Show all, {hidden} earlier {hidden === 1 ? "change" : "changes"}
+            Show {hidden} earlier {hidden === 1 ? "change" : "changes"}
           </Anchor>
         </Group>
       )}
       {showAll && hiddenCount(events) > 0 && (
-        <Group mb={6}>
+        <Group mb="sm">
           <Anchor component="button" size="xs" onClick={() => setShowAll(false)}>
             Show only the latest {SHOWN_AT_FIRST}
           </Anchor>
         </Group>
       )}
-      <Stack gap={2}>
+      <Timeline bulletSize={12} lineWidth={2} active={shown.length - 1}>
         {shown.map((event) => (
-          <Group key={event.id} gap="sm" wrap="nowrap" align="baseline" justify="space-between">
-            <Text size="sm" style={{ minWidth: 0, overflowWrap: "anywhere" }}>
-              {describe(event)}
-            </Text>
-            <Text
-              size="xs"
-              c="dimmed"
-              title={fromNow(event.createdAt)}
-              style={{ flexShrink: 0, whiteSpace: "nowrap" }}
-            >
+          <Timeline.Item key={event.id} title={<Text size="sm">{describe(event)}</Text>}>
+            <Text size="xs" c="dimmed" title={fromNow(event.createdAt)}>
               {formatDateTime(event.createdAt)}
             </Text>
-          </Group>
+          </Timeline.Item>
         ))}
-      </Stack>
+      </Timeline>
     </>
   );
 }

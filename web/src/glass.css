@@ -23,6 +23,7 @@
   --glass-shadow: 0 10px 36px rgba(30, 45, 90, 0.1), 0 1px 3px rgba(30, 45, 90, 0.06);
   --glass-blur: blur(28px) saturate(180%);
   --glass-active: rgba(255, 255, 255, 0.85);
+  --glass-solid: rgba(250, 251, 255, 0.97);
 
   /* Mantine's own colours, so every component picks the glass up. */
   --mantine-color-body: var(--glass-panel-strong);
@@ -47,6 +48,7 @@
   --glass-shadow: 0 16px 44px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.3);
 
   --glass-active: rgba(255, 255, 255, 0.12);
+  --glass-solid: rgba(28, 31, 46, 0.97);
 
   --mantine-color-default-hover: rgba(255, 255, 255, 0.12);
 }
@@ -97,7 +99,8 @@
     .mantine-Modal-content,
     .mantine-Drawer-content,
     .mantine-Notification-root
-  ) {
+  )[class] {
+  /* [class] makes this win over the shared glass rule above, which a bordered Paper makes stronger. */
   background-color: var(--glass-panel-strong);
 }
 
@@ -205,16 +208,32 @@
 /*
  * Text edited in place (a task's title, a note's label, a checklist step, names in Settings):
  * the classic look gives it a thin box (inline-edit.module.css), which looks heavy on glass. Here
- * it's an underline instead, heavier for headings (a task's title, a client's name) than for the
- * smaller fields, and in the app's colour while you type.
+ * it reads as plain text until the pointer is over it: then a soft frosted patch shows that it can
+ * be edited, and while you type it gets a ring in the app's colour.
  */
 :root[data-theme="glass"] [data-variant="unstyled"] :is(input, textarea) {
-  border-width: 0 0 1px;
-  border-radius: 0;
+  border-color: transparent;
+  border-radius: 10px;
+  background-color: transparent;
 }
-:root[data-theme="glass"] [data-variant="unstyled"] textarea[data-heading] {
-  border-bottom-width: 2px;
+:root[data-theme="glass"] [data-variant="unstyled"]:hover :is(input, textarea),
+:root[data-theme="glass"] [data-variant="unstyled"] :is(input, textarea):focus {
+  background-color: var(--glass-field);
 }
-:root[data-theme="glass"] [data-variant="unstyled"]:hover {
-  --input-bg: transparent;
+:root[data-theme="glass"] [data-variant="unstyled"] :is(input, textarea):focus {
+  border-color: var(--mantine-primary-color-filled);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--mantine-primary-color-filled) 25%, transparent);
+}
+
+/* Lists that open from a field (the options of a select) are nearly solid: they often open over
+   other fields, whose labels would show through. */
+:root[data-theme="glass"]
+  :is(
+    .mantine-Combobox-dropdown,
+    .mantine-Select-dropdown,
+    .mantine-MultiSelect-dropdown,
+    .mantine-Autocomplete-dropdown,
+    .mantine-TagsInput-dropdown
+  )[class][class] {
+  background-color: var(--glass-solid);
 }

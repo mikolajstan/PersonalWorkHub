@@ -21,7 +21,7 @@ Then open **http://localhost:5310**. The API documentation is at **http://localh
 
 `npm run dev` starts two programs side by side, and their output is labelled `[api]` and `[web]`. Saving a file reloads the page or restarts the API on its own. Stop both with `Ctrl+C`.
 
-`npm run dev` works on the **dev database**, a copy of your data, so trying things out never touches the real tasks. The globe in the top bar has a yellow dot while it's open (hover it for **Dev data**). The first time, the copy is made from the live database on its own. For a fresh copy of the live data, start with `npm run dev --db=prod` (or `npm run dev -- --db=prod`, if npm warns about the first form), or run `npm run db:copy-live` while `npm run dev` is stopped. A fresh copy replaces the dev data; the old dev database is kept as `data/workhub-dev.previous.sqlite`. Data only ever goes from the live database to the dev one: development mode never opens the live file, and nothing copies back.
+`npm run dev` works on the **dev database**, a copy of your data, so trying things out never touches the real tasks. An orange **DEV** badge sits beside the globe in the top bar while it's open. The first time, the copy is made from the live database on its own. For a fresh copy of the live data, start with `npm run dev --db=prod` (or `npm run dev -- --db=prod`, if npm warns about the first form), or run `npm run db:copy-live` while `npm run dev` is stopped. A fresh copy replaces the dev data; the old dev database is kept as `data/workhub-dev.previous.sqlite`. Data only ever goes from the live database to the dev one: development mode never opens the live file, and nothing copies back.
 
 The commands are the same on Windows (PowerShell or Command Prompt) and macOS.
 

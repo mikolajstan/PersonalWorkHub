@@ -10,6 +10,19 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 0.25.2 (2026-12-20)
+
+### Changed
+
+- **Filters keep still while you pick.** In the Filters pop-up a field stays one line high however many values it holds, and its list always opens below it, so options no longer jump when the task list behind reloads. Option lists are nearly solid in the Liquid Glass look, so the fields under them don't show through. On a phone the filters open at once instead of sliding open.
+- **Help pop-ups in the page's colours**, with a border, a shadow and more room around the text, instead of a tooltip in the opposite colours. They close as soon as the pointer leaves the "i".
+- **Task statuses without nested boxes**: each kind is a heading with its statuses under it, separated by a thin line. A kind only gets an outline while a status is dragged over it.
+- **The task panel**: the details are a _Details_ section like the others (folded, one line sums them up); _Checklist_, _Notes_ and _Time_ are separate sections, with _Expand all_ on Notes and on Time; the history is a timeline again, with the latest 5 changes and a button for the earlier ones.
+- **The group's own client is a card again**, first in its group and framed in the group's colour.
+- **In-place fields in the Liquid Glass look** read as plain text until the pointer is over them (a soft frosted patch), and get a ring in the app's colour while you type, instead of an underline.
+- **A DEV badge** beside the globe on the dev data, instead of a yellow dot; the dot stays green while connected.
+- The terminal's New chat panel is solid in the Liquid Glass look, so the open chat doesn't show through. Tag names in Settings all get the same width.
+
 ## 0.25.1 (2026-12-20)
 
 ### Changed

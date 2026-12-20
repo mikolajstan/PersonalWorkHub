@@ -122,6 +122,21 @@ function useFilterOptions(clientIds: number[]) {
   };
 }
 
+/**
+ * The pickers in the pop-up keep still while you pick: a field stays one line high however many
+ * values it holds (the chips under the search list them all), and its list always opens below it,
+ * instead of jumping above when the task list behind it changes length.
+ */
+const STEADY_SELECT = {
+  comboboxProps: {
+    withinPortal: false,
+    position: "bottom",
+    middlewares: { flip: false, shift: false },
+  },
+  styles: { pillsList: { flexWrap: "nowrap", overflow: "hidden" } },
+  maxDropdownHeight: 220,
+} as const;
+
 const toIds = (values: string[]) => values.map(Number);
 const toValues = (ids: number[]) => ids.map(String);
 
@@ -140,7 +155,7 @@ export function TaskFilterPanel({ filters, columns = 2 }: { filters: Filters; co
           value={toValues(values.groupId)}
           onChange={(v) => update({ groupId: toIds(v) })}
           clearable
-          comboboxProps={{ withinPortal: false }}
+          {...STEADY_SELECT}
         />
         <MultiSelect
           label="Client"
@@ -158,7 +173,7 @@ export function TaskFilterPanel({ filters, columns = 2 }: { filters: Filters; co
           }}
           searchable
           clearable
-          comboboxProps={{ withinPortal: false }}
+          {...STEADY_SELECT}
         />
         <MultiSelect
           label="Project"
@@ -169,7 +184,7 @@ export function TaskFilterPanel({ filters, columns = 2 }: { filters: Filters; co
           searchable
           clearable
           nothingFoundMessage="No projects"
-          comboboxProps={{ withinPortal: false }}
+          {...STEADY_SELECT}
         />
         <Stack gap={4}>
           <MultiSelect
@@ -180,7 +195,7 @@ export function TaskFilterPanel({ filters, columns = 2 }: { filters: Filters; co
             onChange={(v) => update({ tagId: toIds(v) })}
             searchable
             clearable
-            comboboxProps={{ withinPortal: false }}
+            {...STEADY_SELECT}
           />
           {values.tagId.length > 1 && (
             <Group gap="xs">
@@ -232,7 +247,14 @@ export function TaskFilterPanel({ filters, columns = 2 }: { filters: Filters; co
 /** The Filters button with the count of filters in use; it opens the panel in a pop-up. */
 export function TaskFiltersButton({ filters }: { filters: Filters }) {
   return (
-    <Popover position="bottom-end" width={560} shadow="md" trapFocus>
+    <Popover
+      position="bottom-end"
+      width={560}
+      shadow="md"
+      trapFocus
+      // It stays where it opened while the list behind it reloads and changes the page's height.
+      middlewares={{ flip: false, shift: false }}
+    >
       <Popover.Target>
         <Button {...filtersButtonProps(filters.count)} />
       </Popover.Target>

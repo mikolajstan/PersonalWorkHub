@@ -1,0 +1,36 @@
+/*
+ * The kinds are plain sections: a small heading, then their statuses. A section only gets an
+ * outline while a status is dragged over it: blue when it may go there, red when it may not.
+ */
+.kind {
+  border: 1px dashed transparent;
+  border-radius: var(--mantine-radius-md);
+  padding: 4px 6px 6px;
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease;
+}
+
+.kind[data-state="accepted"] {
+  border-color: var(--mantine-color-blue-filled);
+  background-color: color-mix(in srgb, var(--mantine-color-blue-filled) 8%, transparent);
+}
+
+.kind[data-state="refused"] {
+  border-color: var(--mantine-color-red-filled);
+  background-color: color-mix(in srgb, var(--mantine-color-red-filled) 8%, transparent);
+}
+
+/* A status: no box of its own, just a soft tint under the pointer, and a line between rows. */
+.status {
+  border-radius: var(--mantine-radius-sm);
+  padding: 2px 4px;
+}
+
+.status:hover {
+  background-color: var(--mantine-color-default-hover);
+}
+
+.status + .status {
+  border-top: 1px solid var(--mantine-color-default-border);
+}

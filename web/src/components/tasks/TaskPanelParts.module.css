@@ -14,3 +14,8 @@
 .chevron[data-open] {
   transform: rotate(90deg);
 }
+
+/* Under a folded section's title, lined up with the title's text (past the chevron). */
+.folded {
+  padding-inline-start: 16px;
+}

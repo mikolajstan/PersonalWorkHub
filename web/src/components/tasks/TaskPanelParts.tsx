@@ -14,19 +14,11 @@ import { alertLabel, dueLabel, PRIORITY_COLORS } from "../../lib/format";
 import classes from "./TaskPanelParts.module.css";
 
 /**
- * The line under a task's title that stands for its eight detail fields (client, project,
- * priority, due date, alert, tags, CRM link and the agent switch): what's set, at a glance.
- * Clicking it opens the fields in place.
+ * What the folded Details section shows under its title, standing for its eight fields (client,
+ * project, priority, due date, alert, tags, CRM link and the agent switch): what's set, at a
+ * glance. Clicking it opens the section.
  */
-export function DetailsSummary({
-  task,
-  open,
-  onToggle,
-}: {
-  task: TaskDetail;
-  open: boolean;
-  onToggle: () => void;
-}) {
+export function DetailsSummary({ task, onOpen }: { task: TaskDetail; onOpen: () => void }) {
   const parts: ReactNode[] = [];
   const where = [task.clientName, task.projectName].filter(Boolean).join(" · ");
   parts.push(
@@ -79,12 +71,10 @@ export function DetailsSummary({
   return (
     <UnstyledButton
       className={classes.summary}
-      onClick={onToggle}
-      aria-expanded={open}
-      title={open ? "Hide the details" : "Show and change the details"}
+      onClick={onOpen}
+      title="Show and change the details"
     >
       <Group gap="sm" wrap="wrap" fz="sm" c="dimmed">
-        <IconChevronRight size={16} className={classes.chevron} data-open={open || undefined} />
         {parts}
       </Group>
     </UnstyledButton>
@@ -97,6 +87,7 @@ export function FoldSection({
   open,
   onToggle,
   action,
+  folded,
   children,
 }: {
   title: string;
@@ -104,11 +95,13 @@ export function FoldSection({
   onToggle: () => void;
   /** Shown at the right of the title, e.g. Expand all. */
   action?: ReactNode;
+  /** Shown under the title while the section is folded, e.g. a summary of its fields. */
+  folded?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <div>
-      <Group justify="space-between" wrap="nowrap" mb={open ? "sm" : 0}>
+      <Group justify="space-between" wrap="nowrap" mb={open || folded ? "xs" : 0}>
         <UnstyledButton onClick={onToggle} aria-expanded={open}>
           <Group gap={6} wrap="nowrap">
             <IconChevronRight size={16} className={classes.chevron} data-open={open || undefined} />
@@ -119,7 +112,7 @@ export function FoldSection({
         </UnstyledButton>
         {open && action}
       </Group>
-      {open && children}
+      {open ? children : folded && <div className={classes.folded}>{folded}</div>}
     </div>
   );
 }

@@ -445,7 +445,8 @@ function TagsCard() {
             }
             onRestore={() => restore(tag)}
           >
-            <Text size="xs" c="dimmed" style={{ flexShrink: 0 }}>
+            {/* A fixed width, so "1 task" and "12 tasks" leave every name field as wide. */}
+            <Text size="xs" c="dimmed" w={56} ta="right" style={{ flexShrink: 0 }}>
               {tag.taskCount} {tag.taskCount === 1 ? "task" : "tasks"}
             </Text>
           </ListRow>

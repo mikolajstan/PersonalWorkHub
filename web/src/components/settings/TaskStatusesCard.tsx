@@ -52,6 +52,7 @@ import {
 import { NameModal } from "../NameModal";
 import { notifyDeleted } from "../notifyDeleted";
 import { ListCard, ListRow } from "./ListCard";
+import classes from "./TaskStatusesCard.module.css";
 
 const CATEGORY_OPTIONS = STATUS_CATEGORIES.map((value) => ({
   value,
@@ -114,7 +115,7 @@ function Legend() {
       )}
       {line(
         <IconGripVertical size={14} />,
-        "drag to reorder, or into another kind's box. A status that tasks have, or that has the star, stays in its kind.",
+        "drag to reorder, or into another kind's section. A status that tasks have, or that has the star, stays in its kind.",
       )}
       <Text size="xs" fw={600} mt={4}>
         Kinds
@@ -320,7 +321,7 @@ export function TaskStatusesCard() {
               setOverKind(null);
             }}
           >
-            <Stack gap="sm">
+            <Stack gap={6}>
               {STATUS_CATEGORIES.map((category) => (
                 <KindBox key={category} category={category} state={boxState(category)}>
                   <SortableContext
@@ -389,7 +390,7 @@ export function TaskStatusesCard() {
   );
 }
 
-/** One kind's box, labelled with its name, that statuses can be dropped into. */
+/** One kind's section, headed with its name, that statuses can be dropped into. */
 function KindBox({
   category,
   state,
@@ -400,31 +401,19 @@ function KindBox({
   children: ReactNode;
 }) {
   const { setNodeRef } = useDroppable({ id: kindBoxId(category) });
-  const color =
-    state === "accepted"
-      ? "var(--mantine-color-blue-filled)"
-      : state === "refused"
-        ? "var(--mantine-color-red-filled)"
-        : undefined;
   return (
-    <Paper
-      ref={setNodeRef}
-      withBorder
-      radius="md"
-      p="xs"
-      style={{ borderColor: color, borderStyle: state ? "dashed" : undefined }}
-    >
-      <Text size="xs" fw={700} tt="uppercase" c="dimmed" mb={6}>
+    <div ref={setNodeRef} className={classes.kind} data-state={state ?? undefined}>
+      <Text size="xs" fw={700} tt="uppercase" c="dimmed" mb={4}>
         {STATUS_CATEGORY_LABELS[category]}
       </Text>
-      <Stack gap={6} mih={36}>
+      <Stack gap={0} mih={32}>
         {children}
       </Stack>
-    </Paper>
+    </div>
   );
 }
 
-/** A status's row with a light border and a grip to drag it by. */
+/** A status's row, with a grip to drag it by. */
 function SortableStatus({
   status,
   children,
@@ -437,12 +426,9 @@ function SortableStatus({
     disabled: Boolean(status.deletedAt),
   });
   return (
-    <Paper
+    <div
       ref={setNodeRef}
-      withBorder
-      radius="sm"
-      px={6}
-      py={4}
+      className={classes.status}
       style={{
         transform: CSS.Translate.toString(transform),
         transition,
@@ -465,7 +451,7 @@ function SortableStatus({
         )}
         <Box style={{ flex: 1, minWidth: 0 }}>{children}</Box>
       </Group>
-    </Paper>
+    </div>
   );
 }
 
