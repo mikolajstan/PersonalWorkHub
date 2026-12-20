@@ -10,6 +10,14 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 0.25.1 (2026-12-20)
+
+### Changed
+
+- **Statuses sit in one box per kind** in Settings → Tasks. Drag a status by its grip to reorder it, or into another kind's box to move it there; the box shows blue when the status may go there and red when it may not (a status that tasks have, or that has the star, stays in its kind). The up and down arrows and the Move to menu are gone.
+- **A legend instead of the grey text.** The "i" next to _Task statuses_ explains the star, the hourglass and the grip, and what each kind means.
+- **Agent rules (issue #20) are settled.** CLAUDE.md no longer says they are still to be agreed: the agent guidelines in Settings are the rules.
+
 ## 0.25.0 (2026-12-20)
 
 ### Changed
