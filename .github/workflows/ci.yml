@@ -1,4 +1,4 @@
-# Runs on every push and pull request: install, type-check, test and build,
+# Runs on every push and pull request: install, format and lint checks, type-check, test and build,
 # on Linux and on Windows, so the app keeps working for colleagues on Windows.
 name: CI
 
@@ -23,6 +23,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run format:check
+      - run: npm run lint
       - run: npm run typecheck
       - run: npm test
       - run: npm run build

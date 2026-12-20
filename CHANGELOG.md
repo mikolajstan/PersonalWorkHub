@@ -10,6 +10,23 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 0.27.0 (2026-12-20)
+
+Batch 2 from the polish and ideas brief, toward 1.0.
+
+### Changed
+
+- **Pages load when you first open them.** Only the Tasks page comes with the app's main script. Clients, a client, a project, the Dashboard, Settings, the change log and the terminal page are each a file of their own, loaded the first time you open them. The script loaded at start shrank from 1.36 MB to 0.77 MB (all the code still adds up the same).
+- **`npm start` builds the web app only when its code changed.** It keeps a fingerprint of the code it was built from (`web/dist/.build-fingerprint`) and skips the build when nothing changed, so a restart takes a moment instead of a build. `npm run build` still always builds.
+
+### Added
+
+- **`npm run lint`**, with [oxlint](https://oxc.rs): it catches likely bugs, including the React hooks rules (a hook called conditionally, an effect missing a dependency). CI runs it too. It's oxlint rather than ESLint because ESLint's TypeScript support doesn't work with TypeScript 7 yet.
+
+### Fixed
+
+- What the first run of the linter found: unused imports and a parameter, a server log helper named like a React hook (`useColor`, now `colorWanted`), and two lists (drag to reorder, task statuses) that reset their dropped order from an effect, which now just compare with the order they were dropped from.
+
 ## 0.26.5 (2026-12-20)
 
 ### Changed

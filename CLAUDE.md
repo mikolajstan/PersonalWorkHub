@@ -5,7 +5,7 @@
 Personal Work Hub: a local app for tasks, clients and projects. [README.md](README.md) says how to run it, [docs/spec.md](docs/spec.md) what it does.
 
 - npm workspaces: `shared/` (Zod schemas and types both sides use), `server/` (Express API and SQLite via Drizzle), `web/` (React and Mantine).
-- Before a pull request: `npm run format:check`, `npm run typecheck`, `npm test`, `npm run build`.
+- Before a pull request: `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`.
 - Branches: `feature/...` or `fix/...` cut from `develop`, with a pull request back into `develop`. Each pull request raises the version in all four `package.json` files and `package-lock.json`, and adds a section to [CHANGELOG.md](CHANGELOG.md).
 - `npm run dev` works on a dev copy of the data. Nothing may ever copy data from dev to the live database.
 
