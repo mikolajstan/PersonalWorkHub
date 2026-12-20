@@ -10,6 +10,30 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 0.24.0 (2026-12-20)
+
+Batch 1 of the December review: polish before the pre-release.
+
+### Added
+
+- **A connection globe in the top bar** instead of the _API connected_ badge. Its dot is green when connected, yellow on the dev data, red when the API can't be reached or the server runs another version (_Restart the server_), and grey while connecting, when the globe turns. Hovering it says what the dot means, with the error when the server can't be reached.
+- **Task statuses grouped by kind** in Settings → Tasks: To do, In progress, Waiting, Done and Cancelled, each with a line on what it means to the app. A status no task has used yet moves to another kind with the arrows button, which replaces the kind list on each row.
+- **API docs** is a card in Settings → App, instead of an item in the side menu.
+
+### Changed
+
+- **Everything new is added with a button**: _Add project_ on a client's page, _Add group_, _Add tag_ and _Add status_ in Settings open a small pop-up (a group's has its colour too, like on the Clients page), and _Add step_ in a checklist opens a box that stays open for several steps. The "press Enter" boxes are gone.
+- **_An agent can do this_ is on** for a new task or subtask, unless switched off.
+- **A status moved to another kind takes that kind's stuck mark**: off for To do, Done and Cancelled, on for In progress and Waiting. It used to keep the old one (API: `PATCH /api/task-statuses/{id}` with a new `category` and no `countsForStuck`).
+- **The task panel's history is compact**: one line per change with its time on the right, the latest 5, and _Show all_ for the rest.
+- **The group's own client is a small line** under the group's other clients on the Clients page, instead of a card of its own, which was mostly empty.
+- **Larger section titles**: the sections of a task list (High, Medium...) and the groups on the Clients page.
+- **Every page is as wide as the others** (at most 1,200 px), so the content doesn't shift between pages.
+- **Shorter help texts** in Settings and on the dashboard: one line under the title, the rest behind an "i" next to it.
+- **On a phone**, the top bar keeps one line (the light/dark switch is in the menu, and the terminal stays on larger screens), and the Tasks page's filters wait behind a _Filters_ button that counts the ones in use.
+- **Liquid Glass**: text edited in place (a task's title, a note's label, checklist steps, names in Settings) is underlined instead of boxed, with a thicker line for titles.
+- The spec's scope and roadmap are up to date.
+
 ## 0.23.0 (2026-12-13)
 
 ### Added

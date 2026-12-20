@@ -17,11 +17,11 @@ npm install
 npm run dev
 ```
 
-Then open **http://localhost:5310**. The API documentation is at **http://localhost:5310/api/docs**. The API server runs on port 4320, so `npm run dev` and `npm start` (on 4310) can run at the same time: the dev app on 5310, your real data on 4310.
+Then open **http://localhost:5310**. The API documentation is at **http://localhost:5310/api/docs** (also under **Settings → App**). The API server runs on port 4320, so `npm run dev` and `npm start` (on 4310) can run at the same time: the dev app on 5310, your real data on 4310.
 
 `npm run dev` starts two programs side by side, and their output is labelled `[api]` and `[web]`. Saving a file reloads the page or restarts the API on its own. Stop both with `Ctrl+C`.
 
-`npm run dev` works on the **dev database**, a copy of your data, so trying things out never touches the real tasks. The top bar says **Dev data** while it's open. The first time, the copy is made from the live database on its own. For a fresh copy of the live data, start with `npm run dev --db=prod` (or `npm run dev -- --db=prod`, if npm warns about the first form), or run `npm run db:copy-live` while `npm run dev` is stopped. A fresh copy replaces the dev data; the old dev database is kept as `data/workhub-dev.previous.sqlite`. Data only ever goes from the live database to the dev one: development mode never opens the live file, and nothing copies back.
+`npm run dev` works on the **dev database**, a copy of your data, so trying things out never touches the real tasks. The globe in the top bar has a yellow dot while it's open (hover it for **Dev data**). The first time, the copy is made from the live database on its own. For a fresh copy of the live data, start with `npm run dev --db=prod` (or `npm run dev -- --db=prod`, if npm warns about the first form), or run `npm run db:copy-live` while `npm run dev` is stopped. A fresh copy replaces the dev data; the old dev database is kept as `data/workhub-dev.previous.sqlite`. Data only ever goes from the live database to the dev one: development mode never opens the live file, and nothing copies back.
 
 The commands are the same on Windows (PowerShell or Command Prompt) and macOS.
 

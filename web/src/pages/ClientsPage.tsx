@@ -1,4 +1,5 @@
 import {
+  Anchor,
   Badge,
   Button,
   Card,
@@ -11,7 +12,7 @@ import {
   Text,
   Title,
 } from "@mantine/core";
-import { IconPlus, IconSettings } from "@tabler/icons-react";
+import { IconBuildingCommunity, IconPlus, IconSettings } from "@tabler/icons-react";
 import type { Client, Color } from "@workhub/shared";
 import { useState } from "react";
 import { Link } from "react-router";
@@ -110,8 +111,10 @@ function ClientSection({
   /** False for the "No group" section. */
   grouped?: boolean;
 }) {
-  // The group's own client comes first; the others follow by name, as the API sorts them.
-  const sorted = [...clients].sort((a, b) => Number(b.builtIn) - Number(a.builtIn));
+  // The group's own client (Netivo (internal)) is mostly empty, so it doesn't take a card: it's a
+  // small line under the others. The others follow by name, as the API sorts them.
+  const own = clients.filter((client) => client.builtIn);
+  const others = clients.filter((client) => !client.builtIn);
 
   return (
     <Stack gap="xs">
@@ -119,16 +122,16 @@ function ClientSection({
         <ColorSwatch color={colorCss(color)} size={14} />
         <Title order={3}>{title}</Title>
         <Text c="dimmed" size="md">
-          {clients.length}
+          {others.length}
         </Text>
       </Group>
-      {clients.length === 0 ? (
+      {others.length === 0 ? (
         <Text size="sm" c="dimmed">
           No clients in this group yet.
         </Text>
       ) : (
         <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing="sm">
-          {sorted.map((client) => (
+          {others.map((client) => (
             <Card
               key={client.id}
               component={Link}
@@ -158,6 +161,28 @@ function ClientSection({
           ))}
         </SimpleGrid>
       )}
+      {own.map((client) => (
+        <Group
+          key={client.id}
+          gap={6}
+          wrap="nowrap"
+          style={{ opacity: client.deletedAt ? 0.6 : 1 }}
+        >
+          <IconBuildingCommunity size={14} color="var(--mantine-color-dimmed)" />
+          <Anchor component={Link} to={`/clients/${client.id}`} size="sm" truncate>
+            {client.name}
+          </Anchor>
+          <Text size="xs" c="dimmed" style={{ whiteSpace: "nowrap" }}>
+            the group's own client · {client.openTaskCount} open · {client.projectCount}{" "}
+            {client.projectCount === 1 ? "project" : "projects"}
+          </Text>
+          {client.deletedAt && (
+            <Badge size="xs" color="gray">
+              Deleted
+            </Badge>
+          )}
+        </Group>
+      ))}
     </Stack>
   );
 }
