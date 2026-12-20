@@ -1,18 +1,24 @@
-import { Anchor, Divider, Group, Text, UnstyledButton } from "@mantine/core";
+import { Anchor, Button, Divider, Group, Text, UnstyledButton } from "@mantine/core";
 import {
   IconBell,
+  IconBrandGithub,
+  IconBrandGitlab,
   IconCalendar,
   IconChevronRight,
+  IconExternalLink,
   IconFlag,
   IconLink,
   IconRobot,
   IconTag,
+  IconWorld,
 } from "@tabler/icons-react";
 import { TASK_PRIORITY_LABELS, type TaskDetail } from "@workhub/shared";
-import type { MouseEvent, ReactNode } from "react";
+import { Fragment, type MouseEvent, type ReactNode } from "react";
 import { Link } from "react-router";
+import { useClient, useProject } from "../../api/clients";
 import { alertLabel, dueLabel, PRIORITY_COLORS } from "../../lib/format";
 import classes from "./TaskPanelParts.module.css";
+import { quickLinks } from "./quickLinks";
 
 /**
  * What the folded Details section shows under its title, standing for its eight fields (client,
@@ -21,6 +27,7 @@ import classes from "./TaskPanelParts.module.css";
  * the priority at the right edge. Clicking anywhere but a link opens the section.
  */
 export function DetailsSummary({ task, onOpen }: { task: TaskDetail; onOpen: () => void }) {
+  const stop = (event: MouseEvent) => event.stopPropagation();
   const parts: ReactNode[] = [];
   if (task.dueDate) {
     const due = dueLabel(task.dueDate);
@@ -45,7 +52,23 @@ export function DetailsSummary({ task, onOpen }: { task: TaskDetail; onOpen: () 
     parts.push(
       <Group key="tags" gap={4} wrap="nowrap">
         <IconTag size={14} />
-        <Text size="sm">{task.tags.map((tag) => tag.name).join(", ")}</Text>
+        <Text size="sm">
+          {task.tags.map((tag, index) => (
+            <Fragment key={tag.id}>
+              {index > 0 && ", "}
+              {/* Like the client and project: a link that leaves the panel's details alone. */}
+              <Anchor
+                component={Link}
+                to={`/tasks?tagId=${tag.id}`}
+                size="sm"
+                c="inherit"
+                onClick={stop}
+              >
+                {tag.name}
+              </Anchor>
+            </Fragment>
+          ))}
+        </Text>
       </Group>,
     );
   }
@@ -75,7 +98,6 @@ export function DetailsSummary({ task, onOpen }: { task: TaskDetail; onOpen: () 
     );
   }
 
-  const stop = (event: MouseEvent) => event.stopPropagation();
   return (
     <div className={classes.summary} onClick={onOpen} title="Click to show and change the details">
       <Group justify="space-between" wrap="nowrap" align="flex-start" gap="sm">
@@ -171,5 +193,51 @@ export function FoldSection({
       </Group>
       {open ? children : folded && <div className={classes.folded}>{folded}</div>}
     </div>
+  );
+}
+
+const QUICK_LINK_ICONS = {
+  domain: IconWorld,
+  github: IconBrandGithub,
+  gitlab: IconBrandGitlab,
+  web: IconExternalLink,
+};
+
+/**
+ * A row of small buttons to the task's project and client: their domain, admin panel,
+ * repository and so on, from their passports. Shows nothing when there are none.
+ */
+export function QuickLinks({ task }: { task: TaskDetail }) {
+  // The task doesn't carry the passports, so they're read from the client and project (cached,
+  // so a second task of the same client doesn't ask again).
+  const client = useClient(task.clientId ?? 0, { enabled: task.clientId !== null });
+  const project = useProject(task.projectId ?? 0, { enabled: task.projectId !== null });
+  const links = quickLinks(
+    task.clientId ? client.data : null,
+    task.projectId ? project.data : null,
+  );
+  if (links.length === 0) return null;
+
+  return (
+    <Group gap={6} wrap="wrap">
+      {links.map((link) => {
+        const Icon = QUICK_LINK_ICONS[link.kind];
+        return (
+          <Button
+            key={link.url}
+            component="a"
+            href={link.url}
+            target="_blank"
+            rel="noreferrer"
+            title={link.url}
+            size="compact-xs"
+            variant="light"
+            leftSection={<Icon size={14} />}
+          >
+            {link.label}
+          </Button>
+        );
+      })}
+    </Group>
   );
 }

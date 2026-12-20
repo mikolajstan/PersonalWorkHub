@@ -95,3 +95,12 @@
     opacity: 0.6;
   }
 }
+
+/* A tag in a row links to the list filtered by it: show that it can be clicked. */
+.tagLink {
+  cursor: pointer;
+}
+
+.tagLink:hover {
+  text-decoration: underline;
+}
