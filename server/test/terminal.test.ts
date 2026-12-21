@@ -108,7 +108,7 @@ describe("GET /api/terminal and the module switch", () => {
 });
 
 describe("the first message of a task sent to an agent", () => {
-  const prompt = (resumed = false) => agentPrompt({ taskId: 42, resumed });
+  const prompt = (resumed = false, plan = false) => agentPrompt({ taskId: 42, resumed, plan });
 
   it("names the task, where its instructions are, and how to load the guidelines", () => {
     const text = prompt();
@@ -135,8 +135,24 @@ describe("the first message of a task sent to an agent", () => {
     expect(text).toContain("If the task has no such note");
   });
 
+  it("asks for a plan first when sent with plan, whatever the note says", () => {
+    for (const resumed of [false, true]) {
+      const text = prompt(resumed, true);
+      expect(text).toContain("this time I want your plan first");
+      expect(text).toContain("whatever that note says about going ahead");
+      expect(text).toContain('note labelled "Plan"');
+      expect(text).toContain("wait for my approval before changing anything");
+      // It doesn't also tell the agent to do what the note says.
+      expect(text).not.toContain("Do what it says");
+      expect(text).not.toContain("follow the new one");
+    }
+    expect(prompt()).not.toContain("this time I want your plan first");
+  });
+
   it("is one line, so it can be typed into a shell", () => {
-    for (const resumed of [false, true]) expect(prompt(resumed)).not.toMatch(/[\r\n]/);
+    for (const resumed of [false, true]) {
+      for (const plan of [false, true]) expect(prompt(resumed, plan)).not.toMatch(/[\r\n]/);
+    }
   });
 });
 
@@ -533,15 +549,18 @@ describe.skipIf(process.platform === "win32")("terminals over the WebSocket", ()
 
     // A new chat instead starts in the project's folder, and becomes the task's chat.
     page.messages.length = 0;
-    open({ taskId: task.id, newChat: true });
+    open({ taskId: task.id, newChat: true, plan: true });
     const third = await page.waitFor(
       (m): m is Extract<TerminalServerMessage, { type: "opened" }> => m.type === "opened",
     );
     await vi.waitFor(
-      () => expect(output(page.messages, third.sessionId)).toContain(`in:${projectFolder}`),
-      {
-        timeout: 10_000,
+      () => {
+        const text = output(page.messages, third.sessionId);
+        expect(text).toContain(`in:${projectFolder}`);
+        // Sent with plan: the agent is told to plan first, not to do what the note says.
+        expect(text).toContain("this time I want your plan first");
       },
+      { timeout: 10_000 },
     );
     const now = (await api.get(`/api/tasks/${task.id}`)).body.agentChat;
     expect(now.folder).toBe(projectFolder);

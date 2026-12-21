@@ -4,18 +4,21 @@ import { PLAN_LABEL, STARTING_PROMPT_LABELS } from "@workhub/shared";
 // shell as one line, so it's short, has no line breaks, and doesn't carry what the task needs
 // done: that is in the task's note labelled "Starting prompt" (or "Initial prompt"), which claude
 // reads through the API like the rest of the task. The note says whether to go ahead or wait, so
-// the message doesn't: only a task with no such note is planned first. It spells out how to load
-// the guidelines too, because the work-hub-task skill belongs to this app's folder, and the agent
-// often starts in a client's.
+// the message doesn't: only a task with no such note is planned first, or one sent with "plan"
+// (the pop-up's Plan first), which asks for a plan whatever the note says. It spells out how to
+// load the guidelines too, because the work-hub-task skill belongs to this app's folder, and the
+// agent often starts in a client's.
 
 export interface AgentPromptOptions {
   taskId: number;
   /** The task's earlier chat is resumed, not a new one started. */
   resumed: boolean;
+  /** Plan first: write the plan as a note and wait for approval, whatever the prompt note says. */
+  plan?: boolean;
 }
 
 /** What to say, as one line of plain text (quoted for the shell by the caller). */
-export function agentPrompt({ taskId, resumed }: AgentPromptOptions): string {
+export function agentPrompt({ taskId, resumed, plan = false }: AgentPromptOptions): string {
   const task = `Work Hub task #${taskId}`;
   const labels = STARTING_PROMPT_LABELS.map((label) => `"${label}"`).join(" or ");
   const intro = resumed
@@ -27,6 +30,15 @@ export function agentPrompt({ taskId, resumed }: AgentPromptOptions): string {
     `(GET $WORKHUB_API_URL/settings, field agentGuidelines), the task (GET $WORKHUB_API_URL/tasks/${taskId}) ` +
     `and the guidelines of its client and project, the more specific ones winning, and send a User-Agent of ` +
     `claude-agent (task #${taskId}) with every request.`;
+  if (plan) {
+    // The prompt note, if there is one, says what the plan is for; the plan comes before any of it.
+    const planned =
+      `What I want done is in the note labelled ${labels} on the task, if it has one (its newest entry; older ones are earlier prompts). ` +
+      `Don't do it yet, whatever that note says about going ahead: this time I want your plan first. ` +
+      `Read the task, write your plan as a note labelled "${PLAN_LABEL}" on it (add an entry if it has one already), ` +
+      `and wait for my approval before changing anything.`;
+    return [intro, load, planned].join(" ");
+  }
   const prompt = resumed
     ? `What I want done is in the note labelled ${labels} on the task (its newest entry; older ones are earlier prompts). ` +
       `If that changed since you last read it, follow the new one; otherwise carry on, and wait for me wherever it says to.`

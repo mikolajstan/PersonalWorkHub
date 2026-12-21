@@ -257,18 +257,25 @@ test("a task is sent to an agent with a starting prompt", async ({ page }) => {
   const panel = page.getByRole("dialog");
   await panel.getByRole("button", { name: "Send to agent" }).click();
 
-  // The pop-up: the task isn't marked for an agent yet, and plan first is the default.
+  // The pop-up: the task isn't marked for an agent yet. With no prompt the agent plans first
+  // anyway, so "Plan first" is ticked and can't be changed until there is a prompt.
   const popup = page.getByRole("dialog", { name: `Send task #${id} to an agent` });
   await expect(popup.getByText("isn't marked")).toBeVisible();
+  await expect(popup.getByLabel("Plan first")).toBeChecked();
+  await expect(popup.getByLabel("Plan first")).toBeDisabled();
   await popup
     .getByLabel("Starting prompt")
     .fill("Fix the header on mobile, test it, and wait for my approval.");
+  await expect(popup.getByLabel("Plan first")).not.toBeChecked();
+  await expect(popup.getByLabel("Plan first")).toBeEnabled();
   await popup.getByRole("button", { name: "Mark it and send" }).click();
 
   // The terminal was asked to open a chat for the task, and the task has what it needs.
   await expect
     .poll(() => sent.find((message) => message.type === "open"))
     .toMatchObject({ type: "open", taskId: id });
+  // Without "Plan first" ticked, the prompt note decides, so no plan is asked for.
+  expect(sent.find((message) => message.type === "open")).not.toHaveProperty("plan");
   const task = (await (await page.request.get(`/api/tasks/${id}`)).json()) as {
     agentAllowed: boolean;
     notes: { label: string; entries: { body: string }[] }[];
@@ -292,10 +299,16 @@ test("a task is sent to an agent with a starting prompt", async ({ page }) => {
   const again = page.getByRole("dialog", { name: `Send task #${secondId} to an agent` });
   await expect(again.getByLabel("Initial prompt")).toHaveValue("Make a plan, then wait for me.");
   await again.getByLabel("Initial prompt").fill("Build the fix, then wait for me.");
+  // A plan this time, whatever the prompt says to do.
+  await again.getByLabel("Plan first").check();
   await again.getByRole("button", { name: "Send to agent" }).click();
   await expect
     .poll(() => sent.filter((message) => message.type === "open").length)
     .toBeGreaterThan(1);
+  expect(sent.filter((message) => message.type === "open")[1]).toMatchObject({
+    taskId: secondId,
+    plan: true,
+  });
   const other = (await (await page.request.get(`/api/tasks/${secondId}`)).json()) as {
     notes: { label: string; entries: { body: string }[] }[];
   };

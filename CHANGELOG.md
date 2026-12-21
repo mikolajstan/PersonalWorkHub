@@ -10,6 +10,16 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 1.4.2 (2026-12-21)
+
+### Added
+
+- **Plan first in the Send to agent pop-up.** A box under the prompt asks for the agent's plan before anything is done, even when the prompt note says to go ahead: the agent reads the task and the note, writes its plan as a note labelled _Plan_ (a new entry in it if there is one), and waits for your approval. It's off each time you open the pop-up. With no prompt it's ticked and can't be changed, since the agent plans then anyway. The terminal's `open` message takes `plan` for it.
+
+### Fixed
+
+- The `server` and `web` packages said 1.4.0 while the others said 1.4.1. All four, and `package-lock.json`, now have the same version.
+
 ## 1.4.1 (2026-12-21)
 
 ### Changed

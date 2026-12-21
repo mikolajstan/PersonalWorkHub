@@ -117,10 +117,12 @@ export const TerminalClientMessageSchema = z.discriminatedUnion("type", [
      * Send a task to an agent: a claude chat that works on it, as the task's note labelled
      * "Starting prompt" or "Initial prompt" says (STARTING_PROMPT_LABELS). It starts in the task's
      * project's or client's work folder (or `folder`), and resumes the task's earlier chat unless
-     * `newChat`. `resume` isn't used with it.
+     * `newChat`. `resume` isn't used with it. With `plan`, the agent first writes its plan as a
+     * note labelled "Plan" and waits for approval, whatever the prompt note says to do.
      */
     taskId: IdSchema.optional(),
     newChat: z.boolean().optional(),
+    plan: z.boolean().optional(),
   }),
   /** Keys you typed or text you pasted. */
   z.object({ type: z.literal("input"), sessionId, data: z.string().max(1_000_000) }),

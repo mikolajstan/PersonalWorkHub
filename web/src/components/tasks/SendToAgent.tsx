@@ -127,6 +127,7 @@ function SendForm({
   const earlier = note?.entries[0]?.body ?? "";
 
   const [text, setText] = useState(earlier);
+  const [plan, setPlan] = useState(false);
   const [newChat, setNewChat] = useState(false);
   const [folder, setFolder] = useState("");
   const [sending, setSending] = useState(false);
@@ -136,6 +137,8 @@ function SendForm({
   const defaultFolder = project.data?.workFolder || client.data?.workFolder || status.folder;
   // A note that's there can't be emptied here: the agent would still read it.
   const canSend = !note || text.trim() !== "";
+  // With no prompt the agent plans first anyway, so there is nothing to choose.
+  const planAnyway = text.trim() === "";
 
   async function send() {
     if (!canSend || sending) return;
@@ -151,6 +154,7 @@ function SendForm({
       requestTerminal({
         taskId: task.id,
         ...(newChat ? { newChat } : {}),
+        ...(plan && !planAnyway ? { plan } : {}),
         ...(!resumes && chosenFolder ? { folder: chosenFolder } : {}),
       });
       onClose();
@@ -206,6 +210,18 @@ function SendForm({
             !canSend ? "Write what the agent should do. The note is there already." : undefined
           }
           data-autofocus
+        />
+
+        <Checkbox
+          label="Plan first"
+          description={
+            planAnyway
+              ? `With no prompt the agent always plans first: it writes its plan as a note called "Plan" and waits for your approval.`
+              : `The agent writes its plan as a note called "Plan" and waits for your approval before doing what the prompt says.`
+          }
+          checked={plan || planAnyway}
+          disabled={planAnyway}
+          onChange={(event) => setPlan(event.currentTarget.checked)}
         />
 
         {chat && (

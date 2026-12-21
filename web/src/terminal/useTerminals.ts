@@ -29,6 +29,8 @@ export interface OpenOptions {
   taskId?: number;
   /** For a task: a new chat, not the one it was sent to before. */
   newChat?: boolean;
+  /** For a task: the agent plans first and waits for approval, whatever the prompt note says. */
+  plan?: boolean;
 }
 
 interface View {
@@ -125,7 +127,7 @@ export function useTerminals(container: HTMLDivElement | null, { visible }: { vi
   }, []);
 
   const open = useCallback(
-    ({ resume, folder, addDirs, taskId, newChat }: OpenOptions = {}) => {
+    ({ resume, folder, addDirs, taskId, newChat, plan }: OpenOptions = {}) => {
       setError(null);
       send({
         type: "open",
@@ -133,7 +135,7 @@ export function useTerminals(container: HTMLDivElement | null, { visible }: { vi
         ...(resume ? { resume } : {}),
         ...(folder ? { folder } : {}),
         ...(addDirs?.length ? { addDirs } : {}),
-        ...(taskId ? { taskId, ...(newChat ? { newChat } : {}) } : {}),
+        ...(taskId ? { taskId, ...(newChat ? { newChat } : {}), ...(plan ? { plan } : {}) } : {}),
       });
     },
     [send, size],

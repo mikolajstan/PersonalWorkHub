@@ -166,6 +166,7 @@ export class TerminalManager {
       addDirs = [],
       taskId,
       newChat,
+      plan,
     }: Extract<TerminalClientMessage, { type: "open" }>,
   ): Promise<void> {
     const fail = (message: string) => this.tell(client, { type: "error", message });
@@ -225,7 +226,7 @@ export class TerminalManager {
       resume,
       cwd: cwd.folder,
       addDirs: extra,
-      ...(task ? { agent: { task, resumed: resume !== undefined } } : {}),
+      ...(task ? { agent: { task, resumed: resume !== undefined, plan: plan === true } } : {}),
     });
     this.opening.set(options.sessionId, client);
     if (task) this.forTask.set(options.sessionId, task.id);
@@ -246,7 +247,7 @@ export class TerminalManager {
     cwd: string;
     addDirs: string[];
     /** A task sent to an agent: what it is asked first. */
-    agent?: { task: AgentTask; resumed: boolean };
+    agent?: { task: AgentTask; resumed: boolean; plan: boolean };
   }): StartOptions {
     const { command } = this.options.config;
     const windows = process.platform === "win32";
@@ -255,7 +256,9 @@ export class TerminalManager {
     const chatId = this.runsClaude ? (resume ?? randomUUID()) : null;
     const extra = addDirs.map((dir) => ` --add-dir ${shellArg(dir, windows)}`).join("");
     // A task's first message is given to claude as it starts, as its first argument.
-    const first = agent ? agentPrompt({ taskId: agent.task.id, resumed: agent.resumed }) : "";
+    const first = agent
+      ? agentPrompt({ taskId: agent.task.id, resumed: agent.resumed, plan: agent.plan })
+      : "";
     const given = first && chatId ? ` ${shellArg(first, windows)}` : "";
     const typed = !chatId
       ? command
