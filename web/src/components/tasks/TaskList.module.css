@@ -78,20 +78,21 @@
   outline-offset: -2px;
 }
 
-/* A row's button to start the task's timer (TimerButton): shown when the pointer is over the row,
-   or once it has focus, and always on a screen without a pointer. */
-.timerStart {
+/* A row's buttons that only matter on a task you're pointing at, such as starting its timer
+   (TimerButton) or putting it on My day (MyDayButton): shown when the pointer is over the row, or
+   once the button has focus, and always on a screen without a pointer. */
+.showOnHover {
   opacity: 0;
   transition: opacity 100ms ease;
 }
 
-.row:hover .timerStart,
-.timerStart:focus-visible {
+.row:hover .showOnHover,
+.showOnHover:focus-visible {
   opacity: 1;
 }
 
 @media (hover: none) {
-  .timerStart {
+  .showOnHover {
     opacity: 0.6;
   }
 }

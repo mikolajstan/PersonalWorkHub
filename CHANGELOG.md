@@ -10,6 +10,18 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 1.2.0 (2026-12-21)
+
+### Added
+
+- **My day.** A page for the tasks you plan to do today, and nothing else, so you aren't distracted or overwhelmed by the whole list. You choose them by hand: the **sun** button on a task's row (it shows when the pointer is over the row, and stays filled while the task is on My day), the **Put on My day** button in the task's panel, the new **Also put it on My day** box in the New task panel (ticked when you open the panel from My day), or **Add tasks** on the page, which searches the open tasks and adds the ones you pick. The page has **its own order**, set by dragging a row (or with the keyboard: focus it, Space, an arrow, Space), separate from the order on the Tasks page; new tasks go to the bottom. It has nothing to do with due dates.
+- **Unfinished tasks stay.** A task stays on My day until it's done or cancelled, or you take it off, so what you didn't finish yesterday is still there today, marked _Since yesterday_ or _Since Thu 17 Dec_. A task you finish today stays under _Finished today_ until the day is over, then drops off. A task finished on an earlier day and opened again doesn't come back by itself. The days are the calendar days on the computer the app runs on.
+- **In the API:** `myDay` on `POST /api/tasks` and `PATCH /api/tasks/{id}` puts a task on My day or takes it off (a done or cancelled task is refused, `task_closed`), every task has `myDaySince`, `GET /api/my-day` lists the day's tasks in their order, and `POST /api/my-day/order` sets the order. The days each task was planned are kept in a new table (migration 0018), for the review of past days.
+
+### Changed
+
+- The test that checks the update's backup no longer re-runs the latest migration to make one wait, which a table-creating migration can't survive. It builds a database that is one migration behind instead, so new migrations can't break it.
+
 ## 1.1.2 (2026-12-21)
 
 ### Changed

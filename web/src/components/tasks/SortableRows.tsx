@@ -37,6 +37,11 @@ interface SortableRowsProps {
    * freely, since nothing else sorts them.
    */
   subtasks?: boolean;
+  /**
+   * The list is in an order of its own, which nothing else sorts (My day): every row moves freely,
+   * subtasks listed on their own too. A task's subtasks are `free` already.
+   */
+  free?: boolean;
 }
 
 /**
@@ -51,7 +56,13 @@ interface SortableRowsProps {
  * task or presses a button in the row; after a drag the click is swallowed (dnd-kit). On a touch
  * screen the row is pressed and held first, so a swipe still scrolls the list.
  */
-export function SortableRows({ tasks, rowProps, onMove, subtasks = false }: SortableRowsProps) {
+export function SortableRows({
+  tasks,
+  rowProps,
+  onMove,
+  subtasks = false,
+  free = subtasks,
+}: SortableRowsProps) {
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 5 } }),
@@ -63,7 +74,7 @@ export function SortableRows({ tasks, rowProps, onMove, subtasks = false }: Sort
     const from = tasks.findIndex((task) => task.id === active.id);
     const to = tasks.findIndex((task) => task.id === over.id);
     if (from < 0 || to < 0) return;
-    if (subtasks) {
+    if (free) {
       const moved = arrayMove(tasks, from, to);
       onMove(
         moved,
@@ -97,7 +108,7 @@ export function SortableRows({ tasks, rowProps, onMove, subtasks = false }: Sort
             key={task.id}
             task={task}
             // Subtasks listed on their own, among top-level tasks, keep their parent's order.
-            fixed={!subtasks && task.parentId !== null}
+            fixed={!free && task.parentId !== null}
             {...rowProps(task)}
           />
         ))}

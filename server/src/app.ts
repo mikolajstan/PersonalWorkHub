@@ -17,6 +17,7 @@ import { dashboardRoutes } from "./routes/dashboard";
 import { backupRoutes } from "./routes/backups";
 import { groupRoutes } from "./routes/groups";
 import { healthRoutes } from "./routes/health";
+import { myDayRoutes } from "./routes/my-day";
 import { notificationRoutes } from "./routes/notifications";
 import { projectRoutes } from "./routes/projects";
 import { settingsRoutes } from "./routes/settings";
@@ -88,6 +89,7 @@ export function createApp({
 
   healthRoutes(api, { db, version: config.version, database: config.database });
   taskRoutes(api, { db });
+  myDayRoutes(api, { db });
   taskEventRoutes(api, { db });
   clientRoutes(api, { db });
   projectRoutes(api, { db });
