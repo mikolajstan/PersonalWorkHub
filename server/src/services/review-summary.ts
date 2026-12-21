@@ -15,7 +15,8 @@ Below are the tasks they worked on, each with its time entries (what was done, w
 
 Write a short summary of the work:
 - Group the tasks that belong together (the same client, project or theme) under one heading each, in the order of the biggest group first. Put the time tracked on the group in brackets after the heading.
-- Under each heading write 2 to 5 short bullet points saying what was done, taken from the time entries and the notes. Name tasks as #12. Don't copy long passages.
+- Under each heading write 2 to 5 short bullet points saying what was done, taken from the time entries and the notes. Don't copy long passages.
+- Always name a task by its title, with its number in brackets after it: "Author protection (#146) is in progress". Never write a task number on its own: the reader can't tell what #146 is. When a title is short or unclear, add in a few words what the task is about, from the notes.
 - Say what was finished or cancelled, and what is waiting or blocked, only where the data says so.
 - Use only what is in the data. Don't guess and don't add advice.
 - Write in English, in Markdown, with "##" headings. Start with the first heading and stop after the last group: no introduction, no closing remarks, no questions.`;

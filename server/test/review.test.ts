@@ -282,6 +282,8 @@ describe("the summary", () => {
     });
     expect(prompts).toHaveLength(1);
     expect(prompts[0]).toContain(`#${task.id} Speed up the shop`);
+    // The summary has to name tasks by title, not only by number (the reader can't place #146).
+    expect(prompts[0]).toContain("Never write a task number on its own");
     expect(prompts[0]).toContain("Fri 18 Dec 10:00–11:30 (1h 30m): Converted the images to WebP");
     expect(prompts[0]).toContain('"Findings": All 694 images load fine');
     expect(prompts[0]).not.toContain("Not in the range");

@@ -10,6 +10,12 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 1.3.1 (2026-12-21)
+
+### Changed
+
+- **The review's summary names tasks by their title.** It used to write things like "#146 is in progress", which says nothing a day later. The request to the agent now asks for the title with the number after it ("Author protection (#146) is in progress"), and a few words on what the task is about when its title is short or unclear.
+
 ## 1.3.0 (2026-12-21)
 
 ### Added
