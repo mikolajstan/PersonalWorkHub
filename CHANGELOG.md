@@ -10,6 +10,12 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 1.1.2 (2026-12-21)
+
+### Changed
+
+- A test now fails when two files in the project have names that differ only in upper and lower case (`npm test`, so also in CI). That is what broke the app in 1.1.0 on a Mac and on Windows, while it still worked on Linux, so the next one is caught before it is merged.
+
 ## 1.1.1 (2026-12-20)
 
 ### Fixed
