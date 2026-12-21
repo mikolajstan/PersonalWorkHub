@@ -1,6 +1,7 @@
 import {
   Autocomplete,
   Button,
+  Checkbox,
   Divider,
   Group,
   Skeleton,
@@ -12,10 +13,11 @@ import {
 } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import { IconPlayerPlay, IconPlus } from "@tabler/icons-react";
-import type { TerminalChat, TerminalStatus } from "@workhub/shared";
+import type { AgentModel, TerminalChat, TerminalStatus } from "@workhub/shared";
 import { useState, type FormEvent } from "react";
 import { useTerminalChats } from "../api/terminal";
 import { fromNow } from "../lib/format";
+import { AgentModelSelect } from "./AgentModelSelect";
 import { loadFolders } from "./folders";
 import classes from "./terminal.module.css";
 import type { OpenOptions } from "./useTerminals";
@@ -38,6 +40,8 @@ export function NewChat({ status, openChatIds, onOpen, onCancel }: Props) {
   const [recent] = useState(loadFolders);
   const [folder, setFolder] = useState(status.folder);
   const [addDirs, setAddDirs] = useState<string[]>([]);
+  const [model, setModel] = useState<AgentModel | undefined>();
+  const [trust, setTrust] = useState(false);
   const [chatsFolder] = useDebouncedValue(folder.trim() || status.folder, 400);
   const chats = useTerminalChats(status.chats, chatsFolder);
   const earlier = (chats.data?.items ?? []).filter((chat) => !openChatIds.has(chat.id));
@@ -46,7 +50,12 @@ export function NewChat({ status, openChatIds, onOpen, onCancel }: Props) {
   function start(event?: FormEvent) {
     event?.preventDefault();
     const chosen = folder.trim() || status.folder;
-    onOpen({ folder: chosen, addDirs: status.chats ? addDirs : [] });
+    onOpen({
+      folder: chosen,
+      addDirs: status.chats ? addDirs : [],
+      ...(status.chats && model ? { model } : {}),
+      ...(status.chats && trust ? { trust } : {}),
+    });
   }
 
   function resume(chat: TerminalChat) {
@@ -78,6 +87,15 @@ export function NewChat({ status, openChatIds, onOpen, onCancel }: Props) {
             data={suggestions.filter((item) => item !== folder.trim())}
             spellCheck={false}
             clearable
+          />
+        )}
+        {status.chats && <AgentModelSelect value={model} onChange={setModel} />}
+        {status.chats && (
+          <Checkbox
+            label="Trust this folder"
+            description="claude asks whether you trust a folder the first time it runs there. Ticking this marks the folder (and the extra ones) as trusted in claude's own settings first, so it doesn't ask. Leave it off for a folder you haven't looked at: its settings and hooks would run unasked."
+            checked={trust}
+            onChange={(event) => setTrust(event.currentTarget.checked)}
           />
         )}
         <Group gap="xs">

@@ -6,6 +6,7 @@ import net from "node:net";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
+  type AgentModel,
   TERMINAL_MAX_SESSIONS,
   TerminalClientMessageSchema,
   type TerminalClientMessage,
@@ -27,6 +28,7 @@ import {
 } from "./protocol";
 import { agentPrompt } from "./agent-prompt";
 import { resolveFolder, shellArg } from "./folders";
+import { trustFolders } from "./trust";
 import { loadPty } from "./pty";
 
 // The server's side of the terminals: it starts the terminal host (host.ts) when the first
@@ -164,6 +166,8 @@ export class TerminalManager {
       resume,
       folder,
       addDirs = [],
+      model,
+      trust,
       taskId,
       newChat,
       plan,
@@ -218,6 +222,11 @@ export class TerminalManager {
       );
     }
 
+    if (trust && this.runsClaude) {
+      const problem = trustFolders([cwd.folder, ...extra]);
+      if (problem) logWarn("terminal", problem);
+    }
+
     const host = await this.connect(true);
     if (!host) return fail("The terminal couldn't start. The server log says why.");
     const options = this.startOptions({
@@ -226,6 +235,7 @@ export class TerminalManager {
       resume,
       cwd: cwd.folder,
       addDirs: extra,
+      ...(model ? { model } : {}),
       ...(task ? { agent: { task, resumed: resume !== undefined, plan: plan === true } } : {}),
     });
     this.opening.set(options.sessionId, client);
@@ -239,6 +249,7 @@ export class TerminalManager {
     resume,
     cwd,
     addDirs,
+    model,
     agent,
   }: {
     cols: number;
@@ -246,6 +257,8 @@ export class TerminalManager {
     resume?: string;
     cwd: string;
     addDirs: string[];
+    /** The model a new chat starts with; a resumed chat keeps the one it was last run with. */
+    model?: AgentModel;
     /** A task sent to an agent: what it is asked first. */
     agent?: { task: AgentTask; resumed: boolean; plan: boolean };
   }): StartOptions {
@@ -254,8 +267,11 @@ export class TerminalManager {
     // claude gets the chat's id: a new one, or the one to resume. That's how the list of chats
     // knows which ones are open. The extra folders are for new chats.
     const chatId = this.runsClaude ? (resume ?? randomUUID()) : null;
-    const extra = addDirs.map((dir) => ` --add-dir ${shellArg(dir, windows)}`).join("");
-    // A task's first message is given to claude as it starts, as its first argument.
+    const extra =
+      addDirs.map((dir) => ` --add-dir ${shellArg(dir, windows)}`).join("") +
+      (model ? ` --model ${model}` : "");
+    // A task's first message is given to claude as it starts, as its first argument. It comes before
+    // the options: --add-dir takes every word after it as a folder, the message included.
     const first = agent
       ? agentPrompt({ taskId: agent.task.id, resumed: agent.resumed, plan: agent.plan })
       : "";
@@ -263,8 +279,8 @@ export class TerminalManager {
     const typed = !chatId
       ? command
       : resume
-        ? `${command} --resume ${resume}${extra}${given}`
-        : `${command} --session-id ${chatId}${extra}${given}`;
+        ? `${command} --resume ${resume}${given}${extra}`
+        : `${command} --session-id ${chatId}${given}${extra}`;
     return {
       sessionId: randomUUID(),
       chatId,
