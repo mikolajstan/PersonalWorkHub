@@ -268,12 +268,17 @@ test("a task is sent to an agent with a starting prompt", async ({ page }) => {
     .fill("Fix the header on mobile, test it, and wait for my approval.");
   await expect(popup.getByLabel("Plan first")).not.toBeChecked();
   await expect(popup.getByLabel("Plan first")).toBeEnabled();
+  // Where the agent starts, which other folders it reaches, and the model it runs on.
+  await popup.getByLabel("Also give it access to").fill("~/work/other");
+  await popup.getByLabel("Also give it access to").press("Enter");
+  await popup.getByLabel("Model").click();
+  await page.getByRole("option", { name: "Haiku" }).click();
   await popup.getByRole("button", { name: "Mark it and send" }).click();
 
   // The terminal was asked to open a chat for the task, and the task has what it needs.
   await expect
     .poll(() => sent.find((message) => message.type === "open"))
-    .toMatchObject({ type: "open", taskId: id });
+    .toMatchObject({ type: "open", taskId: id, addDirs: ["~/work/other"], model: "haiku" });
   // Without "Plan first" ticked, the prompt note decides, so no plan is asked for.
   expect(sent.find((message) => message.type === "open")).not.toHaveProperty("plan");
   const task = (await (await page.request.get(`/api/tasks/${id}`)).json()) as {
