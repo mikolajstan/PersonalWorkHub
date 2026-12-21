@@ -1,8 +1,9 @@
 import { ActionIcon, Indicator, Tooltip } from "@mantine/core";
 import { IconTerminal2 } from "@tabler/icons-react";
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useTerminalStatus } from "../api/terminal";
 import { openPopout, popoutChannel } from "./popout";
+import { onTerminalRequest, type TerminalRequest } from "./terminalRequest";
 
 // The terminal window and xterm.js load only once the terminal is first opened.
 const TerminalWindow = lazy(() => import("./TerminalWindow"));
@@ -23,6 +24,13 @@ export function TerminalButton() {
   /** The terminal's own window, while it's open: how many terminals run there. */
   const [popout, setPopout] = useState<{ running: number } | null>(null);
   const hide = useCallback(() => setOpened(false), []);
+  /** Something to open once the window is up: a task sent to an agent. */
+  const [request, setRequest] = useState<TerminalRequest | null>(null);
+  const clearRequest = useCallback(() => setRequest(null), []);
+  const channelRef = useRef<ReturnType<typeof popoutChannel> | null>(null);
+  const inPopout = useRef(false);
+  // oxlint-disable-next-line react/refs -- read only by the request handler, never while rendering
+  inPopout.current = popout !== null;
 
   const showInApp = useCallback(() => {
     setPopout(null);
@@ -52,9 +60,30 @@ export function TerminalButton() {
           return;
       }
     });
+    channelRef.current = channel;
     channel.post({ type: "ask" });
-    return () => channel.close();
+    return () => {
+      channelRef.current = null;
+      channel.close();
+    };
   }, [showInApp]);
+
+  // Something elsewhere in the app asks for a chat (a task sent to an agent): the terminal in its
+  // own window opens it, or this window comes up and does.
+  useEffect(
+    () =>
+      onTerminalRequest((incoming) => {
+        if (inPopout.current) {
+          channelRef.current?.post({ type: "request", request: incoming });
+          openPopout();
+          return;
+        }
+        setLoaded(true);
+        setOpened(true);
+        setRequest(incoming);
+      }),
+    [],
+  );
 
   if (!status.data?.enabled) return null;
   const { available, unavailableReason } = status.data;
@@ -106,6 +135,8 @@ export function TerminalButton() {
             onPoppedOut={poppedOut}
             status={status.data}
             onRunningChange={setWindowRunning}
+            request={request}
+            onRequestHandled={clearRequest}
           />
         </Suspense>
       )}

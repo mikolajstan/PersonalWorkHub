@@ -49,6 +49,7 @@ import { droppedPosition, SortableList } from "../components/SortableList";
 import { LookCard } from "../components/settings/LookCard";
 import { MorningSummaryCard } from "../components/settings/MorningSummaryCard";
 import { ModulesCard } from "../components/settings/ModulesCard";
+import { ReviewSummaryCard } from "../components/settings/ReviewSummaryCard";
 import { TaskStatusesCard } from "../components/settings/TaskStatusesCard";
 import { groupColorWarning, lookAlikeSentence } from "../lib/colors";
 
@@ -117,6 +118,7 @@ export function SettingsPage() {
             <ServerLogCard />
             <ChangeLogCard />
             <ApiDocsCard />
+            <ReviewSummaryCard />
             {/* Last, as it's long. */}
             <AgentGuidelinesCard />
           </Stack>

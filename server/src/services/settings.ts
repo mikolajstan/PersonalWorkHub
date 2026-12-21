@@ -5,6 +5,7 @@ import type { DbOrTx } from "../db";
 import { settings } from "../db/schema";
 import { getLogLevel, setLogLevel, setLogRetentionDays } from "../lib/log";
 import { nowIso } from "../lib/time";
+import { DEFAULT_REVIEW_SUMMARY_PROMPT } from "./review-summary-prompt";
 
 /** The agent guidelines until you change them in Settings. */
 export const DEFAULT_AGENT_GUIDELINES = readFileSync(
@@ -25,6 +26,12 @@ export function getSettings(db: DbOrTx): Settings {
     row.agentGuidelines !== null && row.agentGuidelines.trim() !== DEFAULT_AGENT_GUIDELINES.trim()
       ? row.agentGuidelines
       : null;
+  // The same for the review's summary request.
+  const ownSummaryPrompt =
+    row.reviewSummaryPrompt !== null &&
+    row.reviewSummaryPrompt.trim() !== DEFAULT_REVIEW_SUMMARY_PROMPT.trim()
+      ? row.reviewSummaryPrompt
+      : null;
   return {
     stuckAfterDays: row.stuckAfterDays,
     logLevel: getLogLevel(),
@@ -33,6 +40,8 @@ export function getSettings(db: DbOrTx): Settings {
     terminalEnabled: row.terminalEnabled,
     agentGuidelines: own ?? DEFAULT_AGENT_GUIDELINES,
     agentGuidelinesDefault: own === null,
+    reviewSummaryPrompt: ownSummaryPrompt ?? DEFAULT_REVIEW_SUMMARY_PROMPT,
+    reviewSummaryPromptDefault: ownSummaryPrompt === null,
     updatedAt: row.updatedAt,
   };
 }
@@ -44,6 +53,11 @@ export function updateSettings(db: DbOrTx, input: SettingsUpdate): Settings {
   if (stored.agentGuidelines !== undefined) {
     const text = stored.agentGuidelines?.trim() ?? "";
     stored.agentGuidelines = text && text !== DEFAULT_AGENT_GUIDELINES.trim() ? text : null;
+  }
+  if (stored.reviewSummaryPrompt !== undefined) {
+    const text = stored.reviewSummaryPrompt?.trim() ?? "";
+    stored.reviewSummaryPrompt =
+      text && text !== DEFAULT_REVIEW_SUMMARY_PROMPT.trim() ? text : null;
   }
   if (logLevel) setLogLevel(logLevel, { announce: true });
   if (Object.keys(stored).length > 0) {

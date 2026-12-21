@@ -23,6 +23,7 @@ import {
   IconListCheck,
   IconRobot,
   IconSubtask,
+  IconSun,
 } from "@tabler/icons-react";
 import {
   formatDuration,
@@ -49,11 +50,14 @@ import {
   dueLabel,
   formatDate,
   formatDateTime,
+  myDaySinceLabel,
   PRIORITY_COLORS,
   subtaskCount,
   taskLabel,
 } from "../../lib/format";
 import { SortableRows } from "./SortableRows";
+import { MyDayButton } from "./MyDayButton";
+import { SendToAgentButton } from "./SendToAgent";
 import { StatusMenu } from "./StatusMenu";
 import { TimerButton } from "./TimerButton";
 import classes from "./TaskList.module.css";
@@ -84,6 +88,10 @@ interface TaskRowProps {
   /** The colour of the client's group, for the dot before the client's name. */
   groupColor?: Color;
   /**
+   * On the My day page: today's date, so a task left over from an earlier day says since when.
+   */
+  myDayToday?: string;
+  /**
    * Makes the row draggable, where the list can be reordered (SortableRows): the row itself, not
    * its subtasks shown under it.
    */
@@ -102,6 +110,7 @@ export function TaskRow({
   openedFrom,
   nested = false,
   groupColor,
+  myDayToday,
   drag,
 }: TaskRowProps) {
   const { setStatus, dialog } = useTaskStatus(task);
@@ -164,6 +173,13 @@ export function TaskRow({
           <IconAlarm size={12} />
           <Text size="xs">{alertLabel(task.remindAt!)}</Text>
         </Group>
+      </Tooltip>
+    ),
+    myDayToday && task.myDaySince !== null && task.myDaySince < myDayToday && !closed && (
+      <Tooltip key="myday" label="Left over from an earlier day">
+        <Badge size="xs" variant="light" color="yellow" leftSection={<IconSun size={10} />}>
+          {myDaySinceLabel(task.myDaySince, myDayToday)}
+        </Badge>
       </Tooltip>
     ),
     task.checklistProgress.total > 0 && (
@@ -335,6 +351,8 @@ export function TaskRow({
           </UnstyledButton>
 
           <Group gap={6} wrap="nowrap" pt={nested ? 0 : 2} style={{ flexShrink: 0 }}>
+            <MyDayButton task={task} />
+            <SendToAgentButton task={task} />
             <TimerButton task={task} />
             <StatusMenu status={task.status} onChange={setStatus} />
           </Group>

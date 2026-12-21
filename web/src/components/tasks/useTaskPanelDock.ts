@@ -3,7 +3,7 @@ import { useLocalStorage, useWindowEvent } from "@mantine/hooks";
 import { useState } from "react";
 
 /** From this window width on, the task panel sits beside the page instead of over it. */
-const DOCK_FROM = 1400;
+export const DOCK_FROM = 1400;
 /** The side menu's width, and the narrowest the page beside the panel may get. */
 const NAVBAR_WIDTH = 220;
 const PAGE_MIN_WIDTH = 520;

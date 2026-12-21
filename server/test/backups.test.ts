@@ -1,12 +1,21 @@
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import Database from "better-sqlite3";
+import { drizzle } from "drizzle-orm/better-sqlite3";
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app";
 import { loadConfig } from "../src/config";
-import { openDatabase } from "../src/db";
+import { migrateDatabase, openDatabase } from "../src/db";
 import {
   backupName,
   createBackup,
@@ -195,35 +204,55 @@ describe("pending migrations", () => {
   });
 });
 
+/**
+ * The migrations without the latest one: a copy of the migrations folder that is one update
+ * behind, so a database made with it has exactly one migration still to run when it's opened with
+ * the real folder. It doesn't depend on what the latest migration does, so a new one can't break it.
+ */
+function migrationsWithoutLatest() {
+  const folder = path.join(dir, "migrations-before-latest");
+  cpSync(MIGRATIONS_DIR, folder, { recursive: true });
+  const journalFile = path.join(folder, "meta", "_journal.json");
+  const journal = JSON.parse(readFileSync(journalFile, "utf8")) as { entries: { tag: string }[] };
+  const latest = journal.entries.pop()!;
+  rmSync(path.join(folder, `${latest.tag}.sql`));
+  writeFileSync(journalFile, JSON.stringify(journal));
+  return { folder, applied: journal.entries.length };
+}
+
+const appliedMigrations = (sqlite: Database.Database) =>
+  (sqlite.prepare("SELECT count(*) AS n FROM __drizzle_migrations").get() as { n: number }).n;
+
 describe("opening the database", () => {
   it("saves a copy first when an update is waiting, and not otherwise", () => {
     const backupDir = path.join(dir, "backups");
-    const file = path.join(dir, "data", "workhub.sqlite");
 
     // A new file has nothing to lose.
-    const first = openDatabase(file, { backupDir });
+    const brandNew = openDatabase(path.join(dir, "new", "workhub.sqlite"), { backupDir });
+    cleanups.push(() => brandNew.sqlite.close());
     expect(readdirSync(dir)).not.toContain("backups");
-    // Up to date: nothing to save either.
-    const latest = first.sqlite
-      .prepare("SELECT max(created_at) AS at FROM __drizzle_migrations")
-      .get() as { at: number };
-    first.sqlite.prepare("DELETE FROM __drizzle_migrations WHERE created_at = ?").run(latest.at);
-    first.sqlite.exec("INSERT INTO clients (name, group_id) VALUES ('Acme', 1)");
-    first.sqlite.close();
 
-    // The last migration is missing again, so opening must save a copy before running it.
+    // A file one update behind, with something in it.
+    const file = path.join(dir, "data", "workhub.sqlite");
+    const { folder, applied } = migrationsWithoutLatest();
+    mkdirSync(path.dirname(file), { recursive: true });
+    const first = new Database(file);
+    migrateDatabase(first, drizzle(first), folder);
+    first.exec("INSERT INTO clients (name, group_id) VALUES ('Acme', 1)");
+    first.close();
+
+    // The last migration is still to run, so opening must save a copy before running it.
     const second = openDatabase(file, { backupDir });
     cleanups.push(() => second.sqlite.close());
     const copies = readdirSync(backupDir);
     expect(copies).toHaveLength(1);
     expect(copies[0]).toMatch(/^workhub-\d{4}-\d{2}-\d{2}-\d{6}-before-update\.sqlite$/);
-    // The copy is from before the update: it lacks the setting the last migration added.
+    // The copy is from before the update: it has the data, and lacks the latest migration.
     const copy = new Database(path.join(backupDir, copies[0]!), { readonly: true });
     expect(copy.prepare("SELECT name FROM clients WHERE name = 'Acme'").all()).toHaveLength(1);
-    expect(
-      (copy.prepare("PRAGMA table_info(settings)").all() as { name: string }[]).map((c) => c.name),
-    ).toContain("backup_retention_days");
+    expect(appliedMigrations(copy)).toBe(applied);
     copy.close();
+    expect(appliedMigrations(second.sqlite)).toBe(applied + 1);
 
     // Opened again with nothing to update: no new copy.
     second.sqlite.close();

@@ -13,6 +13,11 @@ export type PassportField = z.infer<typeof PassportFieldSchema>;
 /** The passport part shared by clients and projects, as the API returns it. */
 const passportOutput = {
   domain: z.string().nullable(),
+  workFolder: z.string().nullable().meta({
+    description:
+      "The folder on this computer where an agent starts when a task is sent to it (Send to agent), absolute or starting with ~. A project's folder wins over its client's.",
+    example: "~/work/acme.com",
+  }),
   guidelines: z.string().nullable().meta({ description: "How to work with them, in Markdown." }),
   passportFields: z.array(PassportFieldSchema),
 };
@@ -26,6 +31,11 @@ const passportInput = {
     .nullable()
     .optional()
     .meta({ description: "Main domain or website.", example: "example.com" }),
+  workFolder: z.string().trim().max(4096).nullable().optional().meta({
+    description:
+      "Where an agent starts when a task of this client or project is sent to it: a folder on this computer, absolute or starting with ~. A project's folder wins over its client's. The server doesn't check that it exists until an agent starts there.",
+    example: "~/work/acme.com",
+  }),
   guidelines: z
     .string()
     .max(20_000)

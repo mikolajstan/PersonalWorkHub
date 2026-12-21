@@ -10,6 +10,76 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 1.4.2 (2026-12-21)
+
+### Added
+
+- **Plan first in the Send to agent pop-up.** A box under the prompt asks for the agent's plan before anything is done, even when the prompt note says to go ahead: the agent reads the task and the note, writes its plan as a note labelled _Plan_ (a new entry in it if there is one), and waits for your approval. It's off each time you open the pop-up. With no prompt it's ticked and can't be changed, since the agent plans then anyway. The terminal's `open` message takes `plan` for it.
+
+### Fixed
+
+- The `server` and `web` packages said 1.4.0 while the others said 1.4.1. All four, and `package-lock.json`, now have the same version.
+
+## 1.4.1 (2026-12-21)
+
+### Changed
+
+- **The note decides what the agent does.** Send to agent no longer asks for a mode (plan first, start right away, only type the prompt), and no longer types a draft: what the agent does, and where it waits for you, is what the task's prompt note says ("build a fix, test it, and wait for my approval before committing", "make a plan and wait for my approval"). The pop-up is the prompt and where the chat starts.
+- **A note labelled _Initial prompt_ counts as the prompt**, like _Starting prompt_: the pop-up shows its newest entry and adds to it, and the agent reads either.
+- **A task with no prompt note is planned first.** The agent reads it, writes its plan as a note labelled _Plan_, and waits for your approval before changing anything. Before, that was the default mode, and a prompt without a mode of its own was still planned first.
+- The terminal host is as it was before 1.4.0 again: it no longer has the code that typed a draft into claude's input box. The terminal's `open` message lost its `mode`.
+
+## 1.4.0 (2026-12-21)
+
+### Added
+
+- **Send to agent.** A **Send to agent** button in a task's panel, and a robot button on its row beside the timer's, starts a claude chat on the task in the terminal. A pop-up asks what the agent should do: the **Starting prompt**, kept as a note with that label on the task (the pop-up creates it, and shows its newest entry for a last edit; another prompt adds an entry, so earlier ones stay). The mode is **Plan first** (the default: the agent writes a _Plan_ note and waits for your go in the chat), **Start right away**, or **Only type the prompt**, which types it into claude's input box for you to read and send. The pop-up also marks the task _An agent can do this_ when it isn't.
+- **A work folder** for each client and project, in the passport: where an agent starts when one of its tasks is sent to it. A project's folder wins over its client's; without either, the chat starts in the terminal's usual folder, or in a folder typed in the pop-up.
+- **The task keeps its chat.** Sending the task again continues the same claude chat, from the same folder, unless you choose **Start a new chat instead**; the panel shows **Open the agent's chat**. When that chat is open already, the terminal switches to it, and says the prompt wasn't sent again.
+- **In the API:** `workFolder` on clients and projects, `agentChat` on `GET /api/tasks/{id}`, and `taskId`, `mode` and `newChat` in the terminal's `open` message. The chat a task was sent to is kept in a new table (migration 0020, numbered after the one for the review of past days).
+
+### Notes
+
+- The agent's first message is one line, and doesn't carry the prompt: it says to load the guidelines (the `work-hub-task` skill, or the API calls it makes, so it also works in a client's folder where the skill isn't), and to read the _Starting prompt_ note. That keeps the prompt free of the one-line limit of a shell, and in the task's history.
+- The terminal host keeps running through server restarts, so after an update the new "Only type the prompt" mode works once the app has been stopped (Ctrl+C) and started again.
+
+## 1.3.2 (2026-12-21)
+
+### Added
+
+- **The review summary's request can be changed in Settings.** _Summarize with agent_ always sent the agent the same request: how to group the tasks, what to put under each heading, in English and in Markdown. It now has its own card in Settings (App tab, _Review summary request_). _Edit_ opens the text in a box, an empty text or _Use the built-in text_ goes back to the app's own, and the card says when it's the built-in one. The range's tasks, time entries and notes are still added under your text every time. The API has it too: `reviewSummaryPrompt` and `reviewSummaryPromptDefault` in `GET` and `PATCH /api/settings`.
+
+### Changed
+
+- **Migration 0019** adds the column for it (`review_summary_prompt`, empty until you change the text). It runs when the app starts, after the usual `-before-update` copy of the database.
+
+## 1.3.1 (2026-12-21)
+
+### Changed
+
+- **The review's summary names tasks by their title.** It used to write things like "#146 is in progress", which says nothing a day later. The request to the agent now asks for the title with the number after it ("Author protection (#146) is in progress"), and a few words on what the task is about when its title is short or unclear.
+
+## 1.3.0 (2026-12-21)
+
+### Added
+
+- **Review.** A new page that shows what you worked on in a range of days, from the time you tracked and the notes you wrote. It starts on yesterday; buttons pick today, yesterday, this or the previous week, this or the previous month, and a picker any other days. The range is in the address, so a reload or a link keeps it. A line of numbers sums it up (time tracked, tasks with time, entries, tasks finished, notes), with a chip for each day, so a day with nothing tracked is plain to see.
+- **A card for each task.** By default the tasks that had time tracked are listed with the latest entry first, each with its time entries (what was done, when and for how long, and whether an agent tracked it) and the notes written in the range. The latest three entries show, and a button shows the rest. **By client** puts the same cards under their clients, with a time for each; **Expand all** shows everything in full. A task with only notes, or finished, cancelled or planned on My day without time tracked, is in a folded section under the list. A task planned on My day on days of the range has a sun mark.
+- **Summarize with agent.** Sends the range's entries and notes to haiku, a small model, with a fixed request to group the tasks and write a short summary. It comes in a pop-up, so the list stays as it is, with _Copy as Markdown_ and _Write it again_. It runs the `claude` command on your computer once, with no tools, and nothing is saved. `SUMMARY_COMMAND` and `SUMMARY_MODEL` in `.env` change the command and the model.
+- **In the API:** `GET /api/review` gives the same review for any range (`from`, `to`, `timeZone`), so an agent can read it too, and `POST /api/review/summary` writes the summary. No migration: the review only reads what is already stored.
+
+## 1.2.0 (2026-12-21)
+
+### Added
+
+- **My day.** A page for the tasks you plan to do today, and nothing else, so you aren't distracted or overwhelmed by the whole list. You choose them by hand: the **sun** button on a task's row (it shows when the pointer is over the row, and stays filled while the task is on My day), the **Put on My day** button in the task's panel, the new **Also put it on My day** box in the New task panel (ticked when you open the panel from My day), or **Add tasks** on the page, which searches the open tasks and adds the ones you pick. The page has **its own order**, set by dragging a row (or with the keyboard: focus it, Space, an arrow, Space), separate from the order on the Tasks page; new tasks go to the bottom. It has nothing to do with due dates.
+- **Unfinished tasks stay.** A task stays on My day until it's done or cancelled, or you take it off, so what you didn't finish yesterday is still there today, marked _Since yesterday_ or _Since Thu 17 Dec_. A task you finish today stays under _Finished today_ until the day is over, then drops off. A task finished on an earlier day and opened again doesn't come back by itself. The days are the calendar days on the computer the app runs on.
+- **In the API:** `myDay` on `POST /api/tasks` and `PATCH /api/tasks/{id}` puts a task on My day or takes it off (a done or cancelled task is refused, `task_closed`), every task has `myDaySince`, `GET /api/my-day` lists the day's tasks in their order, and `POST /api/my-day/order` sets the order. The days each task was planned are kept in a new table (migration 0018), for the review of past days.
+
+### Changed
+
+- The test that checks the update's backup no longer re-runs the latest migration to make one wait, which a table-creating migration can't survive. It builds a database that is one migration behind instead, so new migrations can't break it.
+
 ## 1.1.2 (2026-12-21)
 
 ### Changed

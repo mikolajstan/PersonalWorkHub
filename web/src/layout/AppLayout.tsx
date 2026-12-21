@@ -2,8 +2,10 @@ import { AppShell, Box, Burger, Group, NavLink, Text, Title } from "@mantine/cor
 import { useDisclosure } from "@mantine/hooks";
 import {
   IconChartBar,
+  IconCalendarStats,
   IconChecklist,
   IconSettings,
+  IconSun,
   IconUsers,
   type Icon,
 } from "@tabler/icons-react";
@@ -28,9 +30,11 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
+  { to: "/my-day", label: "My day", icon: IconSun },
   { to: "/tasks", label: "Tasks", icon: IconChecklist },
   { to: "/clients", label: "Clients", icon: IconUsers, alsoActiveOn: ["/projects"] },
   { to: "/dashboard", label: "Dashboard", icon: IconChartBar },
+  { to: "/review", label: "Review", icon: IconCalendarStats },
 ];
 
 /** The widest a page's content gets, on every page. */

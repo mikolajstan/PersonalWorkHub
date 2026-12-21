@@ -94,6 +94,10 @@ export const TaskSchema = z
         "Marked as work an AI agent may do. Each task and subtask is marked on its own: marking a task doesn't cover its subtasks.",
     }),
 
+    myDaySince: DateSchema.nullable().meta({
+      description:
+        "The day the task was put on My day, while it is there: it stays until it's done or cancelled, or taken off, so a date before today means it was left over from an earlier day. A task finished today still shows it for the rest of today. Null when the task isn't on My day. Read-only: change it with myDay.",
+    }),
     tags: z.array(TaskTagSchema),
     checklistProgress: ProgressSchema,
     subtaskProgress: SubtaskProgressSchema,
@@ -215,8 +219,22 @@ export const SubtaskSchema = TaskSchema.extend({ notes: taskNotesField }).meta({
 });
 export type Subtask = z.infer<typeof SubtaskSchema>;
 
+export const AgentChatSchema = z
+  .object({
+    chatId: z.string().meta({ description: "The claude chat's id, to resume it." }),
+    folder: z.string().meta({ description: "The folder the chat runs in." }),
+    startedAt: TimestampSchema.meta({ description: "When the task was first sent to it." }),
+  })
+  .meta({
+    id: "AgentChat",
+    description:
+      "The claude chat the task was sent to (Send to agent). Sending the task again resumes it.",
+  });
+export type AgentChat = z.infer<typeof AgentChatSchema>;
+
 export const TaskDetailSchema = TaskSchema.extend({
   parent: z.object({ id: IdSchema, title: z.string() }).nullable(),
+  agentChat: AgentChatSchema.nullable(),
   notes: taskNotesField,
   checklist: z.array(ChecklistItemSchema),
   subtasks: z
@@ -263,6 +281,10 @@ const taskFields = {
   agentAllowed: z.boolean().meta({
     description: "Marks the task as work an AI agent may do. Off by default.",
   }),
+  myDay: z.boolean().meta({
+    description:
+      "true puts the task on My day, the tasks planned for today (at the bottom of the list); false takes it off. Unfinished tasks stay on My day from one day to the next. A done or cancelled task can't be put there (error task_closed).",
+  }),
 };
 
 const noteLabel = z.string().trim().min(1).max(100).meta({ example: "Findings" });
@@ -282,6 +304,7 @@ export const TaskCreateSchema = z
     externalUrl: taskFields.externalUrl.optional(),
     tags: taskFields.tags.optional(),
     agentAllowed: taskFields.agentAllowed.optional(),
+    myDay: taskFields.myDay.optional(),
     checklist: z
       .array(z.string().trim().min(1).max(500))
       .max(100)
@@ -318,6 +341,7 @@ export const TaskUpdateSchema = z
     externalUrl: taskFields.externalUrl.optional(),
     tags: taskFields.tags.optional().meta({ description: "Replaces all of the task's tags." }),
     agentAllowed: taskFields.agentAllowed.optional(),
+    myDay: taskFields.myDay.optional(),
     position: z.number().optional(),
     closeOpenSubtasks: z.boolean().optional().meta({
       description:

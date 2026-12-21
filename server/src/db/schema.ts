@@ -90,6 +90,8 @@ export const clients = sqliteTable(
      */
     builtIn: integer("built_in", { mode: "boolean" }).notNull().default(false),
     domain: text("domain"),
+    /** Where an agent starts when a task of this client is sent to it (Send to agent). */
+    workFolder: text("work_folder"),
     guidelines: text("guidelines"),
     deletedAt: deletedAt(),
     ...timestamps(),
@@ -113,6 +115,8 @@ export const projects = sqliteTable(
       .references(() => clients.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     domain: text("domain"),
+    /** Where an agent starts when a task of this project is sent to it. Wins over the client's. */
+    workFolder: text("work_folder"),
     guidelines: text("guidelines"),
     deletedAt: deletedAt(),
     ...timestamps(),
@@ -298,6 +302,21 @@ export const taskNoteEntries = sqliteTable(
   (table) => [index("task_note_entries_note_id_idx").on(table.noteId, table.createdAt)],
 );
 
+/**
+ * The claude chat a task was sent to (Send to agent), at most one per task: sending the task again
+ * resumes it. A chat is resumed from the folder it started in, so the folder is kept too.
+ */
+export const agentChats = sqliteTable("agent_chats", {
+  id: id(),
+  taskId: integer("task_id")
+    .notNull()
+    .unique()
+    .references(() => tasks.id, { onDelete: "cascade" }),
+  chatId: text("chat_id").notNull(),
+  folder: text("folder").notNull(),
+  ...timestamps(),
+});
+
 /** Quick steps inside a task. Unlike subtasks, they have no status, notes or timestamps of their own. */
 export const checklistItems = sqliteTable(
   "checklist_items",
@@ -345,6 +364,47 @@ export const timeEntries = sqliteTable(
     check(
       "time_entries_ends_after_start",
       sql`${table.endedAt} IS NULL OR ${table.endedAt} >= ${table.startedAt}`,
+    ),
+  ],
+);
+
+/**
+ * My day: the tasks picked for today. A task stays on it from one day to the next until it's done
+ * or cancelled, or taken off, so one row covers every day it was planned.
+ *
+ * The days a task was planned are `addedOn` up to, but not including, `removedOn` (still going
+ * while that is null), so the review of past days can ask what was planned on any day. A task put
+ * back on My day after being taken off gets a new row. The order is its own (`position`),
+ * separate from the Tasks page's.
+ */
+export const myDayEntries = sqliteTable(
+  "my_day_entries",
+  {
+    id: id(),
+    taskId: integer("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    /** The first day it was planned, "YYYY-MM-DD" on the computer the app runs on. */
+    addedOn: text("added_on").notNull(),
+    /** The day it was no longer planned (the day after the last one), or null while it is. */
+    removedOn: text("removed_on"),
+    /** The order on My day, lowest first. New entries go to the bottom. */
+    position: real("position").notNull().default(0),
+    ...timestamps(),
+  },
+  (table) => [
+    // On My day at most once, even if two requests add it at the same moment.
+    uniqueIndex("my_day_entries_active_idx")
+      .on(table.taskId)
+      .where(sql`${table.removedOn} IS NULL`),
+    index("my_day_entries_task_id_idx").on(table.taskId, table.addedOn),
+    check(
+      "my_day_entries_added_on_format",
+      sql`${table.addedOn} GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]'`,
+    ),
+    check(
+      "my_day_entries_removed_after_added",
+      sql`${table.removedOn} IS NULL OR ${table.removedOn} > ${table.addedOn}`,
     ),
   ],
 );
@@ -397,6 +457,8 @@ export const settings = sqliteTable(
     terminalEnabled: integer("terminal_enabled", { mode: "boolean" }).notNull().default(true),
     /** How agents work on a task (Markdown). null: the built-in text, agent-guidelines.md. */
     agentGuidelines: text("agent_guidelines"),
+    /** What the review's "Summarize with agent" asks (plain text). null: the built-in request. */
+    reviewSummaryPrompt: text("review_summary_prompt"),
     updatedAt: text("updated_at")
       .notNull()
       .default(now)

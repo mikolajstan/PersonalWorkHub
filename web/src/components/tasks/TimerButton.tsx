@@ -37,7 +37,7 @@ export function TimerButton({ task, large = false }: { task: Task; large?: boole
         variant="subtle"
         color="gray"
         size="sm"
-        className={classes.timerStart}
+        className={classes.showOnHover}
         loading={startTimer.isPending}
         onClick={() => startTimer.mutate(task.id)}
         aria-label={`Start the timer of #${task.id}`}

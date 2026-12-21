@@ -4,9 +4,10 @@ import { useLocation, useNavigate, useSearchParams } from "react-router";
 
 /**
  * What a task made with the New task button starts with, e.g. the client whose page you're on.
- * With a `parentId` the panel adds a subtask of that task.
+ * With a `parentId` the panel adds a subtask of that task. With `myDay`, the task starts on My day
+ * (the My day page's button).
  */
-export type NewTaskDefaults = Pick<TaskCreate, "clientId" | "projectId" | "parentId">;
+export type NewTaskDefaults = Pick<TaskCreate, "clientId" | "projectId" | "parentId" | "myDay">;
 
 /**
  * The defaults for the New task panel. They're kept here rather than in the address, so the

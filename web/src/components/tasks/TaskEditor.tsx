@@ -38,13 +38,16 @@ import { useOrderTasks, useUpdateTask } from "../../api/tasks";
 import { useStatuses } from "../../api/taskStatuses";
 import { formatDateTime, subtasksLeft, taskLabel } from "../../lib/format";
 import { useDraft } from "../../lib/useDraft";
+import { requestTerminal } from "../../terminal/terminalRequest";
 import { EditableText } from "../EditableText";
 import { AgentField } from "./AgentField";
+import { SendToAgentButton } from "./SendToAgent";
 import { AlertField } from "./AlertField";
 import { ChecklistEditor } from "./ChecklistEditor";
 import { ClientProjectPicker } from "./ClientProjectPicker";
 import { DeleteTaskButton } from "./DeleteTaskButton";
 import { DueDateField } from "./DueDateField";
+import { MyDayButton } from "./MyDayButton";
 import { StatusMenu } from "./StatusMenu";
 import { TaskDates } from "./TaskDates";
 import { TaskHistory } from "./TaskHistory";
@@ -327,10 +330,23 @@ export function TaskHeader({ task }: { task: TaskDetail }) {
       />
       <Group gap="xs">
         <StatusMenu status={task.status} onChange={setStatus} />
+        <MyDayButton task={task} large />
         {task.isStuck && (
           <Badge color="red" variant="light" leftSection={<IconAlertTriangle size={12} />}>
             Stuck since {formatDateTime(task.statusChangedAt)}
           </Badge>
+        )}
+        <SendToAgentButton task={task} large />
+        {task.agentChat && (
+          <Anchor
+            component="button"
+            size="xs"
+            onClick={() =>
+              requestTerminal({ resume: task.agentChat!.chatId, folder: task.agentChat!.folder })
+            }
+          >
+            Open the agent's chat
+          </Anchor>
         )}
       </Group>
       {dialog}

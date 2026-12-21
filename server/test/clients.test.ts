@@ -127,6 +127,30 @@ describe("clients", () => {
     });
   });
 
+  it("keeps a work folder for agents on a client and on a project, blank meaning none", async () => {
+    const { body: client } = await api()
+      .post("/api/clients")
+      .send({ name: "Acme", workFolder: " ~/work/acme " })
+      .expect(201);
+    expect(client.workFolder).toBe("~/work/acme");
+    const { body: project } = await api()
+      .post("/api/projects")
+      .send({ clientId: client.id, name: "Shop" })
+      .expect(201);
+    expect(project.workFolder).toBeNull();
+
+    await api()
+      .patch(`/api/projects/${project.id}`)
+      .send({ workFolder: "~/work/shop" })
+      .expect(200);
+    expect((await api().get(`/api/projects/${project.id}`)).body.workFolder).toBe("~/work/shop");
+    // Leaving it out keeps it; sending it blank clears it.
+    await api().patch(`/api/projects/${project.id}`).send({ name: "Shop 2" }).expect(200);
+    expect((await api().get(`/api/projects/${project.id}`)).body.workFolder).toBe("~/work/shop");
+    await api().patch(`/api/clients/${client.id}`).send({ workFolder: "  " }).expect(200);
+    expect((await api().get(`/api/clients/${client.id}`)).body.workFolder).toBeNull();
+  });
+
   it("won't put a client in a deleted group", async () => {
     await api().delete("/api/groups/2").expect(200);
     const res = await api().post("/api/clients").send({ name: "Acme", groupId: 2 }).expect(400);

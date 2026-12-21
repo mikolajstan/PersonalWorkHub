@@ -27,10 +27,12 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <Navigate to="/tasks" replace /> },
       { path: "tasks", element: <TasksPage /> },
+      { path: "my-day", lazy: page(() => import("./pages/MyDayPage"), "MyDayPage") },
       { path: "clients", lazy: page(() => import("./pages/ClientsPage"), "ClientsPage") },
       { path: "clients/:id", lazy: page(() => import("./pages/ClientPage"), "ClientPage") },
       { path: "projects/:id", lazy: page(() => import("./pages/ProjectPage"), "ProjectPage") },
       { path: "dashboard", lazy: page(() => import("./pages/DashboardPage"), "DashboardPage") },
+      { path: "review", lazy: page(() => import("./pages/ReviewPage"), "ReviewPage") },
       { path: "settings", lazy: page(() => import("./pages/SettingsPage"), "SettingsPage") },
       {
         path: "settings/changes",

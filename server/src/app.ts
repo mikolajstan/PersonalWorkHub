@@ -8,6 +8,7 @@ import { outsideChanges } from "./http/outside-changes";
 import { recordRefusedChanges } from "./http/record-errors";
 import { requestLog } from "./http/request-log";
 import { rememberSender } from "./http/sender";
+import { claudeRunner, type RunAgent } from "./lib/agent";
 import { setChangeLogging, setLogLevel } from "./lib/log";
 import type { ApiContext } from "./http/route";
 import { redirectToDevServer, serveWebApp } from "./http/web-app";
@@ -17,6 +18,8 @@ import { dashboardRoutes } from "./routes/dashboard";
 import { backupRoutes } from "./routes/backups";
 import { groupRoutes } from "./routes/groups";
 import { healthRoutes } from "./routes/health";
+import { myDayRoutes } from "./routes/my-day";
+import { reviewRoutes } from "./routes/review";
 import { notificationRoutes } from "./routes/notifications";
 import { projectRoutes } from "./routes/projects";
 import { settingsRoutes } from "./routes/settings";
@@ -25,6 +28,7 @@ import { taskStatusRoutes } from "./routes/task-statuses";
 import { tagRoutes } from "./routes/tags";
 import { taskRoutes } from "./routes/tasks";
 import { terminalRoutes } from "./routes/terminal";
+import { getAgentTask, rememberAgentChat } from "./services/agent-chats";
 import { TerminalManager } from "./terminal/manager";
 
 export interface AppOptions {
@@ -36,6 +40,8 @@ export interface AppOptions {
   logChanges?: boolean;
   /** The terminals (src/terminal). index.ts makes the one that serves its WebSocket too. */
   terminal?: TerminalManager;
+  /** Writes the review's summaries. Tests pass a stand-in so no real agent runs. */
+  summaryAgent?: RunAgent;
 }
 
 /** The API's address, as programs on this computer reach it (e.g. claude in the terminal). */
@@ -69,7 +75,13 @@ export function createApp({
   logRequests = true,
   logChanges = true,
   terminal = createTerminalManager(config),
+  summaryAgent = claudeRunner(config.summaryAgent),
 }: AppOptions): express.Express {
+  // Send to agent: the terminal finds the task, and keeps the chat it was sent to, in the database.
+  terminal.setTaskSource({
+    find: (taskId) => getAgentTask(db, taskId),
+    remember: (taskId, chatId, folder) => rememberAgentChat(db, taskId, chatId, folder),
+  });
   const app = express();
   app.disable("x-powered-by");
   app.use(hostCheck(config.allowedHosts));
@@ -88,6 +100,8 @@ export function createApp({
 
   healthRoutes(api, { db, version: config.version, database: config.database });
   taskRoutes(api, { db });
+  myDayRoutes(api, { db });
+  reviewRoutes(api, { db, run: summaryAgent, model: config.summaryAgent.model });
   taskEventRoutes(api, { db });
   clientRoutes(api, { db });
   projectRoutes(api, { db });

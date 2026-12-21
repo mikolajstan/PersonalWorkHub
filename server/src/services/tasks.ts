@@ -23,6 +23,7 @@ import {
   TASK_PRIORITIES,
   TASK_DATE_LABELS,
   type Color,
+  type MyDay,
   type Progress,
   type SubtaskProgress,
   type Task,
@@ -56,11 +57,20 @@ import {
 import { searchTerms, type SearchTerm } from "../lib/search";
 import { blankToNull, escapeLike } from "../lib/text";
 import { addDays, daysBefore, localDate, nowIso, toUtc } from "../lib/time";
+import { getAgentChat } from "./agent-chats";
 import { getSettings } from "./settings";
 import { logChangeOf } from "./change-log";
 import { requireActiveClient } from "./clients";
 import { badRequest, notFound } from "./errors";
 import { loadNotesOfTasks } from "./notes";
+import {
+  myDayDates,
+  myDayTaskIds,
+  putOnMyDay,
+  reopenedTask,
+  retireFinished,
+  takeOffMyDay,
+} from "./my-day";
 import { requireActiveProject } from "./projects";
 import { resolveTagIds } from "./tags";
 import { listTimeEntries, stopTimerOfClosedTask, trackedTime } from "./time-entries";
@@ -168,6 +178,7 @@ function toTasks(db: DbOrTx, rows: TaskRows, now = new Date()): Task[] {
   }
 
   const timeByTask = trackedTime(db, ids);
+  const myDayByTask = myDayDates(db, ids, localDate(now));
 
   const stuckBefore = daysBefore(getSettings(db).stuckAfterDays, now);
   const none: Progress = { done: 0, total: 0 };
@@ -189,6 +200,7 @@ function toTasks(db: DbOrTx, rows: TaskRows, now = new Date()): Task[] {
     tags: tagsByTask.get(row.task.id) ?? [],
     checklistProgress: checklistByTask.get(row.task.id) ?? none,
     subtaskProgress: subtasksByTask.get(row.task.id) ?? { ...none, cancelled: 0 },
+    myDaySince: myDayByTask.get(row.task.id) ?? null,
     trackedSeconds: timeByTask.get(row.task.id)?.trackedSeconds ?? 0,
     timerStartedAt: timeByTask.get(row.task.id)?.timerStartedAt ?? null,
     isStuck: row.statusCountsForStuck && row.task.statusChangedAt <= stuckBefore,
@@ -427,6 +439,30 @@ export function listTasks(db: DbOrTx, filters: TaskListFilters): { items: Task[]
 }
 
 /**
+ * The tasks on My day today, in their own order (my-day.ts), with those finished earlier today,
+ * which drop off tomorrow. Tasks finished on an earlier day are taken off first.
+ */
+export function listMyDay(db: Db, now = new Date()): MyDay {
+  const today = localDate(now);
+  db.transaction((tx) => retireFinished(tx, today));
+  const ids = myDayTaskIds(db, today);
+  const rows = new Map(
+    selectTasks(db)
+      .where(inArray(tasks.id, ids))
+      .all()
+      .map((row) => [row.task.id, row]),
+  );
+  return {
+    today,
+    items: toTasks(
+      db,
+      ids.flatMap((id) => rows.get(id) ?? []),
+      now,
+    ),
+  };
+}
+
+/**
  * Keeps a task's updatedAt as it is in an update, which the schema would otherwise set to now.
  * Reordering doesn't change a task: the first drag numbers every top-level task, and they'd all
  * look updated at that moment, which spoils the Updated sort.
@@ -556,6 +592,7 @@ export function getTask(db: DbOrTx, id: number): TaskDetail {
   return {
     ...task,
     parent,
+    agentChat: getAgentChat(db, id),
     notes: notes.get(id)!,
     checklist,
     subtasks: subtasks.map((subtask) => ({ ...subtask, notes: notes.get(subtask.id)! })),
@@ -762,6 +799,7 @@ export function createTask(db: Db, input: TaskCreate): TaskDetail {
       .get();
 
     recordTaskEvent(tx, { taskId: row.id, type: "created", toStatus: status.key, createdAt: now });
+    if (input.myDay) putOnMyDay(tx, row.id);
     if (parent) {
       recordTaskEvent(tx, {
         taskId: parent.id,
@@ -930,7 +968,11 @@ export function updateTask(db: Db, id: number, input: TaskUpdate): TaskDetail {
     if (statusChanged) {
       record({ type: "status_changed", fromStatus: existing.status, toStatus: input.status });
       if (isClosedCategory(target.category)) stopTimerOfClosedTask(tx, id, now);
+      else if (isClosedCategory(current.category)) reopenedTask(tx, id, existing.endedAt);
     }
+    // After the status, so a task reopened and put on My day in one request ends up there.
+    if (input.myDay === true) putOnMyDay(tx, id);
+    else if (input.myDay === false) takeOffMyDay(tx, id);
     for (const change of changes) {
       record({
         type: "date_changed",
@@ -999,6 +1041,7 @@ export function moveTaskToStatus(tx: DbOrTx, taskId: number, to: StatusRow, now:
     createdAt: now,
   });
   if (isClosedCategory(to.category)) stopTimerOfClosedTask(tx, taskId, now);
+  else if (isClosedCategory(from.category)) reopenedTask(tx, taskId, task.endedAt);
 }
 
 type FieldChange = Pick<TaskEventValues, "field" | "fromValue" | "toValue">;

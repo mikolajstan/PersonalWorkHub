@@ -1,6 +1,7 @@
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { addDays, localDate } from "../src/lib/time";
+import { getAgentTask, rememberAgentChat } from "../src/services/agent-chats";
 import { createTestApp } from "./helpers";
 
 let test: ReturnType<typeof createTestApp>;
@@ -681,6 +682,43 @@ describe("agent flag", () => {
   });
 });
 
+describe("sending a task to an agent", () => {
+  it("finds the project's work folder before the client's, and keeps the chat it was sent to", async () => {
+    const { body: client } = await api()
+      .post("/api/clients")
+      .send({ name: "Acme", workFolder: "~/work/acme" });
+    const { body: project } = await api()
+      .post("/api/projects")
+      .send({ clientId: client.id, name: "Shop" });
+    const task = await createTask({ title: "Fix it", projectId: project.id });
+    expect(task.agentChat).toBeNull();
+    expect(getAgentTask(test.db, task.id)).toMatchObject({
+      title: "Fix it",
+      agentAllowed: false,
+      workFolder: "~/work/acme",
+      chat: null,
+    });
+
+    await api().patch(`/api/projects/${project.id}`).send({ workFolder: "~/work/shop" });
+    expect(getAgentTask(test.db, task.id)?.workFolder).toBe("~/work/shop");
+    expect(getAgentTask(test.db, 9999)).toBeNull();
+
+    // A task has one chat: sending it again keeps it, and a new chat replaces it.
+    rememberAgentChat(test.db, task.id, "chat-1", "/work/shop");
+    const first = (await api().get(`/api/tasks/${task.id}`)).body.agentChat;
+    expect(first).toMatchObject({ chatId: "chat-1", folder: "/work/shop" });
+    rememberAgentChat(test.db, task.id, "chat-1", "/work/shop");
+    expect((await api().get(`/api/tasks/${task.id}`)).body.agentChat.startedAt).toBe(
+      first.startedAt,
+    );
+    rememberAgentChat(test.db, task.id, "chat-2", "/work/other");
+    expect((await api().get(`/api/tasks/${task.id}`)).body.agentChat).toMatchObject({
+      chatId: "chat-2",
+      folder: "/work/other",
+    });
+  });
+});
+
 describe("deleting a task permanently (#76)", () => {
   it("only removes a cancelled task, with its subtasks, notes and notifications", async () => {
     const task = await createTask({
@@ -708,6 +746,14 @@ describe("deleting a task permanently (#76)", () => {
       "tmp",
     ]);
     await api().delete(`/api/tasks/${task.id}/permanently`).expect(404);
+  });
+
+  it("takes the chat it was sent to with it", async () => {
+    const task = await createTask({ title: "Sent to an agent" });
+    rememberAgentChat(test.db, task.id, "chat-1", "/work");
+    await setStatus(task.id, "cancelled");
+    await api().delete(`/api/tasks/${task.id}/permanently`).expect(204);
+    expect(test.sqlite.prepare("select count(*) as n from agent_chats").get()).toEqual({ n: 0 });
   });
 
   it("leaves a line in the parent's history when it's a subtask", async () => {

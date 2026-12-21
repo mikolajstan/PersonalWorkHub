@@ -80,9 +80,14 @@ The terminal button in the top bar (between the colour scheme switch and the bel
 - Hiding the window keeps everything running, and so does a server restart: the terminals live in a small process of their own (the terminal host), which `npm run dev`'s restarts don't touch. Stopping the app with `Ctrl+C` closes them.
 - claude in the terminal gets `WORKHUB_API_URL` (this app's API) and `WORKHUB_DATABASE` (`live` or `dev`), and [CLAUDE.md](CLAUDE.md) tells it how to add and update tasks. When something other than the app changes data through the API, the open pages reload it at once.
 - In `.env`, `TERMINAL_FOLDER` sets the folder it starts in and `TERMINAL_COMMAND` what it runs (empty for just the shell).
+- **Send to agent**: a task's panel (and its row, beside the timer) has a button that starts a claude chat on that task, in the terminal. A pop-up asks for the prompt: what the agent should do, and where it should wait for you ("build a fix, test it, and wait for my approval before committing"). It's kept as a note called _Starting prompt_ on the task (a note called _Initial prompt_ counts too), and the agent does what it says. A task with no such note is planned first: the agent writes a _Plan_ note and waits for your approval. **Plan first** in the pop-up asks for that plan this time even when the note says to go ahead. The chat starts in the project's or client's **work folder** (set in their passport), and sending the task again continues the same chat. An agent only works on tasks marked _An agent can do this_; sending marks it.
 - **Settings → Modules** switches it off: the button goes, and open terminals close.
 
 It needs [node-pty](https://github.com/microsoft/node-pty), which `npm install` sets up (ready-made on macOS and Windows, built on Linux). If that fails, the app still works, and the button explains why the terminal can't run.
+
+## The review
+
+**Review** in the menu shows what you worked on in a range of days (yesterday to begin with; buttons for this and the previous week and month, and a picker for any days), from the time you tracked and the notes you wrote: a card per task, the one with the latest entry first, with its time entries and notes. **Summarize with agent** asks haiku for a written summary of the range, in a pop-up. It runs the `claude` command on this computer once, with no tools, and sends it the range's time entries and notes, so `claude` has to be installed and signed in (the same one the terminal uses). The summary isn't saved. What it asks the agent to write is the same every time, and you can change it in Settings (App tab, _Review summary request_), with a button to go back to the built-in text. In `.env`, `SUMMARY_COMMAND` sets the command (a path, if `claude` isn't on your `PATH`) and `SUMMARY_MODEL` the model.
 
 ## Your data
 

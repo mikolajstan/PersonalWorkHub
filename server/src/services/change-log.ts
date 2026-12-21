@@ -23,10 +23,12 @@ export interface LoggedField<T> {
 /** The passport, which clients and projects both have. */
 export const PASSPORT_FIELDS: LoggedField<{
   domain: string | null;
+  workFolder: string | null;
   guidelines: string | null;
   passportFields: unknown[];
 }>[] = [
   { key: "domain", label: "Domain" },
+  { key: "workFolder", label: "Work folder" },
   { key: "guidelines", label: "Guidelines", long: true },
   { key: "passportFields", label: "Passport fields", long: true },
 ];

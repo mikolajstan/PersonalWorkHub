@@ -1,30 +1,16 @@
 import { z } from "zod";
-import { ColorSchema, DateSchema, IdSchema } from "./common";
+import { ColorSchema, DateSchema, IdSchema, TimeZoneSchema } from "./common";
 import { TaskSchema } from "./tasks";
-
-/** True for names like "Europe/Warsaw" that this computer's time zone database knows. */
-function isTimeZone(name: string): boolean {
-  try {
-    new Intl.DateTimeFormat("en-US", { timeZone: name });
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 export const DashboardQuerySchema = z.object({
   weeks: z.coerce.number().int().min(1).max(104).optional().meta({
     description: "How many weeks the charts cover, this week included. Default 12.",
   }),
-  timeZone: z
-    .string()
-    .refine(isTimeZone, "Unknown time zone, expected a name like Europe/Warsaw")
-    .optional()
-    .meta({
-      description:
-        "Your time zone. Days and weeks (starting on Monday) are counted in it. Defaults to the server's.",
-      example: "Europe/Warsaw",
-    }),
+  timeZone: TimeZoneSchema.optional().meta({
+    description:
+      "Your time zone. Days and weeks (starting on Monday) are counted in it. Defaults to the server's.",
+    example: "Europe/Warsaw",
+  }),
 });
 export type DashboardQuery = z.input<typeof DashboardQuerySchema>;
 

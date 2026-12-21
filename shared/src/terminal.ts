@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { TimestampSchema } from "./common";
+import { IdSchema, TimestampSchema } from "./common";
 
 // The terminal module: shells on this computer, opened from the button in the app's top bar. Each
 // one starts `claude` (or the command set with TERMINAL_COMMAND in .env), so you can steer agents
@@ -88,6 +88,15 @@ const sessionId = z.string().min(1).max(100);
 /** A folder on this computer: absolute, or starting with ~. The server checks that it exists. */
 const folderPath = z.string().trim().min(1).max(4096);
 
+/**
+ * The labels of the note that holds what an agent is asked to do when a task is sent to it. The
+ * first is the one the app creates; a note with the other counts too.
+ */
+export const STARTING_PROMPT_LABELS = ["Starting prompt", "Initial prompt"] as const;
+export const STARTING_PROMPT_LABEL = STARTING_PROMPT_LABELS[0];
+/** The label of the note an agent writes its plan in, when the task has no prompt. */
+export const PLAN_LABEL = "Plan";
+
 /** What the browser sends over the WebSocket. */
 export const TerminalClientMessageSchema = z.discriminatedUnion("type", [
   /**
@@ -104,6 +113,16 @@ export const TerminalClientMessageSchema = z.discriminatedUnion("type", [
       .optional(),
     folder: folderPath.optional(),
     addDirs: z.array(folderPath).max(20).optional(),
+    /**
+     * Send a task to an agent: a claude chat that works on it, as the task's note labelled
+     * "Starting prompt" or "Initial prompt" says (STARTING_PROMPT_LABELS). It starts in the task's
+     * project's or client's work folder (or `folder`), and resumes the task's earlier chat unless
+     * `newChat`. `resume` isn't used with it. With `plan`, the agent first writes its plan as a
+     * note labelled "Plan" and waits for approval, whatever the prompt note says to do.
+     */
+    taskId: IdSchema.optional(),
+    newChat: z.boolean().optional(),
+    plan: z.boolean().optional(),
   }),
   /** Keys you typed or text you pasted. */
   z.object({ type: z.literal("input"), sessionId, data: z.string().max(1_000_000) }),

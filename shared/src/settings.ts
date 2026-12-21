@@ -61,6 +61,14 @@ const agentGuidelines = z.string().max(AGENT_GUIDELINES_MAX).meta({
     "How an agent (claude) works on a task, in Markdown: what to read first, git, branches, delivery, notes and statuses. A client's or project's guidelines override them. Until changed, the app's built-in text.",
 });
 
+/** The longest request for the review's summary the app keeps, in characters. */
+export const REVIEW_SUMMARY_PROMPT_MAX = 10_000;
+
+const reviewSummaryPrompt = z.string().max(REVIEW_SUMMARY_PROMPT_MAX).meta({
+  description:
+    "What the review's \"Summarize with agent\" asks the agent to write: how to group, what to put in, the language and the format. The range's time entries and notes are added under it every time. Until changed, the app's built-in text.",
+});
+
 export const SettingsSchema = z
   .object({
     stuckAfterDays,
@@ -71,6 +79,10 @@ export const SettingsSchema = z
     agentGuidelines,
     agentGuidelinesDefault: z.boolean().meta({
       description: "Whether agentGuidelines is the app's built-in text, not changed yet.",
+    }),
+    reviewSummaryPrompt,
+    reviewSummaryPromptDefault: z.boolean().meta({
+      description: "Whether reviewSummaryPrompt is the app's built-in text, not changed yet.",
     }),
     updatedAt: TimestampSchema,
   })
@@ -86,6 +98,10 @@ export const SettingsUpdateSchema = z
     terminalEnabled: terminalEnabled.optional(),
     agentGuidelines: agentGuidelines.nullable().optional().meta({
       description: "New agent guidelines, in Markdown. null goes back to the app's built-in text.",
+    }),
+    reviewSummaryPrompt: reviewSummaryPrompt.nullable().optional().meta({
+      description:
+        "New request for the review's summary. null (or an empty text) goes back to the app's built-in text.",
     }),
   })
   .meta({ id: "SettingsUpdate" });
