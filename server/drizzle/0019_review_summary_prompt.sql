@@ -1,0 +1,1 @@
+ALTER TABLE `settings` ADD `review_summary_prompt` text;

@@ -316,6 +316,33 @@ test("the review lists yesterday's time by task and by client, and summarizes it
   await expect(dialog.getByText('The command "claude" was not found.')).toBeVisible();
 });
 
+test("the review summary's request is changed in Settings, and goes back to the built-in text", async ({
+  page,
+}) => {
+  const errors = watchForErrors(page);
+  await page.goto("/settings?tab=app");
+  const card = page.getByTestId("review-summary-card");
+  await expect(card.getByText("Built-in", { exact: true })).toBeVisible();
+  await expect(card.getByText("Always name a task by its title")).toBeVisible();
+
+  await card.getByRole("button", { name: "Edit" }).click();
+  await card.getByRole("textbox", { name: "Review summary request" }).fill("Write three lines.");
+  await card.getByRole("button", { name: "Save" }).click();
+  await expect(card.getByText("Write three lines.")).toBeVisible();
+  await expect(card.getByText("Built-in", { exact: true })).toHaveCount(0);
+
+  // It is kept on the server, not only in this page.
+  await page.reload();
+  await expect(card.getByText("Write three lines.")).toBeVisible();
+
+  await card.getByRole("button", { name: "Edit" }).click();
+  await card.getByRole("button", { name: "Use the built-in text" }).click();
+  await page.getByRole("button", { name: "Replace" }).click();
+  await expect(card.getByText("Built-in", { exact: true })).toBeVisible();
+  await expect(card.getByText("Always name a task by its title")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test("the morning summary shows once a day", async ({ page }) => {
   const errors = watchForErrors(page);
   const response = await page.request.post("/api/tasks", {

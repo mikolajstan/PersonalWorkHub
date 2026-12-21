@@ -29,6 +29,12 @@ export function settingsRoutes(
       label: "Built-in agent guidelines",
       format: (builtIn) => (builtIn ? "in use" : "not in use"),
     },
+    { key: "reviewSummaryPrompt", label: "Review summary request", long: true },
+    {
+      key: "reviewSummaryPromptDefault",
+      label: "Built-in review summary request",
+      format: (builtIn) => (builtIn ? "in use" : "not in use"),
+    },
   ];
 
   defineRoute(

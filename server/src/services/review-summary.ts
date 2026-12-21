@@ -4,22 +4,12 @@ import type { RunAgent } from "../lib/agent";
 import type { DbOrTx } from "../db";
 import { badRequest } from "./errors";
 import { getReview } from "./review";
+import { getSettings } from "./settings";
 
 // "Summarize with agent" on the review: the range's time entries and notes go to a small model
-// (haiku) with a fixed request, and what comes back is shown, not saved. Nothing here is for the
+// (haiku) under a request that is the same every time (review-summary-prompt.ts, editable in
+// Settings), and what comes back is shown, not saved. Nothing here is for the
 // agent to act on: it gets no tools and no access to the API (lib/agent.ts).
-
-/** The request. It's the same every time; only the data under it changes. */
-const INSTRUCTIONS = `You are writing the review of a freelance developer's work, from their time tracker.
-Below are the tasks they worked on, each with its time entries (what was done, when, for how long) and the notes written on the task.
-
-Write a short summary of the work:
-- Group the tasks that belong together (the same client, project or theme) under one heading each, in the order of the biggest group first. Put the time tracked on the group in brackets after the heading.
-- Under each heading write 2 to 5 short bullet points saying what was done, taken from the time entries and the notes. Don't copy long passages.
-- Always name a task by its title, with its number in brackets after it: "Author protection (#146) is in progress". Never write a task number on its own: the reader can't tell what #146 is. When a title is short or unclear, add in a few words what the task is about, from the notes.
-- Say what was finished or cancelled, and what is waiting or blocked, only where the data says so.
-- Use only what is in the data. Don't guess and don't add advice.
-- Write in English, in Markdown, with "##" headings. Start with the first heading and stop after the last group: no introduction, no closing remarks, no questions.`;
 
 /** What goes to the agent at most, in characters. Notes are cut shorter to stay under it. */
 const MAX_PROMPT_CHARS = 150_000;
@@ -80,8 +70,14 @@ function describeTask(task: Review["tasks"][number], timeZone: string, noteLimit
   return lines.join("\n");
 }
 
-/** The whole request for the agent: what to write, then the data, from the review of the range. */
-export function buildSummaryPrompt(review: Review): {
+/**
+ * The whole request for the agent: what to write (`request`, from Settings), then the data, from
+ * the review of the range.
+ */
+export function buildSummaryPrompt(
+  review: Review,
+  request: string,
+): {
   prompt: string;
   entries: number;
   notes: number;
@@ -97,7 +93,7 @@ export function buildSummaryPrompt(review: Review): {
   let prompt = "";
   for (const limit of NOTE_LIMITS) {
     const parts = [
-      `${INSTRUCTIONS}\n\nThe range: ${range}. Time zone: ${timeZone}. Total tracked: ${formatDuration(review.totals.trackedSeconds)}.`,
+      `${request.trim()}\n\nThe range: ${range}. Time zone: ${timeZone}. Total tracked: ${formatDuration(review.totals.trackedSeconds)}.`,
       "## Tasks with time tracked",
       review.tasks.length > 0
         ? review.tasks.map((task) => describeTask(task, timeZone, limit)).join("\n\n")
@@ -131,7 +127,10 @@ export async function summarizeReview(
   now = new Date(),
 ): Promise<ReviewSummary> {
   const review = getReview(db, query, now);
-  const { prompt, entries, notes } = buildSummaryPrompt(review);
+  const { prompt, entries, notes } = buildSummaryPrompt(
+    review,
+    getSettings(db).reviewSummaryPrompt,
+  );
   if (entries === 0 && notes === 0 && review.otherTasks.length === 0) {
     badRequest(
       "nothing_to_summarize",

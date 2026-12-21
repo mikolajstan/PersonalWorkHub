@@ -289,6 +289,27 @@ describe("the summary", () => {
     expect(prompts[0]).not.toContain("Not in the range");
   });
 
+  it("asks what Settings says, and the built-in request again after going back", async () => {
+    const task = await createTask({ title: "Speed up the shop" });
+    await addEntry(task, "2026-12-18T10:00:00.000Z", 90, "Converted the images to WebP");
+
+    const mine = "Pisz po polsku. Jedno zdanie na zadanie.";
+    await api()
+      .patch("/api/settings")
+      .send({ reviewSummaryPrompt: `  ${mine}\n` })
+      .expect(200);
+    await summarize({ from: "2026-12-18" }).expect(200);
+    // Their text goes first, then the data; the built-in request is gone.
+    expect(prompts[0]!.startsWith(`${mine}\n\nThe range: on 2026-12-18.`)).toBe(true);
+    expect(prompts[0]).toContain(`#${task.id} Speed up the shop`);
+    expect(prompts[0]).not.toContain("Never write a task number on its own");
+
+    await api().patch("/api/settings").send({ reviewSummaryPrompt: null }).expect(200);
+    await summarize({ from: "2026-12-18" }).expect(200);
+    expect(prompts[1]).toContain("Never write a task number on its own");
+    expect(prompts[1]).not.toContain(mine);
+  });
+
   it("cuts long notes so the request stays a sensible size", async () => {
     const task = await createTask({ title: "Big notes" });
     await addEntry(task, "2026-12-18T10:00:00.000Z", 10, "Worked");

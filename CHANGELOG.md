@@ -10,6 +10,16 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 1.3.2 (2026-12-21)
+
+### Added
+
+- **The review summary's request can be changed in Settings.** _Summarize with agent_ always sent the agent the same request: how to group the tasks, what to put under each heading, in English and in Markdown. It now has its own card in Settings (App tab, _Review summary request_). _Edit_ opens the text in a box, an empty text or _Use the built-in text_ goes back to the app's own, and the card says when it's the built-in one. The range's tasks, time entries and notes are still added under your text every time. The API has it too: `reviewSummaryPrompt` and `reviewSummaryPromptDefault` in `GET` and `PATCH /api/settings`.
+
+### Changed
+
+- **Migration 0019** adds the column for it (`review_summary_prompt`, empty until you change the text). It runs when the app starts, after the usual `-before-update` copy of the database.
+
 ## 1.3.1 (2026-12-21)
 
 ### Changed
