@@ -68,10 +68,11 @@ export function useProjects(options: { clientId?: number; includeDeleted?: boole
   });
 }
 
-export function useProject(id: number) {
+export function useProject(id: number, options: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: ["project", id],
     queryFn: () => api.get<Project>(`/projects/${id}`),
+    enabled: options.enabled ?? true,
   });
 }
 

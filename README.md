@@ -53,7 +53,7 @@ Alerts only come while the app is open in a browser tab, so keep it open while y
 
 ## Settings
 
-Defaults work out of the box. To change them, copy `.env.example` to `.env` and uncomment the lines you need: the port, where the database file lives, extra host names allowed to reach the server, or the server log.
+Defaults work out of the box. To change them, copy `.env.example` to `.env` and uncomment the lines you need: the port, where the database file lives, extra host names allowed to reach the server, the server log, or the backup folder.
 
 ## The server log
 
@@ -86,7 +86,9 @@ It needs [node-pty](https://github.com/microsoft/node-pty), which `npm install` 
 
 ## Your data
 
-Everything is stored in one file: `data/workhub.sqlite`, the live database. It's ignored by Git, so it never ends up on GitHub. To back it up, stop the app and copy the file. To start over, stop the app and delete it.
+Everything is stored in one file: `data/workhub.sqlite`, the live database. It's ignored by Git, so it never ends up on GitHub. To start over, stop the app and delete it.
+
+While `npm start` runs, a copy of it is saved every day in `data/backups`, and another one before an update changes the database. Copies older than 14 days are deleted (the newest always stays). Settings > App > Backups lists them, makes one on request, sets the days to keep, and says how to restore one: stop the app, copy the backup over `data/workhub.sqlite`, delete `workhub.sqlite-wal` and `workhub.sqlite-shm` if they're there, and start it again. `BACKUP_DIR` in `.env` moves the folder (empty turns backups off).
 
 `npm run dev` uses `data/workhub-dev.sqlite` instead: a copy of the live database, made the first time and again with `npm run db:copy-live`. New migrations run on the dev copy first, so a change to the tables can be tried on real data before `npm start` applies it to the live database.
 

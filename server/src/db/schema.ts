@@ -23,8 +23,11 @@ import {
   type AnySQLiteColumn,
 } from "drizzle-orm/sqlite-core";
 import {
+  DEFAULT_BACKUP_RETENTION_DAYS,
   DEFAULT_LOG_RETENTION_DAYS,
   DEFAULT_STUCK_AFTER_DAYS,
+  BACKUP_RETENTION_DAYS_MAX,
+  BACKUP_RETENTION_DAYS_MIN,
   LOG_RETENTION_DAYS_MAX,
   LOG_RETENTION_DAYS_MIN,
   NOTIFICATION_KINDS,
@@ -388,6 +391,9 @@ export const settings = sqliteTable(
     id: integer("id").primaryKey(),
     stuckAfterDays: integer("stuck_after_days").notNull().default(DEFAULT_STUCK_AFTER_DAYS),
     logRetentionDays: integer("log_retention_days").notNull().default(DEFAULT_LOG_RETENTION_DAYS),
+    backupRetentionDays: integer("backup_retention_days")
+      .notNull()
+      .default(DEFAULT_BACKUP_RETENTION_DAYS),
     terminalEnabled: integer("terminal_enabled", { mode: "boolean" }).notNull().default(true),
     /** How agents work on a task (Markdown). null: the built-in text, agent-guidelines.md. */
     agentGuidelines: text("agent_guidelines"),
@@ -405,6 +411,10 @@ export const settings = sqliteTable(
     check(
       "settings_log_retention_days_range",
       sql`${table.logRetentionDays} BETWEEN ${sql.raw(String(LOG_RETENTION_DAYS_MIN))} AND ${sql.raw(String(LOG_RETENTION_DAYS_MAX))}`,
+    ),
+    check(
+      "settings_backup_retention_days_range",
+      sql`${table.backupRetentionDays} BETWEEN ${sql.raw(String(BACKUP_RETENTION_DAYS_MIN))} AND ${sql.raw(String(BACKUP_RETENTION_DAYS_MAX))}`,
     ),
   ],
 );

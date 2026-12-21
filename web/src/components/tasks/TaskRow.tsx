@@ -33,7 +33,14 @@ import {
 } from "@workhub/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import dayjs from "dayjs";
-import { useState, type HTMLAttributes } from "react";
+import {
+  useState,
+  type HTMLAttributes,
+  type KeyboardEvent,
+  type MouseEvent,
+  type PointerEvent,
+} from "react";
+import { Link } from "react-router";
 import { tasksQuery, useOrderTasks, useTasks } from "../../api/tasks";
 import { useStatuses } from "../../api/taskStatuses";
 import { colorCss } from "../../lib/colors";
@@ -190,7 +197,20 @@ export function TaskRow({
       </Tooltip>
     ),
     ...task.tags.map((tag) => (
-      <Badge key={`tag-${tag.id}`} size="xs" variant="dot" color={tag.color}>
+      // A link to the list of this tag. It must not open the row's task or start a drag, so the
+      // clicks and presses stop here.
+      <Badge
+        key={`tag-${tag.id}`}
+        component={Link}
+        to={`/tasks?tagId=${tag.id}`}
+        size="xs"
+        variant="dot"
+        color={tag.color}
+        className={classes.tagLink}
+        onClick={(event: MouseEvent) => event.stopPropagation()}
+        onPointerDown={(event: PointerEvent) => event.stopPropagation()}
+        onKeyDown={(event: KeyboardEvent) => event.stopPropagation()}
+      >
         {tag.name}
       </Badge>
     )),

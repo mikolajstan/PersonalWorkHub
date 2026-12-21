@@ -2,8 +2,9 @@ import { expect, test, type Page } from "@playwright/test";
 
 /**
  * Smoke tests: every page opens, and the main things work in a real browser: adding a task,
- * its timer, and the task panel beside the list. They run on an empty in-memory database (see
- * playwright.config.ts), so each test makes the data it needs.
+ * its timer, the task panel beside the list, its quick links, tag links and the morning
+ * summary. They run on an empty in-memory database (see playwright.config.ts), so each test
+ * makes the data it needs.
  */
 
 /** Fails the test when the page throws or logs an error, even if what it checks still shows. */
@@ -51,6 +52,11 @@ test("every page opens", async ({ page }) => {
   }
   await page.goto("/no-such-page");
   await expect(page.getByText("Page not found")).toBeVisible();
+
+  // The tests' database is in memory, so Settings says backups are off instead of offering one.
+  await page.goto("/settings?tab=app");
+  await expect(page.getByText(/Backups are off/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Back up now" })).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
@@ -107,4 +113,68 @@ test.describe("on a wide window", () => {
     await expect(page).not.toHaveURL(/task=/);
     expect(errors).toEqual([]);
   });
+});
+
+test("a task's panel links to its client's pages, and a tag filters the list", async ({ page }) => {
+  const errors = watchForErrors(page);
+  const client = await page.request.post("/api/clients", {
+    data: {
+      name: "Links client",
+      domain: "links-client.example",
+      passportFields: [
+        { label: "Admin panel", value: "https://links-client.example/admin" },
+        { label: "Hosting", value: "OVH" },
+      ],
+    },
+  });
+  const clientId = ((await client.json()) as { id: number }).id;
+  const task = await page.request.post("/api/tasks", {
+    data: { title: "Smoke: links", clientId, tags: ["smoke-tag"] },
+  });
+  const created = (await task.json()) as { id: number; tags: { id: number }[] };
+  const id = created.id;
+  const tagId = created.tags[0]!.id;
+
+  await page.goto(`/tasks?task=${id}`);
+  const panel = page.getByRole("dialog");
+  await expect(panel.getByRole("link", { name: "links-client.example" })).toHaveAttribute(
+    "href",
+    "https://links-client.example",
+  );
+  await expect(panel.getByRole("link", { name: "Admin panel" })).toHaveAttribute(
+    "href",
+    "https://links-client.example/admin",
+  );
+  // A passport line that isn't a web address stays out.
+  await expect(panel.getByRole("link", { name: "Hosting" })).toHaveCount(0);
+
+  // The tag on the task's row opens the list filtered by that tag.
+  await page.goto("/tasks");
+  await page.getByRole("link", { name: "smoke-tag" }).first().click();
+  await expect(page).toHaveURL(new RegExp(`tagId=${tagId}`));
+  await expect(page.getByRole("button", { name: `#${id} – Smoke: links` })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+// Last, as its overdue task would make the summary come up in the tests after it.
+test("the morning summary shows once a day", async ({ page }) => {
+  const errors = watchForErrors(page);
+  const response = await page.request.post("/api/tasks", {
+    data: { title: "Smoke: overdue", dueDate: "2020-01-01" },
+  });
+  const id = ((await response.json()) as { id: number }).id;
+
+  await page.goto("/tasks");
+  const summary = page.locator(".mantine-Notification-root", { hasText: "Your day" });
+  await expect(summary.getByRole("button", { name: /overdue/ })).toBeVisible();
+  await summary.getByRole("button", { name: /overdue/ }).click();
+  await expect(page).toHaveURL(/view=today/);
+  await expect(summary).toHaveCount(0);
+
+  // Once a day: a reload doesn't show it again.
+  await page.reload();
+  await expect(page.getByRole("button", { name: `#${id} – Smoke: overdue` })).toBeVisible();
+  await expect(summary).toHaveCount(0);
+  await page.request.patch(`/api/tasks/${id}`, { data: { status: "cancelled" } });
+  expect(errors).toEqual([]);
 });

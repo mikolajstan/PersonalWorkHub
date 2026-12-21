@@ -26,6 +26,7 @@ export type LogKind =
   | "server"
   | "request"
   | "terminal"
+  | "backups"
   | "task"
   | "client"
   | "project"
@@ -46,6 +47,7 @@ const KINDS: Record<LogKind, string> = {
   server: "Server",
   request: "Request",
   terminal: "Terminal",
+  backups: "Backups",
   task: "Task",
   client: "Client",
   project: "Project",
