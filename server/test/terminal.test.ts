@@ -510,7 +510,8 @@ describe.skipIf(process.platform === "win32")("terminals over the WebSocket", ()
     await api.patch(`/api/tasks/${task.id}`).send({ agentAllowed: true }).expect(200);
 
     // The client's work folder is where it starts, with the prompt as claude's first argument.
-    open({ taskId: task.id });
+    // Extra folders and a model come after the prompt: --add-dir would take it as a folder.
+    open({ taskId: task.id, addDirs: [projectFolder], model: "sonnet" });
     const first = await page.waitFor(
       (m): m is Extract<TerminalServerMessage, { type: "opened" }> => m.type === "opened",
     );
@@ -519,6 +520,7 @@ describe.skipIf(process.platform === "win32")("terminals over the WebSocket", ()
         const text = output(page.messages, first.sessionId);
         expect(text).toContain(`in:${clientFolder}`);
         expect(text).toMatch(/args:--session-id [\w-]+ Work on Work Hub task #\d+\./);
+        expect(text).toContain(`--add-dir ${projectFolder} --model sonnet`);
         expect(text).toContain('"Starting prompt" or "Initial prompt"');
       },
       { timeout: 10_000 },

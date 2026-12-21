@@ -263,7 +263,8 @@ export class TerminalManager {
     const extra =
       addDirs.map((dir) => ` --add-dir ${shellArg(dir, windows)}`).join("") +
       (model ? ` --model ${model}` : "");
-    // A task's first message is given to claude as it starts, as its first argument.
+    // A task's first message is given to claude as it starts, as its first argument. It comes before
+    // the options: --add-dir takes every word after it as a folder, the message included.
     const first = agent
       ? agentPrompt({ taskId: agent.task.id, resumed: agent.resumed, plan: agent.plan })
       : "";
@@ -271,8 +272,8 @@ export class TerminalManager {
     const typed = !chatId
       ? command
       : resume
-        ? `${command} --resume ${resume}${extra}${given}`
-        : `${command} --session-id ${chatId}${extra}${given}`;
+        ? `${command} --resume ${resume}${given}${extra}`
+        : `${command} --session-id ${chatId}${given}${extra}`;
     return {
       sessionId: randomUUID(),
       chatId,
