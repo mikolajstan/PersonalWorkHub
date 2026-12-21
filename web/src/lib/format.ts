@@ -48,6 +48,16 @@ export const formatDate = (date: string) => dayjs(date).format("D MMM YYYY");
 /** "29 Nov 2026, 14:05", in this computer's time zone. */
 export const formatDateTime = (iso: string) => dayjs(iso).format("D MMM YYYY, HH:mm");
 
+/**
+ * Since when a task has been on My day, for one left over from an earlier day: "Since yesterday",
+ * "Since Fri 18 Dec".
+ */
+export function myDaySinceLabel(since: string, today = todayDate()): string {
+  const days = dayjs(today).diff(dayjs(since), "day");
+  if (days === 1) return "Since yesterday";
+  return `Since ${dayjs(since).format(days < 7 ? "ddd D MMM" : "D MMM")}`;
+}
+
 /** "3 days ago" */
 export const fromNow = (iso: string) => dayjs(iso).fromNow();
 

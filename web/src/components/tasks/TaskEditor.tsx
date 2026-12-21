@@ -45,6 +45,7 @@ import { ChecklistEditor } from "./ChecklistEditor";
 import { ClientProjectPicker } from "./ClientProjectPicker";
 import { DeleteTaskButton } from "./DeleteTaskButton";
 import { DueDateField } from "./DueDateField";
+import { MyDayButton } from "./MyDayButton";
 import { StatusMenu } from "./StatusMenu";
 import { TaskDates } from "./TaskDates";
 import { TaskHistory } from "./TaskHistory";
@@ -327,6 +328,7 @@ export function TaskHeader({ task }: { task: TaskDetail }) {
       />
       <Group gap="xs">
         <StatusMenu status={task.status} onChange={setStatus} />
+        <MyDayButton task={task} large />
         {task.isStuck && (
           <Badge color="red" variant="light" leftSection={<IconAlertTriangle size={12} />}>
             Stuck since {formatDateTime(task.statusChangedAt)}

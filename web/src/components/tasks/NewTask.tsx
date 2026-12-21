@@ -2,6 +2,7 @@ import {
   ActionIcon,
   Affix,
   Button,
+  Checkbox,
   Group,
   Paper,
   Select,
@@ -11,7 +12,7 @@ import {
   TextInput,
   Title,
 } from "@mantine/core";
-import { IconPlus, IconSquare, IconX } from "@tabler/icons-react";
+import { IconPlus, IconSquare, IconSun, IconX } from "@tabler/icons-react";
 import {
   TASK_PRIORITIES,
   TASK_PRIORITY_LABELS,
@@ -86,6 +87,8 @@ interface Draft {
   tags: string[];
   externalUrl: string;
   agentAllowed: boolean;
+  /** Also put the task on My day. */
+  myDay: boolean;
   checklist: string[];
   notes: DraftNote[];
 }
@@ -125,6 +128,7 @@ export function NewTaskForm() {
       externalUrl: "",
       // On unless switched off: it was easy to forget, and most tasks can go to an agent.
       agentAllowed: true,
+      myDay: defaults.myDay ?? false,
       checklist: [],
       notes: [FIRST_NOTE],
     };
@@ -137,6 +141,8 @@ export function NewTaskForm() {
   const statuses = useStatuses();
   const status = draft.status ?? statuses.defaultKey("todo");
   const statusCategory = statuses.category(status);
+  // A done or cancelled task can't be planned.
+  const statusClosed = statusCategory !== undefined && isClosedCategory(statusCategory);
 
   // A project belongs to one client: when only the project is known (on a project's page, or
   // after picking a project first), its client is shown too, as the API will fill it in.
@@ -164,6 +170,8 @@ export function NewTaskForm() {
       tags: draft.tags,
       externalUrl: draft.externalUrl.trim() || null,
       agentAllowed: draft.agentAllowed,
+      // Only sent when ticked, so a closed status can't be refused for a box nobody ticked.
+      ...(draft.myDay && !statusClosed ? { myDay: true } : {}),
       checklist: draft.checklist,
       // Notes left empty aren't sent; one with text but no label gets a plain one.
       notes: draft.notes
@@ -237,7 +245,7 @@ export function NewTaskForm() {
 
         <AlertField
           remindAt={draft.remindAt}
-          closed={statusCategory !== undefined && isClosedCategory(statusCategory)}
+          closed={statusClosed}
           onChange={(remindAt) => change({ remindAt })}
         />
 
@@ -263,6 +271,20 @@ export function NewTaskForm() {
           isSubtask={parentId !== null}
           onChange={(agentAllowed) => change({ agentAllowed })}
         />
+
+        {!statusClosed && (
+          <Checkbox
+            label={
+              <>
+                <IconSun size={14} style={{ verticalAlign: -2, marginRight: 4 }} />
+                Also put it on My day
+              </>
+            }
+            description="Plan it for today, so it shows on My day."
+            checked={draft.myDay}
+            onChange={(event) => change({ myDay: event.currentTarget.checked })}
+          />
+        )}
 
         <Section title="Notes">
           <DraftNotes notes={draft.notes} onChange={(notes) => change({ notes })} />
