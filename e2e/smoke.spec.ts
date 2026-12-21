@@ -227,6 +227,99 @@ test("a task made on My day starts there, and a finished one stays for the day",
   expect(errors).toEqual([]);
 });
 
+test("a task is sent to an agent with a starting prompt", async ({ page }) => {
+  const errors = watchForErrors(page);
+  const id = await addTask(page, "Smoke: send to agent");
+
+  // No real terminal: the page is told one can run, and the socket's messages are collected.
+  await page.route("**/api/terminal", (route) =>
+    route.fulfill({
+      json: {
+        enabled: true,
+        available: true,
+        unavailableReason: null,
+        running: 0,
+        folder: "/tmp/workhub",
+        command: "claude",
+        chats: true,
+      },
+    }),
+  );
+  const sent: Record<string, unknown>[] = [];
+  await page.routeWebSocket("**/api/terminal", (socket) => {
+    socket.onMessage((message) =>
+      sent.push(JSON.parse(String(message)) as Record<string, unknown>),
+    );
+    socket.send(JSON.stringify({ type: "sessions", sessions: [] }));
+  });
+
+  await page.goto(`/tasks?task=${id}`);
+  const panel = page.getByRole("dialog");
+  await panel.getByRole("button", { name: "Send to agent" }).click();
+
+  // The pop-up: the task isn't marked for an agent yet. With no prompt the agent plans first
+  // anyway, so "Plan first" is ticked and can't be changed until there is a prompt.
+  const popup = page.getByRole("dialog", { name: `Send task #${id} to an agent` });
+  await expect(popup.getByText("isn't marked")).toBeVisible();
+  await expect(popup.getByLabel("Plan first")).toBeChecked();
+  await expect(popup.getByLabel("Plan first")).toBeDisabled();
+  await popup
+    .getByLabel("Starting prompt")
+    .fill("Fix the header on mobile, test it, and wait for my approval.");
+  await expect(popup.getByLabel("Plan first")).not.toBeChecked();
+  await expect(popup.getByLabel("Plan first")).toBeEnabled();
+  await popup.getByRole("button", { name: "Mark it and send" }).click();
+
+  // The terminal was asked to open a chat for the task, and the task has what it needs.
+  await expect
+    .poll(() => sent.find((message) => message.type === "open"))
+    .toMatchObject({ type: "open", taskId: id });
+  // Without "Plan first" ticked, the prompt note decides, so no plan is asked for.
+  expect(sent.find((message) => message.type === "open")).not.toHaveProperty("plan");
+  const task = (await (await page.request.get(`/api/tasks/${id}`)).json()) as {
+    agentAllowed: boolean;
+    notes: { label: string; entries: { body: string }[] }[];
+  };
+  expect(task.agentAllowed).toBe(true);
+  expect(task.notes.find((note) => note.label === "Starting prompt")?.entries[0]?.body).toBe(
+    "Fix the header on mobile, test it, and wait for my approval.",
+  );
+
+  // A note called "Initial prompt" is the prompt as well: the pop-up shows it and adds to it.
+  const second = await page.request.post("/api/tasks", {
+    data: {
+      title: "Smoke: initial prompt",
+      agentAllowed: true,
+      notes: [{ label: "Initial prompt", body: "Make a plan, then wait for me." }],
+    },
+  });
+  const secondId = ((await second.json()) as { id: number }).id;
+  await page.goto(`/tasks?task=${secondId}`);
+  await page.getByRole("dialog").getByRole("button", { name: "Send to agent" }).click();
+  const again = page.getByRole("dialog", { name: `Send task #${secondId} to an agent` });
+  await expect(again.getByLabel("Initial prompt")).toHaveValue("Make a plan, then wait for me.");
+  await again.getByLabel("Initial prompt").fill("Build the fix, then wait for me.");
+  // A plan this time, whatever the prompt says to do.
+  await again.getByLabel("Plan first").check();
+  await again.getByRole("button", { name: "Send to agent" }).click();
+  await expect
+    .poll(() => sent.filter((message) => message.type === "open").length)
+    .toBeGreaterThan(1);
+  expect(sent.filter((message) => message.type === "open")[1]).toMatchObject({
+    taskId: secondId,
+    plan: true,
+  });
+  const other = (await (await page.request.get(`/api/tasks/${secondId}`)).json()) as {
+    notes: { label: string; entries: { body: string }[] }[];
+  };
+  expect(other.notes.map((note) => note.label)).toEqual(["Initial prompt"]);
+  expect(other.notes[0]?.entries.map((entry) => entry.body)).toEqual([
+    "Build the fix, then wait for me.",
+    "Make a plan, then wait for me.",
+  ]);
+  expect(errors).toEqual([]);
+});
+
 // Last, as its overdue task would make the summary come up in the tests after it.
 test("the review lists yesterday's time by task and by client, and summarizes it in a pop-up", async ({
   page,

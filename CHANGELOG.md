@@ -10,6 +10,39 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 1.4.2 (2026-12-21)
+
+### Added
+
+- **Plan first in the Send to agent pop-up.** A box under the prompt asks for the agent's plan before anything is done, even when the prompt note says to go ahead: the agent reads the task and the note, writes its plan as a note labelled _Plan_ (a new entry in it if there is one), and waits for your approval. It's off each time you open the pop-up. With no prompt it's ticked and can't be changed, since the agent plans then anyway. The terminal's `open` message takes `plan` for it.
+
+### Fixed
+
+- The `server` and `web` packages said 1.4.0 while the others said 1.4.1. All four, and `package-lock.json`, now have the same version.
+
+## 1.4.1 (2026-12-21)
+
+### Changed
+
+- **The note decides what the agent does.** Send to agent no longer asks for a mode (plan first, start right away, only type the prompt), and no longer types a draft: what the agent does, and where it waits for you, is what the task's prompt note says ("build a fix, test it, and wait for my approval before committing", "make a plan and wait for my approval"). The pop-up is the prompt and where the chat starts.
+- **A note labelled _Initial prompt_ counts as the prompt**, like _Starting prompt_: the pop-up shows its newest entry and adds to it, and the agent reads either.
+- **A task with no prompt note is planned first.** The agent reads it, writes its plan as a note labelled _Plan_, and waits for your approval before changing anything. Before, that was the default mode, and a prompt without a mode of its own was still planned first.
+- The terminal host is as it was before 1.4.0 again: it no longer has the code that typed a draft into claude's input box. The terminal's `open` message lost its `mode`.
+
+## 1.4.0 (2026-12-21)
+
+### Added
+
+- **Send to agent.** A **Send to agent** button in a task's panel, and a robot button on its row beside the timer's, starts a claude chat on the task in the terminal. A pop-up asks what the agent should do: the **Starting prompt**, kept as a note with that label on the task (the pop-up creates it, and shows its newest entry for a last edit; another prompt adds an entry, so earlier ones stay). The mode is **Plan first** (the default: the agent writes a _Plan_ note and waits for your go in the chat), **Start right away**, or **Only type the prompt**, which types it into claude's input box for you to read and send. The pop-up also marks the task _An agent can do this_ when it isn't.
+- **A work folder** for each client and project, in the passport: where an agent starts when one of its tasks is sent to it. A project's folder wins over its client's; without either, the chat starts in the terminal's usual folder, or in a folder typed in the pop-up.
+- **The task keeps its chat.** Sending the task again continues the same claude chat, from the same folder, unless you choose **Start a new chat instead**; the panel shows **Open the agent's chat**. When that chat is open already, the terminal switches to it, and says the prompt wasn't sent again.
+- **In the API:** `workFolder` on clients and projects, `agentChat` on `GET /api/tasks/{id}`, and `taskId`, `mode` and `newChat` in the terminal's `open` message. The chat a task was sent to is kept in a new table (migration 0020, numbered after the one for the review of past days).
+
+### Notes
+
+- The agent's first message is one line, and doesn't carry the prompt: it says to load the guidelines (the `work-hub-task` skill, or the API calls it makes, so it also works in a client's folder where the skill isn't), and to read the _Starting prompt_ note. That keeps the prompt free of the one-line limit of a shell, and in the task's history.
+- The terminal host keeps running through server restarts, so after an update the new "Only type the prompt" mode works once the app has been stopped (Ctrl+C) and started again.
+
 ## 1.3.2 (2026-12-21)
 
 ### Added

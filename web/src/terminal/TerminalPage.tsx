@@ -1,7 +1,8 @@
 import { Center, Loader, Text } from "@mantine/core";
-import { lazy, Suspense, useCallback, useEffect, useRef } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useTerminalStatus } from "../api/terminal";
 import { popoutChannel } from "./popout";
+import type { TerminalRequest } from "./terminalRequest";
 
 const TerminalWindow = lazy(() => import("./TerminalWindow"));
 
@@ -14,6 +15,9 @@ export function TerminalPage() {
   const status = useTerminalStatus();
   const channel = useRef<ReturnType<typeof popoutChannel> | null>(null);
   const running = useRef(0);
+  /** A chat the app asked for (a task sent to an agent), opened once the terminal connects. */
+  const [request, setRequest] = useState<TerminalRequest | null>(null);
+  const clearRequest = useCallback(() => setRequest(null), []);
 
   useEffect(() => {
     const previous = document.title;
@@ -24,6 +28,7 @@ export function TerminalPage() {
   useEffect(() => {
     const current = popoutChannel((message) => {
       if (message.type === "ask") current.post({ type: "open", running: running.current });
+      if (message.type === "request") setRequest(message.request);
     });
     channel.current = current;
     current.post({ type: "open", running: running.current });
@@ -76,6 +81,8 @@ export function TerminalPage() {
         onHide={dock}
         status={status.data}
         onRunningChange={onRunningChange}
+        request={request}
+        onRequestHandled={clearRequest}
       />
     </Suspense>
   );

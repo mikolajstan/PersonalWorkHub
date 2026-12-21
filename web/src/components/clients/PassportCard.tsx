@@ -11,7 +11,7 @@ import {
   TextInput,
   Title,
 } from "@mantine/core";
-import { IconPencil, IconPlus, IconWorld } from "@tabler/icons-react";
+import { IconFolder, IconPencil, IconPlus, IconWorld } from "@tabler/icons-react";
 import type { PassportField } from "@workhub/shared";
 import { useState, type ReactNode } from "react";
 import { looksLikeUrl, toUrl } from "../../lib/format";
@@ -24,6 +24,8 @@ let nextFieldId = 1;
 
 export interface Passport {
   domain: string | null;
+  /** Where an agent starts when a task is sent to it. */
+  workFolder: string | null;
   guidelines: string | null;
   passportFields: PassportField[];
 }
@@ -87,7 +89,11 @@ export function PassportCard({
 }
 
 function PassportView({ passport, emptyHint }: { passport: Passport; emptyHint: string }) {
-  const empty = !passport.domain && !passport.guidelines && passport.passportFields.length === 0;
+  const empty =
+    !passport.domain &&
+    !passport.workFolder &&
+    !passport.guidelines &&
+    passport.passportFields.length === 0;
   if (empty) {
     return (
       <Text size="sm" c="dimmed">
@@ -104,6 +110,14 @@ function PassportView({ passport, emptyHint }: { passport: Passport; emptyHint: 
           <Anchor href={toUrl(passport.domain)} target="_blank" rel="noreferrer" size="sm">
             {passport.domain}
           </Anchor>
+        </Group>
+      )}
+      {passport.workFolder && (
+        <Group gap={6} wrap="nowrap" align="flex-start" title="Where an agent starts">
+          <IconFolder size={16} style={{ flexShrink: 0, marginTop: 2 }} />
+          <Text size="sm" ff="monospace" style={{ wordBreak: "break-all" }}>
+            {passport.workFolder}
+          </Text>
         </Group>
       )}
       {passport.guidelines && <Markdown>{passport.guidelines}</Markdown>}
@@ -144,6 +158,7 @@ function PassportForm({
 }) {
   // The form edits a copy; nothing is sent to the API until Save.
   const [domain, setDomain] = useState(passport.domain ?? "");
+  const [workFolder, setWorkFolder] = useState(passport.workFolder ?? "");
   const [guidelines, setGuidelines] = useState(passport.guidelines ?? "");
   // Each line gets an id of its own while the form is open, so it can be dragged into another
   // order; the ids aren't saved.
@@ -161,6 +176,15 @@ function PassportForm({
         placeholder="example.com"
         value={domain}
         onChange={(event) => setDomain(event.currentTarget.value)}
+      />
+      <TextInput
+        label="Work folder"
+        description="Where an agent starts when a task is sent to it, like ~/work/website. A project's folder wins over its client's."
+        placeholder="~/work/example.com"
+        value={workFolder}
+        onChange={(event) => setWorkFolder(event.currentTarget.value)}
+        spellCheck={false}
+        autoComplete="off"
       />
       <Textarea
         label="Guidelines"
@@ -223,6 +247,7 @@ function PassportForm({
           onClick={() =>
             onSave({
               domain: domain.trim() || null,
+              workFolder: workFolder.trim() || null,
               guidelines: guidelines.trim() ? guidelines : null,
               // Lines without a label are left out.
               passportFields: fields
