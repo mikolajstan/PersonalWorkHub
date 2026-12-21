@@ -29,6 +29,7 @@ export function getSettings(db: DbOrTx): Settings {
     stuckAfterDays: row.stuckAfterDays,
     logLevel: getLogLevel(),
     logRetentionDays: row.logRetentionDays,
+    backupRetentionDays: row.backupRetentionDays,
     terminalEnabled: row.terminalEnabled,
     agentGuidelines: own ?? DEFAULT_AGENT_GUIDELINES,
     agentGuidelinesDefault: own === null,

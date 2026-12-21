@@ -83,6 +83,11 @@ export const DEFAULT_LOG_RETENTION_DAYS = 14;
 export const LOG_RETENTION_DAYS_MIN = 1;
 export const LOG_RETENTION_DAYS_MAX = 365;
 
+/** How many days of database copies (backups) the server keeps, unless changed in Settings. */
+export const DEFAULT_BACKUP_RETENTION_DAYS = 14;
+export const BACKUP_RETENTION_DAYS_MIN = 1;
+export const BACKUP_RETENTION_DAYS_MAX = 365;
+
 /** Same levels as the macOS Reminders app, so nothing gets lost when switching. */
 export const TASK_PRIORITIES = ["none", "low", "medium", "high"] as const;
 

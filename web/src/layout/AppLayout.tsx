@@ -9,6 +9,7 @@ import {
 } from "@tabler/icons-react";
 import { Link, Outlet, useLocation } from "react-router";
 import { AlertWatcher } from "../alerts/AlertWatcher";
+import { MorningSummary } from "../alerts/MorningSummary";
 import { DockedTaskPanel } from "../components/tasks/DockedTaskPanel";
 import { TaskDrawer } from "../components/tasks/TaskDrawer";
 import { useOpenTask } from "../components/tasks/useOpenTask";
@@ -127,6 +128,8 @@ export function AppLayout() {
       {!panel.docked && <TaskDrawer />}
       {/* Pops up alerts when their time comes, and puts the number of tasks due in the tab title. */}
       <AlertWatcher />
+      {/* Once a day, the first time the app is opened: what is due, overdue, stuck or still timed. */}
+      <MorningSummary />
     </AppShell>
   );
 }

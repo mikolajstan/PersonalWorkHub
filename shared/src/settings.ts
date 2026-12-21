@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { TimestampSchema } from "./common";
 import {
+  BACKUP_RETENTION_DAYS_MAX,
+  BACKUP_RETENTION_DAYS_MIN,
   LOG_RETENTION_DAYS_MAX,
   LOG_RETENTION_DAYS_MIN,
   STUCK_AFTER_DAYS_MAX,
@@ -34,6 +36,17 @@ const logRetentionDays = z
     example: 14,
   });
 
+const backupRetentionDays = z
+  .number()
+  .int()
+  .min(BACKUP_RETENTION_DAYS_MIN)
+  .max(BACKUP_RETENTION_DAYS_MAX)
+  .meta({
+    description:
+      "How many days of database backups the server keeps. Older copies are deleted after each new backup and when the setting changes, but the newest one is always kept.",
+    example: 14,
+  });
+
 const terminalEnabled = z.boolean().meta({
   description:
     "Whether the terminal module is on: a button in the top bar that opens shells on this computer running claude, one per chat (see GET /api/terminal). Off, the button is gone and the terminal can't open.",
@@ -53,6 +66,7 @@ export const SettingsSchema = z
     stuckAfterDays,
     logLevel,
     logRetentionDays,
+    backupRetentionDays,
     terminalEnabled,
     agentGuidelines,
     agentGuidelinesDefault: z.boolean().meta({
@@ -68,6 +82,7 @@ export const SettingsUpdateSchema = z
     stuckAfterDays: stuckAfterDays.optional(),
     logLevel: logLevel.optional(),
     logRetentionDays: logRetentionDays.optional(),
+    backupRetentionDays: backupRetentionDays.optional(),
     terminalEnabled: terminalEnabled.optional(),
     agentGuidelines: agentGuidelines.nullable().optional().meta({
       description: "New agent guidelines, in Markdown. null goes back to the app's built-in text.",

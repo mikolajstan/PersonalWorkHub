@@ -89,3 +89,18 @@ export function formatClock(totalSeconds: number): string {
   const s = String(whole % 60).padStart(2, "0");
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
 }
+
+/** When a backup was made, short: "today 9:12", "yesterday 21:30" or "18 Dec, 8:00". */
+export function backupLabel(iso: string, now = dayjs()): string {
+  const at = dayjs(iso);
+  const days = now.startOf("day").diff(at.startOf("day"), "day");
+  if (days === 0) return `today ${at.format("H:mm")}`;
+  if (days === 1) return `yesterday ${at.format("H:mm")}`;
+  return at.format(at.year() === now.year() ? "D MMM, H:mm" : "D MMM YYYY, H:mm");
+}
+
+/** A file's size, short: "840 KB", "2.4 MB". */
+export function formatSize(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}

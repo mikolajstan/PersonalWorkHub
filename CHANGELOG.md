@@ -10,6 +10,41 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 1.1.2 (2026-12-21)
+
+### Changed
+
+- A test now fails when two files in the project have names that differ only in upper and lower case (`npm test`, so also in CI). That is what broke the app in 1.1.0 on a Mac and on Windows, while it still worked on Linux, so the next one is caught before it is merged.
+
+## 1.1.1 (2026-12-20)
+
+### Fixed
+
+- The app didn't build on Windows, and wouldn't on a Mac either: two files, `MorningSummary.tsx` and `morningSummary.ts`, had names that differ only in upper and lower case, which those systems treat as the same file. The second one is now `summaryLines.ts`.
+
+## 1.1.0 (2026-12-20)
+
+Batch 3 (collective) from the polish and ideas brief: the small additions, on one branch.
+
+### Added
+
+- **Automatic backups.** While `npm start` runs, a copy of the live database is saved once a day in `data/backups` (with SQLite's `VACUUM INTO`, which gives a whole copy even while the app is writing), named by date and time, such as `workhub-2026-12-20-213015.sqlite`. Copies older than 14 days are deleted, but the newest one always stays; the number of days is a setting. A copy is also saved **before an update changes the database** (when the app starts with migrations still to run), named `...-before-update.sqlite`, so you no longer need to copy the file by hand before updating. Settings > App has a new **Backups** card: where the copies are, the latest ones, a **Back up now** button, the days to keep them, and how to restore one. The dev database gets no daily copies (it's a copy already), but Back up now works there too, with its own names (`workhub-dev-...`), and its copies never mix with the live ones. `BACKUP_DIR` in `.env` moves the folder, and an empty one turns backups off. The API has `GET /api/backups` and `POST /api/backups`, and `backupRetentionDays` in `/api/settings`.
+- **Morning summary.** The first time you open the app each day, one pop-up at the top right says what needs you: how many tasks are due today, overdue and stuck, and any timer still running from an earlier day (clicking a line opens that list or task). Nothing shows on a day with nothing to report. It can be switched off in Settings > App (per browser), where _Show it now_ shows it on demand.
+- **Quick links in the task panel.** The domain of the task's project and client, and every passport detail that is a web address (an admin panel, a repository, a staging site), show as small buttons at the top of the panel's details, and open in a new tab. Details that aren't addresses, such as "Hosting: OVH", stay in the passport.
+- **Tags are links.** Clicking a tag on a task's row, or in its panel's details line, opens the task list filtered by that tag.
+
+### Changed
+
+- The smoke tests (`npm run test:e2e`) also check the backups card, the quick links, a tag link and the morning summary.
+
+### Fixed
+
+- The server's unit tests no longer open `data/workhub-dev.sqlite`: a test that acts as `npm run dev` now gets an in-memory database too.
+
+### Database
+
+- Migration `0017_backup_retention` adds the days to keep backups to the settings (14). The app saves a copy of your database before it runs.
+
 ## 1.0.0 (2026-12-20)
 
 The first stable version: the task list now replaces the Reminders app for everyday work. It's the same app as 0.29.0, with nothing new of its own. It closes Batch 2 from the polish and ideas brief, which followed the 0.26.5 pre-release.

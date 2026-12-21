@@ -54,7 +54,7 @@ import { SortableRows } from "./SortableRows";
 import { TimeTracking } from "./TimeTracking";
 import { useOpenTask } from "./useOpenTask";
 import { ExpandAllContext } from "./expandAll";
-import { DetailsSummary, FoldSection } from "./TaskPanelParts";
+import { DetailsSummary, FoldSection, QuickLinks } from "./TaskPanelParts";
 import { useTaskStatus } from "./useTaskStatus";
 
 /**
@@ -102,6 +102,7 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
 
   return (
     <Stack gap="lg">
+      <QuickLinks task={task} />
       <FoldSection
         title="Details"
         open={folds.details}

@@ -42,10 +42,12 @@ import { NameModal } from "../components/NameModal";
 import { NewGroupModal } from "../components/clients/NewGroupModal";
 import { ApiDocsCard } from "../components/settings/ApiDocsCard";
 import { AgentGuidelinesCard } from "../components/settings/AgentGuidelinesCard";
+import { BackupsCard } from "../components/settings/BackupsCard";
 import { ChangeLogCard } from "../components/settings/ChangeLogCard";
 import { ListCard, ListRow } from "../components/settings/ListCard";
 import { droppedPosition, SortableList } from "../components/SortableList";
 import { LookCard } from "../components/settings/LookCard";
+import { MorningSummaryCard } from "../components/settings/MorningSummaryCard";
 import { ModulesCard } from "../components/settings/ModulesCard";
 import { TaskStatusesCard } from "../components/settings/TaskStatusesCard";
 import { groupColorWarning, lookAlikeSentence } from "../lib/colors";
@@ -106,10 +108,12 @@ export function SettingsPage() {
         <Tabs.Panel value="app">
           <Stack>
             <LookCard />
+            <MorningSummaryCard />
             <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg">
               <NotificationsCard />
               <ModulesCard />
             </SimpleGrid>
+            <BackupsCard />
             <ServerLogCard />
             <ChangeLogCard />
             <ApiDocsCard />

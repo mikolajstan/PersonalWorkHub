@@ -29,6 +29,18 @@ describe("settings", () => {
     );
   });
 
+  it("store how many days of backups to keep", async () => {
+    expect((await api().get("/api/settings")).body.backupRetentionDays).toBe(14);
+    await api().patch("/api/settings").send({ backupRetentionDays: 30 }).expect(200);
+    expect((await api().get("/api/settings")).body.backupRetentionDays).toBe(30);
+    for (const backupRetentionDays of [0, 366, 1.5]) {
+      await api().patch("/api/settings").send({ backupRetentionDays }).expect(400);
+    }
+    expect(() =>
+      test.sqlite.prepare("UPDATE settings SET backup_retention_days = 0").run(),
+    ).toThrow(/CHECK constraint failed/);
+  });
+
   it("change only what is sent", async () => {
     const res = await api().patch("/api/settings").send({ stuckAfterDays: 7 }).expect(200);
     expect(res.body.stuckAfterDays).toBe(7);

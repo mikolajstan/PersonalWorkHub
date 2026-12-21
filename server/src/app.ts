@@ -14,6 +14,7 @@ import { redirectToDevServer, serveWebApp } from "./http/web-app";
 import { buildOpenApiDocument, createRegistry } from "./openapi";
 import { clientRoutes } from "./routes/clients";
 import { dashboardRoutes } from "./routes/dashboard";
+import { backupRoutes } from "./routes/backups";
 import { groupRoutes } from "./routes/groups";
 import { healthRoutes } from "./routes/health";
 import { notificationRoutes } from "./routes/notifications";
@@ -93,7 +94,8 @@ export function createApp({
   groupRoutes(api, { db });
   tagRoutes(api, { db });
   taskStatusRoutes(api, { db });
-  settingsRoutes(api, { db, terminal });
+  settingsRoutes(api, { db, terminal, config });
+  backupRoutes(api, { db, config });
   dashboardRoutes(api, { db });
   notificationRoutes(api, { db });
   terminalRoutes(api, { db, terminal, folder: config.terminal.folder });
