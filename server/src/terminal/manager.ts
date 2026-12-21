@@ -10,7 +10,6 @@ import {
   TerminalClientMessageSchema,
   type TerminalClientMessage,
   type TerminalServerMessage,
-  type AgentMode,
   type TerminalSessionInfo,
   type TerminalStatus,
 } from "@workhub/shared";
@@ -166,7 +165,6 @@ export class TerminalManager {
       folder,
       addDirs = [],
       taskId,
-      mode = "plan",
       newChat,
     }: Extract<TerminalClientMessage, { type: "open" }>,
   ): Promise<void> {
@@ -227,7 +225,7 @@ export class TerminalManager {
       resume,
       cwd: cwd.folder,
       addDirs: extra,
-      ...(task ? { agent: { task, mode, resumed: resume !== undefined } } : {}),
+      ...(task ? { agent: { task, resumed: resume !== undefined } } : {}),
     });
     this.opening.set(options.sessionId, client);
     if (task) this.forTask.set(options.sessionId, task.id);
@@ -248,7 +246,7 @@ export class TerminalManager {
     cwd: string;
     addDirs: string[];
     /** A task sent to an agent: what it is asked first. */
-    agent?: { task: AgentTask; mode: AgentMode; resumed: boolean };
+    agent?: { task: AgentTask; resumed: boolean };
   }): StartOptions {
     const { command } = this.options.config;
     const windows = process.platform === "win32";
@@ -256,13 +254,9 @@ export class TerminalManager {
     // knows which ones are open. The extra folders are for new chats.
     const chatId = this.runsClaude ? (resume ?? randomUUID()) : null;
     const extra = addDirs.map((dir) => ` --add-dir ${shellArg(dir, windows)}`).join("");
-    // A task's first message is given to claude as it starts, or, as a draft, typed into its input
-    // box for you to send.
-    const first = agent
-      ? agentPrompt({ taskId: agent.task.id, mode: agent.mode, resumed: agent.resumed })
-      : "";
-    const draft = agent?.mode === "draft" ? first : "";
-    const given = first && !draft && chatId ? ` ${shellArg(first, windows)}` : "";
+    // A task's first message is given to claude as it starts, as its first argument.
+    const first = agent ? agentPrompt({ taskId: agent.task.id, resumed: agent.resumed }) : "";
+    const given = first && chatId ? ` ${shellArg(first, windows)}` : "";
     const typed = !chatId
       ? command
       : resume
@@ -278,7 +272,6 @@ export class TerminalManager {
       addDirs: chatId ? addDirs : [],
       env: this.terminalEnv(),
       command: typed,
-      ...(draft ? { draft } : {}),
       cols,
       rows,
     };

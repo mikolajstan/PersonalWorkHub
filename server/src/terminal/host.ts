@@ -59,13 +59,6 @@ function broadcast(message: FromHost): void {
   for (const server of servers) send(server, message);
 }
 
-/** How long a started command's output stays quiet before a draft is typed into it, in ms. */
-const DRAFT_QUIET_MS = 1500;
-/** How much it prints first: more than the command's own echo, so it has really started. */
-const DRAFT_MIN_OUTPUT = 300;
-/** Typed anyway after this long without a sign that it started. */
-const DRAFT_GIVE_UP_MS = 15_000;
-
 function start(options: StartOptions): void {
   if (sessions.has(options.sessionId)) return;
   const fail = (message: string) =>
@@ -104,18 +97,6 @@ function start(options: StartOptions): void {
   sessions.set(session.id, session);
   broadcast({ type: "started", session: info(session) });
 
-  // A draft is typed once what the command started has drawn itself: it printed more than the
-  // command's own echo, and then went quiet. Without Enter, so it waits for you.
-  let draft = options.command ? (options.draft ?? "") : "";
-  let drawn = 0;
-  let quiet: NodeJS.Timeout | undefined;
-  const typeDraft = () => {
-    clearTimeout(quiet);
-    if (!draft || !session.running) return;
-    proc.write(draft);
-    draft = "";
-  };
-
   // The command is typed into the shell, as if you typed it, so that when it ends you're left in
   // the shell. It's typed once the shell has printed something (usually its prompt).
   let typed = !options.command;
@@ -123,7 +104,6 @@ function start(options: StartOptions): void {
     if (typed || !session.running) return;
     typed = true;
     proc.write(`${options.command}\r`);
-    if (draft) quiet = setTimeout(typeDraft, DRAFT_GIVE_UP_MS);
   };
   setTimeout(typeCommand, 2000);
 
@@ -131,11 +111,6 @@ function start(options: StartOptions): void {
     session.output = keepOutput(session.output, data);
     broadcast({ type: "output", sessionId: session.id, data });
     if (!typed) setTimeout(typeCommand, 150);
-    else if (draft) {
-      drawn += data.length;
-      clearTimeout(quiet);
-      quiet = setTimeout(typeDraft, drawn > DRAFT_MIN_OUTPUT ? DRAFT_QUIET_MS : DRAFT_GIVE_UP_MS);
-    }
   });
   proc.onExit(({ exitCode, signal }) => {
     session.running = false;

@@ -6,7 +6,6 @@ import {
   Group,
   Loader,
   Modal,
-  Radio,
   Stack,
   Text,
   Textarea,
@@ -15,10 +14,9 @@ import {
 } from "@mantine/core";
 import { IconRobot } from "@tabler/icons-react";
 import {
-  AGENT_MODES,
   isClosedCategory,
   STARTING_PROMPT_LABEL,
-  type AgentMode,
+  STARTING_PROMPT_LABELS,
   type Task,
   type TaskDetail,
   type TerminalStatus,
@@ -33,34 +31,9 @@ import classes from "./TaskList.module.css";
 import { useOpenTask } from "./useOpenTask";
 import { DOCK_FROM } from "./useTaskPanelDock";
 
-/** The modes, as the pop-up words them. */
-const MODE_TEXT: Record<AgentMode, { label: string; description: string }> = {
-  plan: {
-    label: "Plan first, then wait for my go",
-    description:
-      "The agent reads the task, writes its plan as a note called Plan, and waits for you to say go in the chat.",
-  },
-  start: {
-    label: "Start right away",
-    description: "The agent works at once, without waiting for your go.",
-  },
-  draft: {
-    label: "Only type the prompt",
-    description: "The chat opens with the prompt typed in, for you to read, change and send.",
-  },
-};
-
-/** The mode picked last time, kept in this browser. */
-const MODE_KEY = "workhub.agentMode";
-
-function loadMode(): AgentMode {
-  const saved = localStorage.getItem(MODE_KEY);
-  return AGENT_MODES.find((mode) => mode === saved) ?? "plan";
-}
-
 /**
- * "Send to agent": opens a pop-up to say what the agent should do, then starts a claude chat on
- * the task in the terminal. In a list row (small) it shows with the timer's button, when the
+ * "Send to agent": opens a pop-up to say what the agent should do (and when to wait for you), then
+ * starts a claude chat on the task in the terminal. In a list row (small) it shows with the timer's button, when the
  * pointer is over the row; in the task panel (`large`) it's a full button. It's there while the
  * terminal runs claude, and only for tasks that aren't closed.
  */
@@ -126,7 +99,9 @@ function SendToAgentModal({
   );
 }
 
-const sameLabel = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+/** Whether a note's label is one of the prompt's (the case and the spaces around it don't count). */
+const isPromptLabel = (label: string) =>
+  STARTING_PROMPT_LABELS.some((prompt) => prompt.toLowerCase() === label.trim().toLowerCase());
 
 function SendForm({
   task,
@@ -144,14 +119,14 @@ function SendForm({
   const client = useClient(task.clientId ?? 0, { enabled: task.clientId !== null });
   const { openTaskId, closeTask } = useOpenTask();
 
-  // What the agent is asked is the note called "Starting prompt": its newest entry (notes list
-  // their entries newest first). Sending with other words adds an entry, so earlier prompts stay.
-  const note = task.notes.find((n) => sameLabel(n.label, STARTING_PROMPT_LABEL));
+  // What the agent is asked is the note called "Starting prompt" or "Initial prompt": its newest
+  // entry (notes list their entries newest first). Sending with other words adds an entry, so
+  // earlier prompts stay. Without such a note, the pop-up makes a "Starting prompt" one.
+  const note = task.notes.find((n) => isPromptLabel(n.label));
+  const noteLabel = note?.label.trim() ?? STARTING_PROMPT_LABEL;
   const earlier = note?.entries[0]?.body ?? "";
-  const description = task.notes.find((n) => sameLabel(n.label, "Description"))?.entries[0]?.body;
 
   const [text, setText] = useState(earlier);
-  const [mode, setMode] = useState<AgentMode>(loadMode);
   const [newChat, setNewChat] = useState(false);
   const [folder, setFolder] = useState("");
   const [sending, setSending] = useState(false);
@@ -172,11 +147,9 @@ function SendForm({
         if (note) await addEntry.mutateAsync({ noteId: note.id, body });
         else await createNote.mutateAsync({ taskId: task.id, label: STARTING_PROMPT_LABEL, body });
       }
-      localStorage.setItem(MODE_KEY, mode);
       const chosenFolder = folder.trim();
       requestTerminal({
         taskId: task.id,
-        mode,
         ...(newChat ? { newChat } : {}),
         ...(!resumes && chosenFolder ? { folder: chosenFolder } : {}),
       });
@@ -216,13 +189,13 @@ function SendForm({
         )}
 
         <Textarea
-          label="Starting prompt"
-          description={`What the agent should do. It's saved as the note called "${STARTING_PROMPT_LABEL}" on the task, which the agent reads. Ctrl+Enter or ⌘+Enter sends.`}
-          placeholder={
-            description
-              ? `Empty: the agent works from the description, "${description.slice(0, 80)}${description.length > 80 ? "…" : ""}"`
-              : "Empty: the agent works from the task's description and notes."
+          label={noteLabel}
+          description={
+            note
+              ? `What the agent should do, and where to wait for you. It's the note called "${noteLabel}" on the task: changing it here adds a new entry. Ctrl+Enter or ⌘+Enter sends.`
+              : `What the agent should do, and where to wait for you, like "build a fix, test it, and wait for my approval before committing". It's saved as the note called "${STARTING_PROMPT_LABEL}" on the task. Ctrl+Enter or ⌘+Enter sends.`
           }
+          placeholder="Empty: the agent reads the task, writes a plan as a note, and waits for your approval before changing anything."
           autosize
           minRows={5}
           maxRows={14}
@@ -234,19 +207,6 @@ function SendForm({
           }
           data-autofocus
         />
-
-        <Radio.Group label="What it does" value={mode} onChange={(v) => setMode(v as AgentMode)}>
-          <Stack gap="xs" mt={6}>
-            {AGENT_MODES.map((value) => (
-              <Radio
-                key={value}
-                value={value}
-                label={MODE_TEXT[value].label}
-                description={MODE_TEXT[value].description}
-              />
-            ))}
-          </Stack>
-        </Radio.Group>
 
         {chat && (
           <Checkbox

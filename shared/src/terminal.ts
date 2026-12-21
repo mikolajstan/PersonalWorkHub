@@ -88,18 +88,14 @@ const sessionId = z.string().min(1).max(100);
 /** A folder on this computer: absolute, or starting with ~. The server checks that it exists. */
 const folderPath = z.string().trim().min(1).max(4096);
 
-/** The label of the note that holds what an agent is asked to do when a task is sent to it. */
-export const STARTING_PROMPT_LABEL = "Starting prompt";
-/** The label of the note an agent writes its plan in, when asked to plan first. */
-export const PLAN_LABEL = "Plan";
-
 /**
- * What an agent does when a task is sent to it: `plan` writes a plan as a note and waits for your
- * go, `start` works right away, and `draft` only types the prompt into claude's input box, for you
- * to read, change and send.
+ * The labels of the note that holds what an agent is asked to do when a task is sent to it. The
+ * first is the one the app creates; a note with the other counts too.
  */
-export const AGENT_MODES = ["plan", "start", "draft"] as const;
-export type AgentMode = (typeof AGENT_MODES)[number];
+export const STARTING_PROMPT_LABELS = ["Starting prompt", "Initial prompt"] as const;
+export const STARTING_PROMPT_LABEL = STARTING_PROMPT_LABELS[0];
+/** The label of the note an agent writes its plan in, when the task has no prompt. */
+export const PLAN_LABEL = "Plan";
 
 /** What the browser sends over the WebSocket. */
 export const TerminalClientMessageSchema = z.discriminatedUnion("type", [
@@ -118,12 +114,12 @@ export const TerminalClientMessageSchema = z.discriminatedUnion("type", [
     folder: folderPath.optional(),
     addDirs: z.array(folderPath).max(20).optional(),
     /**
-     * Send a task to an agent: a claude chat that works on it (see STARTING_PROMPT_LABEL). It
-     * starts in the task's project's or client's work folder (or `folder`), and resumes the task's
-     * earlier chat unless `newChat`. `resume` isn't used with it.
+     * Send a task to an agent: a claude chat that works on it, as the task's note labelled
+     * "Starting prompt" or "Initial prompt" says (STARTING_PROMPT_LABELS). It starts in the task's
+     * project's or client's work folder (or `folder`), and resumes the task's earlier chat unless
+     * `newChat`. `resume` isn't used with it.
      */
     taskId: IdSchema.optional(),
-    mode: z.enum(AGENT_MODES).optional(),
     newChat: z.boolean().optional(),
   }),
   /** Keys you typed or text you pasted. */

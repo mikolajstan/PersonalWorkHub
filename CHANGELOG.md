@@ -10,6 +10,15 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 1.4.1 (2026-12-21)
+
+### Changed
+
+- **The note decides what the agent does.** Send to agent no longer asks for a mode (plan first, start right away, only type the prompt), and no longer types a draft: what the agent does, and where it waits for you, is what the task's prompt note says ("build a fix, test it, and wait for my approval before committing", "make a plan and wait for my approval"). The pop-up is the prompt and where the chat starts.
+- **A note labelled _Initial prompt_ counts as the prompt**, like _Starting prompt_: the pop-up shows its newest entry and adds to it, and the agent reads either.
+- **A task with no prompt note is planned first.** The agent reads it, writes its plan as a note labelled _Plan_, and waits for your approval before changing anything. Before, that was the default mode, and a prompt without a mode of its own was still planned first.
+- The terminal host is as it was before 1.4.0 again: it no longer has the code that typed a draft into claude's input box. The terminal's `open` message lost its `mode`.
+
 ## 1.4.0 (2026-12-21)
 
 ### Added
