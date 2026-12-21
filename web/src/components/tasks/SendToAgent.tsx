@@ -9,12 +9,14 @@ import {
   Stack,
   Text,
   Textarea,
+  TagsInput,
   TextInput,
   Tooltip,
 } from "@mantine/core";
 import { IconRobot } from "@tabler/icons-react";
 import {
   isClosedCategory,
+  type AgentModel,
   STARTING_PROMPT_LABEL,
   STARTING_PROMPT_LABELS,
   type Task,
@@ -26,6 +28,7 @@ import { useClient, useProject } from "../../api/clients";
 import { useAddNoteEntry, useCreateNote, useTask, useUpdateTask } from "../../api/tasks";
 import { useTerminalStatus } from "../../api/terminal";
 import { formatDateTime } from "../../lib/format";
+import { AgentModelSelect } from "../../terminal/AgentModelSelect";
 import { requestTerminal } from "../../terminal/terminalRequest";
 import classes from "./TaskList.module.css";
 import { useOpenTask } from "./useOpenTask";
@@ -130,6 +133,8 @@ function SendForm({
   const [plan, setPlan] = useState(false);
   const [newChat, setNewChat] = useState(false);
   const [folder, setFolder] = useState("");
+  const [addDirs, setAddDirs] = useState<string[]>([]);
+  const [model, setModel] = useState<AgentModel | undefined>();
   const [sending, setSending] = useState(false);
 
   const chat = task.agentChat;
@@ -156,6 +161,8 @@ function SendForm({
         ...(newChat ? { newChat } : {}),
         ...(plan && !planAnyway ? { plan } : {}),
         ...(!resumes && chosenFolder ? { folder: chosenFolder } : {}),
+        ...(!resumes && addDirs.length ? { addDirs } : {}),
+        ...(!resumes && model ? { model } : {}),
       });
       onClose();
       // On a window too narrow for the panel to sit beside the page, it covers the terminal.
@@ -239,17 +246,30 @@ function SendForm({
             <Text span ff="monospace">
               {chat.folder}
             </Text>
+            , with the model it ran on before.
           </Text>
         ) : (
-          <TextInput
-            label="Folder"
-            description="Where the agent starts. Leave it empty to use the project's or client's work folder (set in their passport), or the terminal's usual folder."
-            placeholder={defaultFolder}
-            value={folder}
-            onChange={(event) => setFolder(event.currentTarget.value)}
-            spellCheck={false}
-            autoComplete="off"
-          />
+          <>
+            <TextInput
+              label="Folder"
+              description="Where the agent starts. Leave it empty to use the project's or client's work folder (set in their passport), or the terminal's usual folder."
+              placeholder={defaultFolder}
+              value={folder}
+              onChange={(event) => setFolder(event.currentTarget.value)}
+              spellCheck={false}
+              autoComplete="off"
+            />
+            <TagsInput
+              label="Also give it access to"
+              description="Other folders the agent may read and change. Type a path and press Enter."
+              placeholder={addDirs.length ? undefined : "~/work/another-project"}
+              value={addDirs}
+              onChange={setAddDirs}
+              spellCheck={false}
+              clearable
+            />
+            <AgentModelSelect value={model} onChange={setModel} />
+          </>
         )}
 
         <Group justify="flex-end" gap="xs">

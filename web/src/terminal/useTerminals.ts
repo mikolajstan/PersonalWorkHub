@@ -2,6 +2,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { Terminal, type ITheme } from "@xterm/xterm";
 import type {
+  AgentModel,
   TerminalClientMessage,
   TerminalServerMessage,
   TerminalSessionInfo,
@@ -26,6 +27,7 @@ export interface OpenOptions {
   resume?: string;
   folder?: string;
   addDirs?: string[];
+  model?: AgentModel;
   taskId?: number;
   /** For a task: a new chat, not the one it was sent to before. */
   newChat?: boolean;
@@ -127,7 +129,7 @@ export function useTerminals(container: HTMLDivElement | null, { visible }: { vi
   }, []);
 
   const open = useCallback(
-    ({ resume, folder, addDirs, taskId, newChat, plan }: OpenOptions = {}) => {
+    ({ resume, folder, addDirs, model, taskId, newChat, plan }: OpenOptions = {}) => {
       setError(null);
       send({
         type: "open",
@@ -135,6 +137,7 @@ export function useTerminals(container: HTMLDivElement | null, { visible }: { vi
         ...(resume ? { resume } : {}),
         ...(folder ? { folder } : {}),
         ...(addDirs?.length ? { addDirs } : {}),
+        ...(model ? { model } : {}),
         ...(taskId ? { taskId, ...(newChat ? { newChat } : {}), ...(plan ? { plan } : {}) } : {}),
       });
     },

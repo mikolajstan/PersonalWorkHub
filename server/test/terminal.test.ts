@@ -425,7 +425,14 @@ describe.skipIf(process.platform === "win32")("terminals over the WebSocket", ()
     expect(refused.message).toBe("The folder nowhere doesn't exist.");
 
     page.ws.send(
-      JSON.stringify({ type: "open", cols: 200, rows: 24, folder: project, addDirs: [extra] }),
+      JSON.stringify({
+        type: "open",
+        cols: 200,
+        rows: 24,
+        folder: project,
+        addDirs: [extra],
+        model: "haiku",
+      }),
     );
     const { sessionId } = await page.waitFor(
       (m): m is Extract<TerminalServerMessage, { type: "opened" }> => m.type === "opened",
@@ -445,7 +452,9 @@ describe.skipIf(process.platform === "win32")("terminals over the WebSocket", ()
       () => {
         const text = output(page.messages, sessionId);
         expect(text).toContain(`in:${project}`);
-        expect(text).toContain(`args:--session-id ${session!.chatId} --add-dir ${extra}`);
+        expect(text).toContain(
+          `args:--session-id ${session!.chatId} --add-dir ${extra} --model haiku`,
+        );
       },
       { timeout: 10_000 },
     );

@@ -10,6 +10,13 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 1.5.0 (2026-12-21)
+
+### Added
+
+- **Choose the agent's model.** The New chat page in the terminal and the Send to agent pop-up have a **Model** field: Opus, Sonnet or Haiku, or claude's own default (the choice at first). A small task needs no more than Haiku or Sonnet. The chat starts with `claude --model`; a chat that's resumed keeps the model it ran on. The terminal's `open` message takes `model` for it.
+- **Extra folders in the Send to agent pop-up.** **Also give it access to** adds folders the agent may read and change (`claude --add-dir`), next to the folder it starts in, like the New chat page already did.
+
 ## 1.4.2 (2026-12-21)
 
 ### Added

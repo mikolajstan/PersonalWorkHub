@@ -6,6 +6,7 @@ import net from "node:net";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
+  type AgentModel,
   TERMINAL_MAX_SESSIONS,
   TerminalClientMessageSchema,
   type TerminalClientMessage,
@@ -164,6 +165,7 @@ export class TerminalManager {
       resume,
       folder,
       addDirs = [],
+      model,
       taskId,
       newChat,
       plan,
@@ -226,6 +228,7 @@ export class TerminalManager {
       resume,
       cwd: cwd.folder,
       addDirs: extra,
+      ...(model ? { model } : {}),
       ...(task ? { agent: { task, resumed: resume !== undefined, plan: plan === true } } : {}),
     });
     this.opening.set(options.sessionId, client);
@@ -239,6 +242,7 @@ export class TerminalManager {
     resume,
     cwd,
     addDirs,
+    model,
     agent,
   }: {
     cols: number;
@@ -246,6 +250,8 @@ export class TerminalManager {
     resume?: string;
     cwd: string;
     addDirs: string[];
+    /** The model a new chat starts with; a resumed chat keeps the one it was last run with. */
+    model?: AgentModel;
     /** A task sent to an agent: what it is asked first. */
     agent?: { task: AgentTask; resumed: boolean; plan: boolean };
   }): StartOptions {
@@ -254,7 +260,9 @@ export class TerminalManager {
     // claude gets the chat's id: a new one, or the one to resume. That's how the list of chats
     // knows which ones are open. The extra folders are for new chats.
     const chatId = this.runsClaude ? (resume ?? randomUUID()) : null;
-    const extra = addDirs.map((dir) => ` --add-dir ${shellArg(dir, windows)}`).join("");
+    const extra =
+      addDirs.map((dir) => ` --add-dir ${shellArg(dir, windows)}`).join("") +
+      (model ? ` --model ${model}` : "");
     // A task's first message is given to claude as it starts, as its first argument.
     const first = agent
       ? agentPrompt({ taskId: agent.task.id, resumed: agent.resumed, plan: agent.plan })

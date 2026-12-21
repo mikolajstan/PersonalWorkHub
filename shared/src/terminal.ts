@@ -97,6 +97,11 @@ export const STARTING_PROMPT_LABEL = STARTING_PROMPT_LABELS[0];
 /** The label of the note an agent writes its plan in, when the task has no prompt. */
 export const PLAN_LABEL = "Plan";
 
+/** The models a new claude chat can start with, as claude's `--model` knows them. */
+export const AGENT_MODELS = ["opus", "sonnet", "haiku"] as const;
+export const AgentModelSchema = z.enum(AGENT_MODELS);
+export type AgentModel = z.infer<typeof AgentModelSchema>;
+
 /** What the browser sends over the WebSocket. */
 export const TerminalClientMessageSchema = z.discriminatedUnion("type", [
   /**
@@ -113,6 +118,8 @@ export const TerminalClientMessageSchema = z.discriminatedUnion("type", [
       .optional(),
     folder: folderPath.optional(),
     addDirs: z.array(folderPath).max(20).optional(),
+    /** The model a new claude chat starts with (`claude --model`). Without it, claude's default. */
+    model: AgentModelSchema.optional(),
     /**
      * Send a task to an agent: a claude chat that works on it, as the task's note labelled
      * "Starting prompt" or "Initial prompt" says (STARTING_PROMPT_LABELS). It starts in the task's
