@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { LOG_LEVELS, type LogLevel } from "@workhub/shared";
+import type { AgentConfig } from "./lib/agent";
 
 /** The repository root (this file is in server/src). */
 export const ROOT_DIR = path.resolve(import.meta.dirname, "../..");
@@ -49,6 +50,8 @@ export interface Config {
    */
   backupDir: string | null;
   terminal: TerminalConfig;
+  /** The claude command that writes the review's summaries (lib/agent.ts). */
+  summaryAgent: AgentConfig;
 }
 
 /** The in-app terminal (src/terminal). It's switched on and off in Settings. */
@@ -117,6 +120,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
         ? null
         : path.resolve(ROOT_DIR, env.BACKUP_DIR ?? "data/backups"),
     terminal: terminalConfig(env, development ? "dev" : "live", port),
+    summaryAgent: {
+      command: env.SUMMARY_COMMAND?.trim() || "claude",
+      model: env.SUMMARY_MODEL?.trim() || "haiku",
+    },
   };
 }
 

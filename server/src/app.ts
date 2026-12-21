@@ -8,6 +8,7 @@ import { outsideChanges } from "./http/outside-changes";
 import { recordRefusedChanges } from "./http/record-errors";
 import { requestLog } from "./http/request-log";
 import { rememberSender } from "./http/sender";
+import { claudeRunner, type RunAgent } from "./lib/agent";
 import { setChangeLogging, setLogLevel } from "./lib/log";
 import type { ApiContext } from "./http/route";
 import { redirectToDevServer, serveWebApp } from "./http/web-app";
@@ -18,6 +19,7 @@ import { backupRoutes } from "./routes/backups";
 import { groupRoutes } from "./routes/groups";
 import { healthRoutes } from "./routes/health";
 import { myDayRoutes } from "./routes/my-day";
+import { reviewRoutes } from "./routes/review";
 import { notificationRoutes } from "./routes/notifications";
 import { projectRoutes } from "./routes/projects";
 import { settingsRoutes } from "./routes/settings";
@@ -37,6 +39,8 @@ export interface AppOptions {
   logChanges?: boolean;
   /** The terminals (src/terminal). index.ts makes the one that serves its WebSocket too. */
   terminal?: TerminalManager;
+  /** Writes the review's summaries. Tests pass a stand-in so no real agent runs. */
+  summaryAgent?: RunAgent;
 }
 
 /** The API's address, as programs on this computer reach it (e.g. claude in the terminal). */
@@ -70,6 +74,7 @@ export function createApp({
   logRequests = true,
   logChanges = true,
   terminal = createTerminalManager(config),
+  summaryAgent = claudeRunner(config.summaryAgent),
 }: AppOptions): express.Express {
   const app = express();
   app.disable("x-powered-by");
@@ -90,6 +95,7 @@ export function createApp({
   healthRoutes(api, { db, version: config.version, database: config.database });
   taskRoutes(api, { db });
   myDayRoutes(api, { db });
+  reviewRoutes(api, { db, run: summaryAgent, model: config.summaryAgent.model });
   taskEventRoutes(api, { db });
   clientRoutes(api, { db });
   projectRoutes(api, { db });

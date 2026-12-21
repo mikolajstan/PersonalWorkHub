@@ -1,0 +1,151 @@
+import { formatDuration, type Review, type ReviewQuery, type ReviewSummary } from "@workhub/shared";
+import { HttpError } from "../http/errors";
+import type { RunAgent } from "../lib/agent";
+import type { DbOrTx } from "../db";
+import { badRequest } from "./errors";
+import { getReview } from "./review";
+import { getSettings } from "./settings";
+
+// "Summarize with agent" on the review: the range's time entries and notes go to a small model
+// (haiku) under a request that is the same every time (review-summary-prompt.ts, editable in
+// Settings), and what comes back is shown, not saved. Nothing here is for the
+// agent to act on: it gets no tools and no access to the API (lib/agent.ts).
+
+/** What goes to the agent at most, in characters. Notes are cut shorter to stay under it. */
+const MAX_PROMPT_CHARS = 150_000;
+/** How long a note's text may be, tried in this order until everything fits. */
+const NOTE_LIMITS = [2000, 800, 300, 100];
+
+/** "Fri 18 Dec" in a time zone. */
+const dayLabel = (moment: string, timeZone: string) =>
+  new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  }).format(new Date(moment));
+
+/** "18:32" in a time zone. */
+const clock = (moment: string, timeZone: string) =>
+  new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(new Date(moment));
+
+const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
+const cut = (text: string, limit: number) =>
+  text.length <= limit ? text : `${text.slice(0, limit).trimEnd()} […]`;
+
+function describeTask(task: Review["tasks"][number], timeZone: string, noteLimit: number): string {
+  const where = [task.clientName, task.projectName].filter(Boolean).join(" · ");
+  const status = task.endedAt
+    ? `${task.statusLabel} on ${dayLabel(task.endedAt, timeZone)}`
+    : task.statusLabel;
+  const lines = [
+    `### #${task.id} ${task.title}`,
+    [where, status, task.parentId ? `subtask of #${task.parentId}` : null]
+      .filter(Boolean)
+      .join(" · ") +
+      (task.trackedSeconds > 0 ? ` · ${formatDuration(task.trackedSeconds)} tracked` : ""),
+  ];
+  if (task.entries.length > 0) {
+    lines.push("Time entries, latest first:");
+    for (const entry of task.entries) {
+      const end = entry.endedAt ? clock(entry.endedAt, timeZone) : "now";
+      lines.push(
+        `- ${dayLabel(entry.startedAt, timeZone)} ${clock(entry.startedAt, timeZone)}–${end} (${formatDuration(entry.seconds)}): ${entry.note ? oneLine(entry.note) : "no note"}`,
+      );
+    }
+  }
+  if (task.notes.length > 0 && noteLimit > 0) {
+    lines.push("Notes written, latest first:");
+    for (const note of task.notes) {
+      lines.push(
+        `- ${dayLabel(note.createdAt, timeZone)} ${clock(note.createdAt, timeZone)}, "${oneLine(note.label)}": ${cut(oneLine(note.body), noteLimit)}`,
+      );
+    }
+  }
+  return lines.join("\n");
+}
+
+/**
+ * The whole request for the agent: what to write (`request`, from Settings), then the data, from
+ * the review of the range.
+ */
+export function buildSummaryPrompt(
+  review: Review,
+  request: string,
+): {
+  prompt: string;
+  entries: number;
+  notes: number;
+} {
+  const { timeZone } = review;
+  const range =
+    review.from === review.to ? `on ${review.from}` : `from ${review.from} to ${review.to}`;
+  const planned = review.otherTasks.filter(
+    (task) => task.notes.length === 0 && task.endedAt === null,
+  );
+  const others = review.otherTasks.filter((task) => !planned.includes(task));
+
+  let prompt = "";
+  for (const limit of NOTE_LIMITS) {
+    const parts = [
+      `${request.trim()}\n\nThe range: ${range}. Time zone: ${timeZone}. Total tracked: ${formatDuration(review.totals.trackedSeconds)}.`,
+      "## Tasks with time tracked",
+      review.tasks.length > 0
+        ? review.tasks.map((task) => describeTask(task, timeZone, limit)).join("\n\n")
+        : "None.",
+    ];
+    if (others.length > 0) {
+      parts.push(
+        "## Other tasks: notes written, finished or cancelled in the range, no time tracked",
+        others.map((task) => describeTask(task, timeZone, limit)).join("\n\n"),
+      );
+    }
+    if (planned.length > 0) {
+      parts.push(
+        "## Planned on My day, nothing else recorded",
+        planned.map((task) => `- #${task.id} ${task.title}`).join("\n"),
+      );
+    }
+    prompt = parts.join("\n\n");
+    if (prompt.length <= MAX_PROMPT_CHARS) break;
+  }
+  const notes = [...review.tasks, ...others].reduce((sum, task) => sum + task.notes.length, 0);
+  return { prompt, entries: review.totals.entries, notes };
+}
+
+/** Asks the agent for a summary of the range. */
+export async function summarizeReview(
+  db: DbOrTx,
+  query: ReviewQuery,
+  run: RunAgent,
+  model: string,
+  now = new Date(),
+): Promise<ReviewSummary> {
+  const review = getReview(db, query, now);
+  const { prompt, entries, notes } = buildSummaryPrompt(
+    review,
+    getSettings(db).reviewSummaryPrompt,
+  );
+  if (entries === 0 && notes === 0 && review.otherTasks.length === 0) {
+    badRequest(
+      "nothing_to_summarize",
+      "No time was tracked and no note was written in this range, so there is nothing to summarize.",
+    );
+  }
+  const summary = (await run(prompt)).trim();
+  if (!summary) throw new HttpError(502, "summary_empty", "The agent answered with nothing.");
+  return {
+    from: review.from,
+    to: review.to,
+    model,
+    summary,
+    entries,
+    notes,
+    createdAt: new Date().toISOString(),
+  };
+}

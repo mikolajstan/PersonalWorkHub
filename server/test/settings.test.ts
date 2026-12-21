@@ -81,6 +81,46 @@ describe("settings", () => {
     }
   });
 
+  it("start with the built-in review summary request, and keep yours until you go back", async () => {
+    const start = (await api().get("/api/settings").expect(200)).body;
+    expect(start.reviewSummaryPromptDefault).toBe(true);
+    expect(start.reviewSummaryPrompt).toContain("Always name a task by its title");
+
+    const mine = "Write three lines per client.";
+    const changed = await api()
+      .patch("/api/settings")
+      .send({ reviewSummaryPrompt: `  ${mine}\n\n` })
+      .expect(200);
+    expect(changed.body).toMatchObject({
+      reviewSummaryPrompt: mine,
+      reviewSummaryPromptDefault: false,
+    });
+    // Another setting changes, the request stays; the agent guidelines are a separate setting.
+    const other = await api().patch("/api/settings").send({ stuckAfterDays: 9 }).expect(200);
+    expect(other.body).toMatchObject({
+      reviewSummaryPrompt: mine,
+      agentGuidelinesDefault: true,
+    });
+
+    // null, an empty text, or the built-in text itself: the built-in text again.
+    for (const reviewSummaryPrompt of [null, "   ", start.reviewSummaryPrompt]) {
+      await api().patch("/api/settings").send({ reviewSummaryPrompt: mine }).expect(200);
+      const back = await api().patch("/api/settings").send({ reviewSummaryPrompt }).expect(200);
+      expect(back.body).toMatchObject({
+        reviewSummaryPrompt: start.reviewSummaryPrompt,
+        reviewSummaryPromptDefault: true,
+      });
+    }
+  });
+
+  it("refuse a review summary request that is too long", async () => {
+    const res = await api()
+      .patch("/api/settings")
+      .send({ reviewSummaryPrompt: "x".repeat(10_001) })
+      .expect(400);
+    expect(res.body.error.code).toBe("validation_failed");
+  });
+
   it("count guidelines saved before the built-in text caught up with them as the built-in text", async () => {
     // As when a change is saved in Settings, then the same text ships as the app's own.
     const builtIn = (await api().get("/api/settings")).body.agentGuidelines as string;

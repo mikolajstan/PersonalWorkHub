@@ -13,6 +13,21 @@ export const DateSchema = z.iso.date().meta({
   example: "2026-12-01",
 });
 
+/** True for names like "Europe/Warsaw" that this computer's time zone database knows. */
+function isTimeZone(name: string): boolean {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: name });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** A time zone name such as "Europe/Warsaw". Routes that count days in the caller's zone take it. */
+export const TimeZoneSchema = z
+  .string()
+  .refine(isTimeZone, "Unknown time zone, expected a name like Europe/Warsaw");
+
 /** A hand-picked colour. Either case is accepted, and it's stored in lowercase. */
 const HexColorSchema = z
   .templateLiteral(["#", z.string().regex(/^[0-9a-fA-F]{6}$/)])

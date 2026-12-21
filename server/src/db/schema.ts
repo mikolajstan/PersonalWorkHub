@@ -438,6 +438,8 @@ export const settings = sqliteTable(
     terminalEnabled: integer("terminal_enabled", { mode: "boolean" }).notNull().default(true),
     /** How agents work on a task (Markdown). null: the built-in text, agent-guidelines.md. */
     agentGuidelines: text("agent_guidelines"),
+    /** What the review's "Summarize with agent" asks (plain text). null: the built-in request. */
+    reviewSummaryPrompt: text("review_summary_prompt"),
     updatedAt: text("updated_at")
       .notNull()
       .default(now)

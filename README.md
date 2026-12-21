@@ -84,6 +84,10 @@ The terminal button in the top bar (between the colour scheme switch and the bel
 
 It needs [node-pty](https://github.com/microsoft/node-pty), which `npm install` sets up (ready-made on macOS and Windows, built on Linux). If that fails, the app still works, and the button explains why the terminal can't run.
 
+## The review
+
+**Review** in the menu shows what you worked on in a range of days (yesterday to begin with; buttons for this and the previous week and month, and a picker for any days), from the time you tracked and the notes you wrote: a card per task, the one with the latest entry first, with its time entries and notes. **Summarize with agent** asks haiku for a written summary of the range, in a pop-up. It runs the `claude` command on this computer once, with no tools, and sends it the range's time entries and notes, so `claude` has to be installed and signed in (the same one the terminal uses). The summary isn't saved. What it asks the agent to write is the same every time, and you can change it in Settings (App tab, _Review summary request_), with a button to go back to the built-in text. In `.env`, `SUMMARY_COMMAND` sets the command (a path, if `claude` isn't on your `PATH`) and `SUMMARY_MODEL` the model.
+
 ## Your data
 
 Everything is stored in one file: `data/workhub.sqlite`, the live database. It's ignored by Git, so it never ends up on GitHub. To start over, stop the app and delete it.
