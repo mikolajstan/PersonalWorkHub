@@ -135,6 +135,7 @@ function SendForm({
   const [folder, setFolder] = useState("");
   const [addDirs, setAddDirs] = useState<string[]>([]);
   const [model, setModel] = useState<AgentModel | undefined>();
+  const [trust, setTrust] = useState(false);
   const [sending, setSending] = useState(false);
 
   const chat = task.agentChat;
@@ -163,6 +164,7 @@ function SendForm({
         ...(!resumes && chosenFolder ? { folder: chosenFolder } : {}),
         ...(!resumes && addDirs.length ? { addDirs } : {}),
         ...(!resumes && model ? { model } : {}),
+        ...(!resumes && trust ? { trust } : {}),
       });
       onClose();
       // On a window too narrow for the panel to sit beside the page, it covers the terminal.
@@ -269,6 +271,12 @@ function SendForm({
               clearable
             />
             <AgentModelSelect value={model} onChange={setModel} />
+            <Checkbox
+              label="Trust this folder"
+              description="claude asks whether you trust a folder the first time it runs there. Ticking this marks the folder (and the extra ones) as trusted in claude's own settings first, so it doesn't ask. Leave it off for a folder you haven't looked at: its settings and hooks would run unasked."
+              checked={trust}
+              onChange={(event) => setTrust(event.currentTarget.checked)}
+            />
           </>
         )}
 

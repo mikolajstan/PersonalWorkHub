@@ -28,6 +28,7 @@ import {
 } from "./protocol";
 import { agentPrompt } from "./agent-prompt";
 import { resolveFolder, shellArg } from "./folders";
+import { trustFolders } from "./trust";
 import { loadPty } from "./pty";
 
 // The server's side of the terminals: it starts the terminal host (host.ts) when the first
@@ -166,6 +167,7 @@ export class TerminalManager {
       folder,
       addDirs = [],
       model,
+      trust,
       taskId,
       newChat,
       plan,
@@ -218,6 +220,11 @@ export class TerminalManager {
       return fail(
         `${TERMINAL_MAX_SESSIONS} terminals are open, the most at once. Close one first.`,
       );
+    }
+
+    if (trust && this.runsClaude) {
+      const problem = trustFolders([cwd.folder, ...extra]);
+      if (problem) logWarn("terminal", problem);
     }
 
     const host = await this.connect(true);

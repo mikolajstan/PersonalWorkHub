@@ -15,6 +15,7 @@ How a release is made:
 ### Added
 
 - **Choose the agent's model.** The New chat page in the terminal and the Send to agent pop-up have a **Model** field: Opus, Sonnet or Haiku, or claude's own default (the choice at first). A small task needs no more than Haiku or Sonnet. The chat starts with `claude --model`; a chat that's resumed keeps the model it ran on. The terminal's `open` message takes `model` for it.
+- **Trust this folder.** A box on the New chat page and in the Send to agent pop-up (off each time) marks the folder, and the extra ones, as trusted in claude's own settings (`~/.claude.json`, or `CLAUDE_CONFIG_DIR`) before the chat starts, so claude doesn't ask "Is this a directory you trust?". Nothing else in that file is changed. The terminal's `open` message takes `trust` for it.
 - **Extra folders in the Send to agent pop-up.** **Also give it access to** adds folders the agent may read and change (`claude --add-dir`), next to the folder it starts in, like the New chat page already did.
 
 ## 1.4.2 (2026-12-21)

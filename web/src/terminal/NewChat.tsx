@@ -1,6 +1,7 @@
 import {
   Autocomplete,
   Button,
+  Checkbox,
   Divider,
   Group,
   Skeleton,
@@ -40,6 +41,7 @@ export function NewChat({ status, openChatIds, onOpen, onCancel }: Props) {
   const [folder, setFolder] = useState(status.folder);
   const [addDirs, setAddDirs] = useState<string[]>([]);
   const [model, setModel] = useState<AgentModel | undefined>();
+  const [trust, setTrust] = useState(false);
   const [chatsFolder] = useDebouncedValue(folder.trim() || status.folder, 400);
   const chats = useTerminalChats(status.chats, chatsFolder);
   const earlier = (chats.data?.items ?? []).filter((chat) => !openChatIds.has(chat.id));
@@ -52,6 +54,7 @@ export function NewChat({ status, openChatIds, onOpen, onCancel }: Props) {
       folder: chosen,
       addDirs: status.chats ? addDirs : [],
       ...(status.chats && model ? { model } : {}),
+      ...(status.chats && trust ? { trust } : {}),
     });
   }
 
@@ -87,6 +90,14 @@ export function NewChat({ status, openChatIds, onOpen, onCancel }: Props) {
           />
         )}
         {status.chats && <AgentModelSelect value={model} onChange={setModel} />}
+        {status.chats && (
+          <Checkbox
+            label="Trust this folder"
+            description="claude asks whether you trust a folder the first time it runs there. Ticking this marks the folder (and the extra ones) as trusted in claude's own settings first, so it doesn't ask. Leave it off for a folder you haven't looked at: its settings and hooks would run unasked."
+            checked={trust}
+            onChange={(event) => setTrust(event.currentTarget.checked)}
+          />
+        )}
         <Group gap="xs">
           <Button type="submit" leftSection={<IconPlus size={16} />}>
             {status.chats ? "Start a new chat" : "Open a terminal"}

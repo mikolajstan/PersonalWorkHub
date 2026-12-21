@@ -28,6 +28,8 @@ export interface OpenOptions {
   folder?: string;
   addDirs?: string[];
   model?: AgentModel;
+  /** Trust the folder in claude's settings, so claude doesn't ask. */
+  trust?: boolean;
   taskId?: number;
   /** For a task: a new chat, not the one it was sent to before. */
   newChat?: boolean;
@@ -129,7 +131,7 @@ export function useTerminals(container: HTMLDivElement | null, { visible }: { vi
   }, []);
 
   const open = useCallback(
-    ({ resume, folder, addDirs, model, taskId, newChat, plan }: OpenOptions = {}) => {
+    ({ resume, folder, addDirs, model, trust, taskId, newChat, plan }: OpenOptions = {}) => {
       setError(null);
       send({
         type: "open",
@@ -138,6 +140,7 @@ export function useTerminals(container: HTMLDivElement | null, { visible }: { vi
         ...(folder ? { folder } : {}),
         ...(addDirs?.length ? { addDirs } : {}),
         ...(model ? { model } : {}),
+        ...(trust ? { trust } : {}),
         ...(taskId ? { taskId, ...(newChat ? { newChat } : {}), ...(plan ? { plan } : {}) } : {}),
       });
     },

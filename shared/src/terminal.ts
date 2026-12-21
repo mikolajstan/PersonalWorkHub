@@ -121,6 +121,11 @@ export const TerminalClientMessageSchema = z.discriminatedUnion("type", [
     /** The model a new claude chat starts with (`claude --model`). Without it, claude's default. */
     model: AgentModelSchema.optional(),
     /**
+     * Mark the folder (and `addDirs`) as trusted in claude's own settings first, so claude
+     * doesn't ask whether to trust it. Only for a claude chat.
+     */
+    trust: z.boolean().optional(),
+    /**
      * Send a task to an agent: a claude chat that works on it, as the task's note labelled
      * "Starting prompt" or "Initial prompt" says (STARTING_PROMPT_LABELS). It starts in the task's
      * project's or client's work folder (or `folder`), and resumes the task's earlier chat unless
