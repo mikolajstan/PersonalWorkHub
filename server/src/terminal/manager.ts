@@ -10,11 +10,13 @@ import {
   TerminalClientMessageSchema,
   type TerminalClientMessage,
   type TerminalServerMessage,
+  type AgentMode,
   type TerminalSessionInfo,
   type TerminalStatus,
 } from "@workhub/shared";
 import type { WebSocket } from "ws";
 import type { TerminalConfig } from "../config";
+import type { AgentTask } from "../services/agent-chats";
 import { log, logWarn } from "../lib/log";
 import {
   keepOutput,
@@ -24,12 +26,21 @@ import {
   type HostSession,
   type StartOptions,
 } from "./protocol";
+import { agentPrompt } from "./agent-prompt";
 import { resolveFolder, shellArg } from "./folders";
 import { loadPty } from "./pty";
 
 // The server's side of the terminals: it starts the terminal host (host.ts) when the first
 // terminal opens, keeps a copy of what each terminal shows, and passes messages between the host
 // and the open pages (over WebSockets, see socket.ts).
+
+/** What the terminal needs from the app's data to send a task to an agent. */
+export interface AgentTaskSource {
+  /** The task, or null when there is none. */
+  find(taskId: number): AgentTask | null;
+  /** Keeps the claude chat the task was sent to, so sending it again resumes it. */
+  remember(taskId: number, chatId: string, folder: string): void;
+}
 
 export interface TerminalManagerOptions {
   config: TerminalConfig;
@@ -49,8 +60,16 @@ export class TerminalManager {
   /** Who asked for each terminal that is opening, to tell them when it's there. */
   private readonly opening = new Map<string, WebSocket>();
   private changedTimer: NodeJS.Timeout | undefined;
+  /** The task each terminal that opening was asked for with a task works on. */
+  private readonly forTask = new Map<string, number>();
+  private tasks: AgentTaskSource | null = null;
 
   constructor(private readonly options: TerminalManagerOptions) {}
+
+  /** Where "Send to agent" finds tasks. The app sets it once its database is open. */
+  setTaskSource(source: AgentTaskSource): void {
+    this.tasks = source;
+  }
 
   /** Whether the command is claude, so terminals can start and resume claude chats. */
   get runsClaude(): boolean {
@@ -140,11 +159,35 @@ export class TerminalManager {
 
   private async open(
     client: WebSocket,
-    { cols, rows, resume, folder, addDirs = [] }: Extract<TerminalClientMessage, { type: "open" }>,
+    {
+      cols,
+      rows,
+      resume,
+      folder,
+      addDirs = [],
+      taskId,
+      mode = "plan",
+      newChat,
+    }: Extract<TerminalClientMessage, { type: "open" }>,
   ): Promise<void> {
     const fail = (message: string) => this.tell(client, { type: "error", message });
     const { error } = loadPty();
     if (error) return fail(error);
+
+    // Sending a task to an agent: where it starts and which chat it continues come from the task.
+    let task: AgentTask | null = null;
+    if (taskId !== undefined) {
+      if (!this.runsClaude) return fail("Send to agent needs the terminal to run claude.");
+      task = this.tasks?.find(taskId) ?? null;
+      if (!task) return fail(`Task #${taskId} doesn't exist.`);
+      if (!task.agentAllowed) {
+        return fail(`Task #${taskId} isn't marked "An agent can do this". Mark it first.`);
+      }
+      const earlier = newChat ? null : task.chat;
+      resume = earlier?.chatId;
+      folder = earlier?.folder ?? folder ?? task.workFolder ?? undefined;
+    }
+
     const cwd = resolveFolder(folder, this.options.config.folder);
     if (cwd.error !== null) return fail(cwd.error);
     const extra: string[] = [];
@@ -158,7 +201,16 @@ export class TerminalManager {
     // ended, that one is closed and the chat resumes in a new one.
     const same = resume ? [...this.sessions.values()].filter((s) => s.chatId === resume) : [];
     const running = same.find((session) => session.running);
-    if (running) return this.tell(client, { type: "opened", sessionId: running.id });
+    if (running) {
+      this.tell(client, { type: "opened", sessionId: running.id });
+      // The task's chat is still running: its agent isn't sent the prompt again.
+      if (task) {
+        fail(
+          `The chat for task #${task.id} is open already, so this switches to it. Tell the agent there, or close the chat and send the task again.`,
+        );
+      }
+      return;
+    }
     for (const ended of same)
       if (this.host) send(this.host, { type: "close", sessionId: ended.id });
     if (this.sessions.size >= TERMINAL_MAX_SESSIONS) {
@@ -169,8 +221,16 @@ export class TerminalManager {
 
     const host = await this.connect(true);
     if (!host) return fail("The terminal couldn't start. The server log says why.");
-    const options = this.startOptions({ cols, rows, resume, cwd: cwd.folder, addDirs: extra });
+    const options = this.startOptions({
+      cols,
+      rows,
+      resume,
+      cwd: cwd.folder,
+      addDirs: extra,
+      ...(task ? { agent: { task, mode, resumed: resume !== undefined } } : {}),
+    });
     this.opening.set(options.sessionId, client);
+    if (task) this.forTask.set(options.sessionId, task.id);
     send(host, { type: "start", options });
   }
 
@@ -180,12 +240,15 @@ export class TerminalManager {
     resume,
     cwd,
     addDirs,
+    agent,
   }: {
     cols: number;
     rows: number;
     resume?: string;
     cwd: string;
     addDirs: string[];
+    /** A task sent to an agent: what it is asked first. */
+    agent?: { task: AgentTask; mode: AgentMode; resumed: boolean };
   }): StartOptions {
     const { command } = this.options.config;
     const windows = process.platform === "win32";
@@ -193,11 +256,18 @@ export class TerminalManager {
     // knows which ones are open. The extra folders are for new chats.
     const chatId = this.runsClaude ? (resume ?? randomUUID()) : null;
     const extra = addDirs.map((dir) => ` --add-dir ${shellArg(dir, windows)}`).join("");
+    // A task's first message is given to claude as it starts, or, as a draft, typed into its input
+    // box for you to send.
+    const first = agent
+      ? agentPrompt({ taskId: agent.task.id, mode: agent.mode, resumed: agent.resumed })
+      : "";
+    const draft = agent?.mode === "draft" ? first : "";
+    const given = first && !draft && chatId ? ` ${shellArg(first, windows)}` : "";
     const typed = !chatId
       ? command
       : resume
-        ? `${command} --resume ${resume}${extra}`
-        : `${command} --session-id ${chatId}${extra}`;
+        ? `${command} --resume ${resume}${extra}${given}`
+        : `${command} --session-id ${chatId}${extra}${given}`;
     return {
       sessionId: randomUUID(),
       chatId,
@@ -208,6 +278,7 @@ export class TerminalManager {
       addDirs: chatId ? addDirs : [],
       env: this.terminalEnv(),
       command: typed,
+      ...(draft ? { draft } : {}),
       cols,
       rows,
     };
@@ -249,10 +320,16 @@ export class TerminalManager {
       case "started": {
         const session = this.withFolder(message.session);
         this.sessions.set(session.id, { ...session, output: "" });
+        const taskId = this.forTask.get(session.id);
         log(
           "terminal",
-          `Opened in ${session.folder}${session.chatId ? `, claude chat ${session.chatId}` : ""}`,
+          `Opened in ${session.folder}${session.chatId ? `, claude chat ${session.chatId}` : ""}${taskId === undefined ? "" : ` for task #${taskId}`}`,
         );
+        // The task keeps its chat, so sending it again resumes it; the open pages show it.
+        if (taskId !== undefined && session.chatId) {
+          this.tasks?.remember(taskId, session.chatId, session.folder);
+          this.dataChanged();
+        }
         this.broadcast({ type: "sessions", sessions: this.list() });
         this.broadcast({ type: "snapshot", sessionId: session.id, output: "" });
         const client = this.opening.get(session.id);
@@ -274,11 +351,15 @@ export class TerminalManager {
       }
       case "closed":
         this.sessions.delete(message.sessionId);
+        this.forTask.delete(message.sessionId);
         return this.broadcast({ type: "sessions", sessions: this.list() });
       case "error": {
         logWarn("terminal", message.message);
         const client = message.sessionId ? this.opening.get(message.sessionId) : undefined;
-        if (message.sessionId) this.opening.delete(message.sessionId);
+        if (message.sessionId) {
+          this.opening.delete(message.sessionId);
+          this.forTask.delete(message.sessionId);
+        }
         const error = { type: "error", message: message.message } as const;
         return client ? this.tell(client, error) : this.broadcast(error);
       }

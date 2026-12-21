@@ -57,6 +57,7 @@ import {
 } from "../../lib/format";
 import { SortableRows } from "./SortableRows";
 import { MyDayButton } from "./MyDayButton";
+import { SendToAgentButton } from "./SendToAgent";
 import { StatusMenu } from "./StatusMenu";
 import { TimerButton } from "./TimerButton";
 import classes from "./TaskList.module.css";
@@ -351,6 +352,7 @@ export function TaskRow({
 
           <Group gap={6} wrap="nowrap" pt={nested ? 0 : 2} style={{ flexShrink: 0 }}>
             <MyDayButton task={task} />
+            <SendToAgentButton task={task} />
             <TimerButton task={task} />
             <StatusMenu status={task.status} onChange={setStatus} />
           </Group>

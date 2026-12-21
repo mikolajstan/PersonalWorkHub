@@ -227,6 +227,63 @@ test("a task made on My day starts there, and a finished one stays for the day",
   expect(errors).toEqual([]);
 });
 
+test("a task is sent to an agent with a starting prompt", async ({ page }) => {
+  const errors = watchForErrors(page);
+  const id = await addTask(page, "Smoke: send to agent");
+
+  // No real terminal: the page is told one can run, and the socket's messages are collected.
+  await page.route("**/api/terminal", (route) =>
+    route.fulfill({
+      json: {
+        enabled: true,
+        available: true,
+        unavailableReason: null,
+        running: 0,
+        folder: "/tmp/workhub",
+        command: "claude",
+        chats: true,
+      },
+    }),
+  );
+  const sent: Record<string, unknown>[] = [];
+  await page.routeWebSocket("**/api/terminal", (socket) => {
+    socket.onMessage((message) =>
+      sent.push(JSON.parse(String(message)) as Record<string, unknown>),
+    );
+    socket.send(JSON.stringify({ type: "sessions", sessions: [] }));
+  });
+
+  await page.goto(`/tasks?task=${id}`);
+  const panel = page.getByRole("dialog");
+  await panel.getByRole("button", { name: "Send to agent" }).click();
+
+  // The pop-up: the task isn't marked for an agent yet, and plan first is the default.
+  const popup = page.getByRole("dialog", { name: `Send task #${id} to an agent` });
+  await expect(popup.getByText("isn't marked")).toBeVisible();
+  await expect(popup.getByRole("radio", { name: /Plan first/ })).toBeChecked();
+  await popup.getByLabel("Starting prompt").fill("Fix the header on mobile, then tell me.");
+  await popup.getByRole("radio", { name: /Start right away/ }).check();
+  await popup.getByRole("button", { name: "Mark it and send" }).click();
+
+  // The terminal was asked to open a chat for the task, and the task has what it needs.
+  await expect
+    .poll(() => sent.find((message) => message.type === "open"))
+    .toMatchObject({
+      type: "open",
+      taskId: id,
+      mode: "start",
+    });
+  const task = (await (await page.request.get(`/api/tasks/${id}`)).json()) as {
+    agentAllowed: boolean;
+    notes: { label: string; entries: { body: string }[] }[];
+  };
+  expect(task.agentAllowed).toBe(true);
+  expect(task.notes.find((note) => note.label === "Starting prompt")?.entries[0]?.body).toBe(
+    "Fix the header on mobile, then tell me.",
+  );
+  expect(errors).toEqual([]);
+});
+
 // Last, as its overdue task would make the summary come up in the tests after it.
 test("the review lists yesterday's time by task and by client, and summarizes it in a pop-up", async ({
   page,

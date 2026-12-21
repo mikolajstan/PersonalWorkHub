@@ -219,8 +219,22 @@ export const SubtaskSchema = TaskSchema.extend({ notes: taskNotesField }).meta({
 });
 export type Subtask = z.infer<typeof SubtaskSchema>;
 
+export const AgentChatSchema = z
+  .object({
+    chatId: z.string().meta({ description: "The claude chat's id, to resume it." }),
+    folder: z.string().meta({ description: "The folder the chat runs in." }),
+    startedAt: TimestampSchema.meta({ description: "When the task was first sent to it." }),
+  })
+  .meta({
+    id: "AgentChat",
+    description:
+      "The claude chat the task was sent to (Send to agent). Sending the task again resumes it.",
+  });
+export type AgentChat = z.infer<typeof AgentChatSchema>;
+
 export const TaskDetailSchema = TaskSchema.extend({
   parent: z.object({ id: IdSchema, title: z.string() }).nullable(),
+  agentChat: AgentChatSchema.nullable(),
   notes: taskNotesField,
   checklist: z.array(ChecklistItemSchema),
   subtasks: z

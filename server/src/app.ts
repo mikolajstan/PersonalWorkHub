@@ -28,6 +28,7 @@ import { taskStatusRoutes } from "./routes/task-statuses";
 import { tagRoutes } from "./routes/tags";
 import { taskRoutes } from "./routes/tasks";
 import { terminalRoutes } from "./routes/terminal";
+import { getAgentTask, rememberAgentChat } from "./services/agent-chats";
 import { TerminalManager } from "./terminal/manager";
 
 export interface AppOptions {
@@ -76,6 +77,11 @@ export function createApp({
   terminal = createTerminalManager(config),
   summaryAgent = claudeRunner(config.summaryAgent),
 }: AppOptions): express.Express {
+  // Send to agent: the terminal finds the task, and keeps the chat it was sent to, in the database.
+  terminal.setTaskSource({
+    find: (taskId) => getAgentTask(db, taskId),
+    remember: (taskId, chatId, folder) => rememberAgentChat(db, taskId, chatId, folder),
+  });
   const app = express();
   app.disable("x-powered-by");
   app.use(hostCheck(config.allowedHosts));

@@ -90,6 +90,8 @@ export const clients = sqliteTable(
      */
     builtIn: integer("built_in", { mode: "boolean" }).notNull().default(false),
     domain: text("domain"),
+    /** Where an agent starts when a task of this client is sent to it (Send to agent). */
+    workFolder: text("work_folder"),
     guidelines: text("guidelines"),
     deletedAt: deletedAt(),
     ...timestamps(),
@@ -113,6 +115,8 @@ export const projects = sqliteTable(
       .references(() => clients.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     domain: text("domain"),
+    /** Where an agent starts when a task of this project is sent to it. Wins over the client's. */
+    workFolder: text("work_folder"),
     guidelines: text("guidelines"),
     deletedAt: deletedAt(),
     ...timestamps(),
@@ -297,6 +301,21 @@ export const taskNoteEntries = sqliteTable(
   },
   (table) => [index("task_note_entries_note_id_idx").on(table.noteId, table.createdAt)],
 );
+
+/**
+ * The claude chat a task was sent to (Send to agent), at most one per task: sending the task again
+ * resumes it. A chat is resumed from the folder it started in, so the folder is kept too.
+ */
+export const agentChats = sqliteTable("agent_chats", {
+  id: id(),
+  taskId: integer("task_id")
+    .notNull()
+    .unique()
+    .references(() => tasks.id, { onDelete: "cascade" }),
+  chatId: text("chat_id").notNull(),
+  folder: text("folder").notNull(),
+  ...timestamps(),
+});
 
 /** Quick steps inside a task. Unlike subtasks, they have no status, notes or timestamps of their own. */
 export const checklistItems = sqliteTable(

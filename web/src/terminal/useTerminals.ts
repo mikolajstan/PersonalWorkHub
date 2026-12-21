@@ -2,6 +2,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { Terminal, type ITheme } from "@xterm/xterm";
 import type {
+  AgentMode,
   TerminalClientMessage,
   TerminalServerMessage,
   TerminalSessionInfo,
@@ -18,11 +19,18 @@ import { queryClient } from "../api/queryClient";
 
 export type Connection = "connecting" | "open" | "reconnecting";
 
-/** What to open: a new chat (in a folder, with extra folders) or an earlier one to resume. */
+/**
+ * What to open: a new chat (in a folder, with extra folders), an earlier one to resume, or a task
+ * sent to an agent (which starts or resumes the task's own chat, as `mode` says).
+ */
 export interface OpenOptions {
   resume?: string;
   folder?: string;
   addDirs?: string[];
+  taskId?: number;
+  mode?: AgentMode;
+  /** For a task: a new chat, not the one it was sent to before. */
+  newChat?: boolean;
 }
 
 interface View {
@@ -119,7 +127,7 @@ export function useTerminals(container: HTMLDivElement | null, { visible }: { vi
   }, []);
 
   const open = useCallback(
-    ({ resume, folder, addDirs }: OpenOptions = {}) => {
+    ({ resume, folder, addDirs, taskId, mode, newChat }: OpenOptions = {}) => {
       setError(null);
       send({
         type: "open",
@@ -127,6 +135,7 @@ export function useTerminals(container: HTMLDivElement | null, { visible }: { vi
         ...(resume ? { resume } : {}),
         ...(folder ? { folder } : {}),
         ...(addDirs?.length ? { addDirs } : {}),
+        ...(taskId ? { taskId, mode: mode ?? "plan", ...(newChat ? { newChat } : {}) } : {}),
       });
     },
     [send, size],

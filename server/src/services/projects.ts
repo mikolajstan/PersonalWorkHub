@@ -87,6 +87,7 @@ export function createProject(db: Db, input: ProjectCreate): Project {
         clientId: input.clientId,
         name: input.name,
         domain: blankToNull(input.domain) ?? null,
+        workFolder: blankToNull(input.workFolder) ?? null,
         guidelines: blankToNull(input.guidelines) ?? null,
       })
       .returning()
@@ -105,6 +106,7 @@ export function updateProject(db: Db, id: number, input: ProjectUpdate): Project
       .set({
         name: input.name,
         domain: blankToNull(input.domain),
+        workFolder: blankToNull(input.workFolder),
         guidelines: blankToNull(input.guidelines),
         updatedAt: nowIso(),
       })

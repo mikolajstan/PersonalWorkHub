@@ -57,6 +57,7 @@ import {
 import { searchTerms, type SearchTerm } from "../lib/search";
 import { blankToNull, escapeLike } from "../lib/text";
 import { addDays, daysBefore, localDate, nowIso, toUtc } from "../lib/time";
+import { getAgentChat } from "./agent-chats";
 import { getSettings } from "./settings";
 import { logChangeOf } from "./change-log";
 import { requireActiveClient } from "./clients";
@@ -591,6 +592,7 @@ export function getTask(db: DbOrTx, id: number): TaskDetail {
   return {
     ...task,
     parent,
+    agentChat: getAgentChat(db, id),
     notes: notes.get(id)!,
     checklist,
     subtasks: subtasks.map((subtask) => ({ ...subtask, notes: notes.get(subtask.id)! })),

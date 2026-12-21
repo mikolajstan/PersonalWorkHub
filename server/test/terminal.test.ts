@@ -19,6 +19,7 @@ import { APP_CLIENT_HEADER, type TerminalServerMessage } from "@workhub/shared";
 import { createApp, createTerminalManager } from "../src/app";
 import { loadConfig } from "../src/config";
 import { openDatabase } from "../src/db";
+import { agentPrompt } from "../src/terminal/agent-prompt";
 import { claudeChatsDir, listClaudeChats } from "../src/terminal/chats";
 import { resolveFolder, shellArg } from "../src/terminal/folders";
 import { attachTerminalSocket, checkTerminalRequest } from "../src/terminal/socket";
@@ -103,6 +104,40 @@ describe("GET /api/terminal and the module switch", () => {
     expect((await request(app).get("/api/settings")).body.terminalEnabled).toBe(false);
     expect((await request(app).get("/api/terminal")).body.enabled).toBe(false);
     expect((await request(app).get("/api/terminal/chats")).body).toEqual({ items: [] });
+  });
+});
+
+describe("the first message of a task sent to an agent", () => {
+  const prompt = (mode: "plan" | "start" | "draft", resumed = false) =>
+    agentPrompt({ taskId: 42, mode, resumed });
+
+  it("names the task, where its instructions are, and how to load the guidelines", () => {
+    const text = prompt("plan");
+    expect(text).toContain("Work Hub task #42");
+    expect(text).toContain('note labelled "Starting prompt"');
+    expect(text).toContain("$WORKHUB_API_URL/tasks/42");
+    expect(text).toContain("work-hub-task skill");
+    expect(text).toContain("claude-agent (task #42)");
+  });
+
+  it("plans first and waits, or starts right away", () => {
+    expect(prompt("plan")).toContain('note labelled "Plan"');
+    expect(prompt("plan")).toContain("wait for my go");
+    expect(prompt("draft")).toBe(prompt("plan"));
+    expect(prompt("start")).toContain("Start right away");
+    expect(prompt("start")).not.toContain("wait for my go");
+  });
+
+  it("goes on in a resumed chat, and says to read the task again", () => {
+    expect(prompt("start", true)).toContain("Continue working on Work Hub task #42");
+    expect(prompt("start", true)).toContain("without waiting for my go");
+    expect(prompt("plan", true)).toContain('update your "Plan" note and wait for my go');
+  });
+
+  it("is one line, so it can be typed into a shell", () => {
+    for (const mode of ["plan", "start", "draft"] as const) {
+      for (const resumed of [false, true]) expect(prompt(mode, resumed)).not.toMatch(/[\r\n]/);
+    }
   });
 });
 
@@ -281,7 +316,7 @@ describe.skipIf(process.platform === "win32")("terminals over the WebSocket", ()
       await new Promise((resolve) => server.close(resolve));
       sqlite.close();
     };
-    return { config, port, terminal, stop };
+    return { app, config, port, terminal, stop };
   }
 
   /** Connects like the app's page, collecting what the server sends. */
@@ -404,6 +439,173 @@ describe.skipIf(process.platform === "win32")("terminals over the WebSocket", ()
       timeout: 5_000,
     });
   }, 30_000);
+
+  it("sends a task to an agent: its folder, its prompt, and the chat it resumes", async () => {
+    vi.stubEnv("WORKHUB_TERMINAL_IDLE_MS", "1500");
+    cleanups.push(() => void vi.unstubAllEnvs());
+    const dir = tempDir();
+    const clientFolder = path.join(dir, "client site");
+    const projectFolder = path.join(dir, "project");
+    mkdirSync(clientFolder);
+    mkdirSync(projectFolder);
+    // A stand-in for claude, which prints where it runs and what it was started with.
+    const bin = path.join(dir, "bin");
+    mkdirSync(bin);
+    writeFileSync(path.join(bin, "claude"), '#!/bin/sh\necho "in:$(pwd)"\necho "args:$*"\n');
+    chmodSync(path.join(bin, "claude"), 0o755);
+    const config = loadConfig({
+      DATABASE_PATH: ":memory:",
+      TERMINAL_COMMAND: path.join(bin, "claude"),
+    });
+    const server = await startServer(dir, config);
+    cleanups.push(server.stop);
+    const page = await connect(server.port);
+    cleanups.push(() => void page.ws.close());
+
+    const api = request(server.app);
+    const client = (await api.post("/api/clients").send({ name: "Acme", workFolder: clientFolder }))
+      .body;
+    const project = (await api.post("/api/projects").send({ clientId: client.id, name: "Site" }))
+      .body;
+    const task = (
+      await api
+        .post("/api/tasks")
+        .send({ title: "Fix it", clientId: client.id, projectId: project.id })
+    ).body;
+    const open = (message: object) =>
+      page.ws.send(JSON.stringify({ type: "open", cols: 300, rows: 24, ...message }));
+    const lastError = () =>
+      (page.messages.findLast((m) => m.type === "error") as { message: string } | undefined)
+        ?.message;
+
+    // An agent may only be sent tasks marked for it.
+    open({ taskId: task.id });
+    await vi.waitFor(() => expect(lastError()).toContain(`isn't marked "An agent can do this"`));
+    open({ taskId: 9999 });
+    await vi.waitFor(() => expect(lastError()).toBe("Task #9999 doesn't exist."));
+    await api.patch(`/api/tasks/${task.id}`).send({ agentAllowed: true }).expect(200);
+
+    // The client's work folder is where it starts, with the prompt as claude's first argument.
+    open({ taskId: task.id });
+    const first = await page.waitFor(
+      (m): m is Extract<TerminalServerMessage, { type: "opened" }> => m.type === "opened",
+    );
+    await vi.waitFor(
+      () => {
+        const text = output(page.messages, first.sessionId);
+        expect(text).toContain(`in:${clientFolder}`);
+        expect(text).toMatch(/args:--session-id [\w-]+ Work on Work Hub task #\d+\./);
+        expect(text).toContain("Plan first");
+      },
+      { timeout: 10_000 },
+    );
+    const chatId = (await api.get(`/api/tasks/${task.id}`)).body.agentChat;
+    expect(chatId).toMatchObject({ chatId: expect.any(String), folder: clientFolder });
+
+    // The chat is open still: sending again switches to it, and says so.
+    open({ taskId: task.id });
+    await vi.waitFor(() => expect(lastError()).toContain("is open already"));
+    page.ws.send(JSON.stringify({ type: "close", sessionId: first.sessionId }));
+    await vi.waitFor(() => expect(server.terminal.status(true).running).toBe(0), {
+      timeout: 5_000,
+    });
+
+    // Once closed, sending it again resumes the same chat, from the same folder.
+    page.messages.length = 0;
+    // The project's work folder would win over the client's for a new chat.
+    await api.patch(`/api/projects/${project.id}`).send({ workFolder: projectFolder });
+    open({ taskId: task.id, mode: "start" });
+    const second = await page.waitFor(
+      (m): m is Extract<TerminalServerMessage, { type: "opened" }> => m.type === "opened",
+    );
+    await vi.waitFor(
+      () => {
+        const text = output(page.messages, second.sessionId);
+        expect(text).toContain(`in:${clientFolder}`);
+        expect(text).toContain(`args:--resume ${chatId.chatId} Continue working on Work Hub task`);
+        expect(text).toContain("without waiting for my go");
+      },
+      { timeout: 10_000 },
+    );
+    page.ws.send(JSON.stringify({ type: "close", sessionId: second.sessionId }));
+    await vi.waitFor(() => expect(server.terminal.status(true).running).toBe(0), {
+      timeout: 5_000,
+    });
+
+    // A new chat instead starts in the project's folder, and becomes the task's chat.
+    page.messages.length = 0;
+    open({ taskId: task.id, newChat: true });
+    const third = await page.waitFor(
+      (m): m is Extract<TerminalServerMessage, { type: "opened" }> => m.type === "opened",
+    );
+    await vi.waitFor(
+      () => expect(output(page.messages, third.sessionId)).toContain(`in:${projectFolder}`),
+      {
+        timeout: 10_000,
+      },
+    );
+    const now = (await api.get(`/api/tasks/${task.id}`)).body.agentChat;
+    expect(now.folder).toBe(projectFolder);
+    expect(now.chatId).not.toBe(chatId.chatId);
+    page.ws.send(JSON.stringify({ type: "close", sessionId: third.sessionId }));
+    await vi.waitFor(() => expect(server.terminal.status(true).running).toBe(0), {
+      timeout: 5_000,
+    });
+  }, 40_000);
+
+  it("types the prompt as a draft, without sending it", async () => {
+    vi.stubEnv("WORKHUB_TERMINAL_IDLE_MS", "1500");
+    cleanups.push(() => void vi.unstubAllEnvs());
+    const dir = tempDir();
+    // A stand-in for claude that draws something, then reads a line like its input box does.
+    const bin = path.join(dir, "bin");
+    mkdirSync(bin);
+    writeFileSync(
+      path.join(bin, "claude"),
+      `#!/bin/sh\necho "args:$*"\nhead -c 400 /dev/zero | tr '\\0' x\necho\nread -r line\necho "sent:$line"\n`,
+    );
+    chmodSync(path.join(bin, "claude"), 0o755);
+    const config = loadConfig({
+      DATABASE_PATH: ":memory:",
+      TERMINAL_COMMAND: path.join(bin, "claude"),
+    });
+    const server = await startServer(dir, config);
+    cleanups.push(server.stop);
+    const page = await connect(server.port);
+    cleanups.push(() => void page.ws.close());
+    const api = request(server.app);
+    const task = (await api.post("/api/tasks").send({ title: "Draft it", agentAllowed: true }))
+      .body;
+
+    page.ws.send(
+      JSON.stringify({ type: "open", cols: 300, rows: 24, taskId: task.id, mode: "draft" }),
+    );
+    const { sessionId } = await page.waitFor(
+      (m): m is Extract<TerminalServerMessage, { type: "opened" }> => m.type === "opened",
+    );
+    // claude gets no prompt in its arguments: the text is typed once it has drawn itself.
+    await vi.waitFor(
+      () => expect(output(page.messages, sessionId)).toMatch(/args:--session-id [\w-]+\r?\n/),
+      {
+        timeout: 10_000,
+      },
+    );
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+    expect(output(page.messages, sessionId)).not.toContain("sent:");
+    // Enter sends it: the stand-in read the whole prompt as one line.
+    page.ws.send(JSON.stringify({ type: "input", sessionId, data: "\r" }));
+    await vi.waitFor(
+      () =>
+        expect(output(page.messages, sessionId)).toContain(
+          `sent:Work on Work Hub task #${task.id}.`,
+        ),
+      { timeout: 10_000 },
+    );
+    page.ws.send(JSON.stringify({ type: "close", sessionId }));
+    await vi.waitFor(() => expect(server.terminal.status(true).running).toBe(0), {
+      timeout: 5_000,
+    });
+  }, 40_000);
 
   it("refuses a page from another site", async () => {
     const dir = tempDir();

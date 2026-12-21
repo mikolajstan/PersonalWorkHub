@@ -16,6 +16,11 @@ export interface StartOptions {
   env: Record<string, string>;
   /** Typed into the shell once it's up, e.g. "claude --resume 3f2c…". Empty: nothing. */
   command: string;
+  /**
+   * Text typed into what `command` starts, without Enter, once it has drawn itself (its output
+   * goes quiet): a draft for you to read, change and send. Empty: none.
+   */
+  draft?: string;
   cols: number;
   rows: number;
 }

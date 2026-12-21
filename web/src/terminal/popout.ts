@@ -3,6 +3,8 @@
 // over a BroadcastChannel, which every page of this app on this browser shares, so it still works
 // after either one reloads.
 
+import type { TerminalRequest } from "./terminalRequest";
+
 /** The popup's window name: opening it again finds the one already open. */
 const WINDOW_NAME = "workhub-terminal";
 const CHANNEL_NAME = "workhub-terminal";
@@ -17,7 +19,9 @@ export type PopoutMessage =
   /** From the popup: put the terminal back into the app. */
   | { type: "dock" }
   /** From an app tab, when it loads: is a popup open? */
-  | { type: "ask" };
+  | { type: "ask" }
+  /** From an app tab to the popup: open this, e.g. a task sent to an agent. */
+  | { type: "request"; request: TerminalRequest };
 
 export function popoutChannel(onMessage: (message: PopoutMessage) => void) {
   const channel = new BroadcastChannel(CHANNEL_NAME);

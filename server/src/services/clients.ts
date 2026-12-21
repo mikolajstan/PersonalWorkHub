@@ -92,6 +92,7 @@ export function createClient(db: Db, input: ClientCreate): Client {
         name: input.name,
         groupId: input.groupId ?? null,
         domain: blankToNull(input.domain) ?? null,
+        workFolder: blankToNull(input.workFolder) ?? null,
         guidelines: blankToNull(input.guidelines) ?? null,
       })
       .returning()
@@ -126,6 +127,7 @@ export function updateClient(db: Db, id: number, input: ClientUpdate): Client {
         name: input.name,
         groupId: input.groupId,
         domain: blankToNull(input.domain),
+        workFolder: blankToNull(input.workFolder),
         guidelines: blankToNull(input.guidelines),
         updatedAt: nowIso(),
       })

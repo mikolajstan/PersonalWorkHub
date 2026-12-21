@@ -35,6 +35,7 @@ import { rememberFolders } from "./folders";
 import { NewChat } from "./NewChat";
 import { openPopout } from "./popout";
 import classes from "./terminal.module.css";
+import type { TerminalRequest } from "./terminalRequest";
 import { useTerminals } from "./useTerminals";
 
 interface Props {
@@ -50,6 +51,10 @@ interface Props {
   status: TerminalStatus;
   /** How many terminals run, for the dot on the top bar's button. */
   onRunningChange: (running: number) => void;
+  /** Something to open once the terminal is connected, e.g. a task sent to an agent. */
+  request?: TerminalRequest | null;
+  /** The request was passed on to the server: it needn't be kept. */
+  onRequestHandled?: () => void;
 }
 
 interface Rect {
@@ -77,6 +82,8 @@ export default function TerminalWindow({
   onPoppedOut,
   status,
   onRunningChange,
+  request = null,
+  onRequestHandled,
 }: Props) {
   const phone = useMediaQuery("(max-width: 47.99em)") ?? false;
   // Filling the page, on a phone or in its own window: it can't be moved or resized in the page.
@@ -95,6 +102,18 @@ export default function TerminalWindow({
   const dev = useHealth().data?.database === "dev";
   const running = terminals.sessions.filter((session) => session.running).length;
   const noTerminal = terminals.connection === "open" && terminals.sessions.length === 0;
+
+  // A request from elsewhere in the app (a task sent to an agent): opened once, as soon as the
+  // terminal is connected, and the new chat panel isn't needed.
+  const handled = useRef<string | null>(null);
+  const { connection, open: openTerminal } = terminals;
+  useEffect(() => {
+    if (!request || connection !== "open" || handled.current === request.id) return;
+    handled.current = request.id;
+    setStarting(false);
+    openTerminal(request.options);
+    onRequestHandled?.();
+  }, [request, connection, openTerminal, onRequestHandled]);
 
   // A terminal opened (or you switched to another): the new chat panel has done its job. The
   // terminal opens when the server says so, over the socket, hence an effect.

@@ -10,6 +10,20 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 1.4.0 (2026-12-21)
+
+### Added
+
+- **Send to agent.** A **Send to agent** button in a task's panel, and a robot button on its row beside the timer's, starts a claude chat on the task in the terminal. A pop-up asks what the agent should do: the **Starting prompt**, kept as a note with that label on the task (the pop-up creates it, and shows its newest entry for a last edit; another prompt adds an entry, so earlier ones stay). The mode is **Plan first** (the default: the agent writes a _Plan_ note and waits for your go in the chat), **Start right away**, or **Only type the prompt**, which types it into claude's input box for you to read and send. The pop-up also marks the task _An agent can do this_ when it isn't.
+- **A work folder** for each client and project, in the passport: where an agent starts when one of its tasks is sent to it. A project's folder wins over its client's; without either, the chat starts in the terminal's usual folder, or in a folder typed in the pop-up.
+- **The task keeps its chat.** Sending the task again continues the same claude chat, from the same folder, unless you choose **Start a new chat instead**; the panel shows **Open the agent's chat**. When that chat is open already, the terminal switches to it, and says the prompt wasn't sent again.
+- **In the API:** `workFolder` on clients and projects, `agentChat` on `GET /api/tasks/{id}`, and `taskId`, `mode` and `newChat` in the terminal's `open` message. The chat a task was sent to is kept in a new table (migration 0020, numbered after the one for the review of past days).
+
+### Notes
+
+- The agent's first message is one line, and doesn't carry the prompt: it says to load the guidelines (the `work-hub-task` skill, or the API calls it makes, so it also works in a client's folder where the skill isn't), and to read the _Starting prompt_ note. That keeps the prompt free of the one-line limit of a shell, and in the task's history.
+- The terminal host keeps running through server restarts, so after an update the new "Only type the prompt" mode works once the app has been stopped (Ctrl+C) and started again.
+
 ## 1.3.2 (2026-12-21)
 
 ### Added
