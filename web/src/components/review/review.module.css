@@ -1,0 +1,34 @@
+/* One time entry of a task on the Review page: when it was, then what was done. */
+.entry {
+  display: grid;
+  grid-template-columns: 9.5rem 1fr;
+  gap: var(--mantine-spacing-sm);
+  padding: 8px var(--mantine-spacing-md);
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+
+@media (max-width: 36em) {
+  .entry {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+}
+
+/* A note written in the range, under the entries. */
+.note {
+  display: grid;
+  grid-template-columns: 3rem 1fr;
+  gap: var(--mantine-spacing-xs);
+  padding-top: 6px;
+}
+
+.notes {
+  border-top: 1px solid var(--mantine-color-default-border);
+  padding: 8px var(--mantine-spacing-md);
+}
+
+/* A task's title is a button that opens its panel; it should read as a link, not a button. */
+.title {
+  text-align: left;
+  font-weight: 600;
+}

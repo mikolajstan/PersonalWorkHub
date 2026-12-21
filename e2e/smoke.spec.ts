@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 /**
  * Smoke tests: every page opens, and the main things work in a real browser: adding a task,
- * its timer, My day, the task panel beside the list, its quick links, tag links and the morning
+ * its timer, My day, the review, the task panel beside the list, its quick links, tag links and the morning
  * summary. They run on an empty in-memory database (see playwright.config.ts), so each test
  * makes the data it needs.
  */
@@ -41,6 +41,7 @@ test("every page opens", async ({ page }) => {
     [`/clients/${clientId}`, "Smoke client"],
     [`/projects/${projectId}`, "Smoke project"],
     ["/dashboard", "Dashboard"],
+    ["/review", "Review"],
     ["/settings", "Settings"],
     ["/settings/changes", "Change log"],
   ];
@@ -227,6 +228,94 @@ test("a task made on My day starts there, and a finished one stays for the day",
 });
 
 // Last, as its overdue task would make the summary come up in the tests after it.
+test("the review lists yesterday's time by task and by client, and summarizes it in a pop-up", async ({
+  page,
+}) => {
+  const errors = watchForErrors(page);
+  // Yesterday in the browser's time zone (playwright.config.ts sets Europe/Warsaw).
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Warsaw" }).format(new Date());
+  const yesterday = new Date(Date.parse(today) - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const client = await page.request.post("/api/clients", { data: { name: "Review client" } });
+  const clientId = ((await client.json()) as { id: number }).id;
+  const task = await page.request.post("/api/tasks", {
+    data: { title: "Fix the header", clientId },
+  });
+  const taskId = ((await task.json()) as { id: number }).id;
+  const entry = await page.request.post(`/api/tasks/${taskId}/time-entries`, {
+    data: {
+      startedAt: `${yesterday}T09:00:00.000Z`,
+      endedAt: `${yesterday}T09:45:00.000Z`,
+      note: "Found the broken menu",
+    },
+  });
+  expect(entry.ok()).toBe(true);
+
+  // It starts on yesterday: the task with its entry and note, and the time in the numbers.
+  await page.goto("/review");
+  const card = page.getByTestId("review-task");
+  await expect(card.getByText("Fix the header")).toBeVisible();
+  await expect(card.getByText("Found the broken menu")).toBeVisible();
+  await expect(page.getByRole("main").getByText("45m").first()).toBeVisible();
+
+  // By client puts the same card under its client, and the choice stays after a reload.
+  await expect(page.getByTestId("review-client")).toHaveCount(0);
+  await page.getByText("By client", { exact: true }).click();
+  await expect(page.getByTestId("review-client")).toHaveText("Review client");
+  await page.reload();
+  await expect(page.getByTestId("review-client")).toHaveText("Review client");
+  await page.getByText("By task", { exact: true }).click();
+  await expect(page.getByTestId("review-client")).toHaveCount(0);
+
+  // Another range goes in the address, and a range with nothing in it can't be summarized.
+  await page.getByRole("button", { name: "Today", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`from=${today}&to=${today}`));
+  await page.goto("/review?from=2020-01-01&to=2020-01-03");
+  await expect(page.getByTestId("review-days").getByText("nothing tracked")).toHaveCount(3);
+  await expect(page.getByText("Nothing was tracked, written or finished")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Summarize with agent" })).toBeDisabled();
+  await page.goto(`/review?from=${yesterday}&to=${yesterday}`);
+  await expect(card.getByText("Fix the header")).toBeVisible();
+
+  // The summary comes in a pop-up and the list stays. (The agent itself is covered by the server's
+  // tests: here the answer is made up, so no claude has to run.)
+  await page.route("**/api/review/summary", (route) =>
+    route.fulfill({
+      status: 200,
+      json: {
+        from: yesterday,
+        to: yesterday,
+        model: "haiku",
+        summary: "## Review client (45m)\n- Fixed the menu",
+        entries: 1,
+        notes: 0,
+        createdAt: new Date().toISOString(),
+      },
+    }),
+  );
+  await page.getByRole("button", { name: "Summarize with agent" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByTestId("summary-text").getByText("Fixed the menu")).toBeVisible();
+  await expect(dialog.getByText(/Written by haiku/)).toBeVisible();
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(card.getByText("Found the broken menu")).toBeVisible();
+  // Nothing has failed so far. (A refused request makes the browser log an error of its own, so
+  // the check comes before the one below.)
+  expect(errors).toEqual([]);
+
+  // When the agent fails, the pop-up says why and offers to try again.
+  await page.unroute("**/api/review/summary");
+  await page.route("**/api/review/summary", (route) =>
+    route.fulfill({
+      status: 503,
+      json: { error: { code: "agent_not_found", message: 'The command "claude" was not found.' } },
+    }),
+  );
+  await page.getByRole("button", { name: "Summarize with agent" }).click();
+  await dialog.getByRole("button", { name: "Write it again" }).click();
+  await expect(dialog.getByText('The command "claude" was not found.')).toBeVisible();
+});
+
 test("the morning summary shows once a day", async ({ page }) => {
   const errors = watchForErrors(page);
   const response = await page.request.post("/api/tasks", {

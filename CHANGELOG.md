@@ -10,6 +10,15 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 1.3.0 (2026-12-21)
+
+### Added
+
+- **Review.** A new page that shows what you worked on in a range of days, from the time you tracked and the notes you wrote. It starts on yesterday; buttons pick today, yesterday, this or the previous week, this or the previous month, and a picker any other days. The range is in the address, so a reload or a link keeps it. A line of numbers sums it up (time tracked, tasks with time, entries, tasks finished, notes), with a chip for each day, so a day with nothing tracked is plain to see.
+- **A card for each task.** By default the tasks that had time tracked are listed with the latest entry first, each with its time entries (what was done, when and for how long, and whether an agent tracked it) and the notes written in the range. The latest three entries show, and a button shows the rest. **By client** puts the same cards under their clients, with a time for each; **Expand all** shows everything in full. A task with only notes, or finished, cancelled or planned on My day without time tracked, is in a folded section under the list. A task planned on My day on days of the range has a sun mark.
+- **Summarize with agent.** Sends the range's entries and notes to haiku, a small model, with a fixed request to group the tasks and write a short summary. It comes in a pop-up, so the list stays as it is, with _Copy as Markdown_ and _Write it again_. It runs the `claude` command on your computer once, with no tools, and nothing is saved. `SUMMARY_COMMAND` and `SUMMARY_MODEL` in `.env` change the command and the model.
+- **In the API:** `GET /api/review` gives the same review for any range (`from`, `to`, `timeZone`), so an agent can read it too, and `POST /api/review/summary` writes the summary. No migration: the review only reads what is already stored.
+
 ## 1.2.0 (2026-12-21)
 
 ### Added
