@@ -10,6 +10,20 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 1.10.0 (2026-12-22)
+
+### Added
+
+- **The side menu can be hidden and resized.** A button by the app's name hides it and brings it back, and its right edge can be dragged (180 to 360 px, a double-click goes back to the usual width). Both are remembered.
+- **Unfolded notes stay unfolded** when you look at another task and come back, and so does _Expand all_ on a task's time.
+- **Expand or collapse one note:** a note with two or more entries has its own button.
+
+### Changed
+
+- **A note's entries read from the oldest down**, with the box for a new one under them.
+- **_Expand all_ and _Collapse all_ are buttons**, no longer links in plain text.
+- **The fields of a new note have more room**, and the label says which names _Send to agent_ takes its prompt from.
+
 ## 1.6.1 (2026-12-22)
 
 ### Fixed

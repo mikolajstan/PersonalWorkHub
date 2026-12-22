@@ -11,7 +11,12 @@ import {
   Tooltip,
 } from "@mantine/core";
 import { IconPencil, IconPlus, IconTrash } from "@tabler/icons-react";
-import { entryLabel, type TaskNote, type TaskNoteEntry } from "@workhub/shared";
+import {
+  entryLabel,
+  STARTING_PROMPT_LABELS,
+  type TaskNote,
+  type TaskNoteEntry,
+} from "@workhub/shared";
 import { useState, type KeyboardEvent, type ReactNode } from "react";
 import {
   useAddNoteEntry,
@@ -25,12 +30,24 @@ import { undoDelete } from "../../api/notifications";
 import { formatDateTime, fromNow } from "../../lib/format";
 import { EditableText } from "../EditableText";
 import { droppedPosition, SortableList } from "../SortableList";
+import { ExpandAllButton } from "./ExpandAllButton";
 import { Shortened } from "./expandAll";
 import { Markdown } from "../Markdown";
 import { notifyDeleted } from "../notifyDeleted";
 import { KEEP_PANEL_ON_ESCAPE } from "./keepPanel";
+import classes from "./TaskNotes.module.css";
+import { useOpenEntries } from "./useOpenEntries";
 
 const MARKDOWN_HINT = "Markdown works: **bold**, lists, links… Ctrl+Enter or ⌘+Enter saves.";
+
+// "Send to agent" takes its prompt from a note with one of these labels, so the field says so.
+const LABEL_HINT = `Call it ${STARTING_PROMPT_LABELS.map((label) => `"${label}"`).join(" or ")} and "Send to agent" carries its latest entry over as the prompt.`;
+
+const FIELD_CLASSES = {
+  label: classes.label,
+  description: classes.description,
+  error: classes.description,
+};
 
 /** Ctrl+Enter or ⌘+Enter saves; Escape cancels (and doesn't close the task panel). */
 function editKeys(save: () => void, cancel: () => void) {
@@ -45,7 +62,7 @@ function editKeys(save: () => void, cancel: () => void) {
 
 /**
  * A task's notes. Each note has a label ("Findings", "What the client said") and its own entries,
- * newest first, each with the date it was written. "Add a note" asks for the label and the first
+ * oldest first, each with the date it was written, with the box for the next one under them. "Add a note" asks for the label and the first
  * entry together, like "Add a detail" in a passport.
  */
 export function TaskNotes({ taskId, notes }: { taskId: number; notes: TaskNote[] }) {
@@ -97,7 +114,7 @@ function NewNoteForm({ taskId, onDone }: { taskId: number; onDone: () => void })
 
   return (
     <Paper withBorder p="sm">
-      <Stack gap="xs">
+      <Stack gap="md">
         <NoteFields
           label={label}
           body={body}
@@ -155,6 +172,8 @@ export function NoteFields({
       <Group gap="xs" wrap="nowrap" align="flex-end">
         <TextInput
           label="Label"
+          description={LABEL_HINT}
+          classNames={FIELD_CLASSES}
           placeholder={labelPlaceholder}
           value={label}
           onChange={(event) => onChange({ label: event.currentTarget.value })}
@@ -169,6 +188,7 @@ export function NoteFields({
       <Textarea
         label="First entry"
         description={hint}
+        classNames={FIELD_CLASSES}
         placeholder={bodyPlaceholder}
         autosize
         minRows={3}
@@ -187,6 +207,10 @@ function NoteCard({ note }: { note: TaskNote }) {
   const setDeleted = useSetNoteDeleted();
   const addEntry = useAddNoteEntry();
   const [draft, setDraft] = useState("");
+  // The API lists entries newest first; here they read from the top down.
+  const entries = [...note.entries].reverse();
+  const openEntries = useOpenEntries();
+  const entryIds = entries.map((entry) => entry.id);
 
   function add() {
     const body = draft.trim();
@@ -218,6 +242,14 @@ function NoteCard({ note }: { note: TaskNote }) {
             aria-label="Note label"
             {...KEEP_PANEL_ON_ESCAPE}
           />
+          {/* A single entry has its own "Show more", so this is for two or more. */}
+          {entries.length > 1 && (
+            <ExpandAllButton
+              expanded={openEntries.allOpen(entryIds)}
+              onChange={(open) => openEntries.setOpen(entryIds, open)}
+              label={note.label}
+            />
+          )}
           <Tooltip label="Delete note">
             <ActionIcon
               variant="subtle"
@@ -229,6 +261,12 @@ function NoteCard({ note }: { note: TaskNote }) {
             </ActionIcon>
           </Tooltip>
         </Group>
+
+        <Stack gap="sm">
+          {entries.map((entry, index) => (
+            <Entry key={entry.id} entry={entry} last={index === entries.length - 1} />
+          ))}
+        </Stack>
 
         <Textarea
           size="xs"
@@ -251,12 +289,6 @@ function NoteCard({ note }: { note: TaskNote }) {
             </Button>
           </Group>
         )}
-
-        <Stack gap="sm">
-          {note.entries.map((entry, index) => (
-            <Entry key={entry.id} entry={entry} last={index === note.entries.length - 1} />
-          ))}
-        </Stack>
       </Stack>
     </Paper>
   );
@@ -269,6 +301,7 @@ function Entry({ entry, last }: { entry: TaskNoteEntry; last: boolean }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(entry.body);
   const edited = entry.updatedAt > entry.createdAt;
+  const openEntries = useOpenEntries();
 
   function startEditing() {
     setDraft(entry.body);
@@ -355,7 +388,11 @@ function Entry({ entry, last }: { entry: TaskNoteEntry; last: boolean }) {
           </Group>
         </Stack>
       ) : (
-        <Shortened divider={!last}>
+        <Shortened
+          divider={!last}
+          open={openEntries.isOpen(entry.id)}
+          onOpenChange={(open) => openEntries.setOpen([entry.id], open)}
+        >
           <Markdown>{entry.body}</Markdown>
         </Shortened>
       )}

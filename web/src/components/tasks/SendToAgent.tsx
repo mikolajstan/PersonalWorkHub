@@ -29,10 +29,10 @@ import { useAddNoteEntry, useCreateNote, useTask, useUpdateTask } from "../../ap
 import { useTerminalStatus } from "../../api/terminal";
 import { formatDateTime } from "../../lib/format";
 import { AgentModelSelect } from "../../terminal/AgentModelSelect";
+import { DOCK_FROM } from "../../layout/useShellPanels";
 import { requestTerminal } from "../../terminal/terminalRequest";
 import classes from "./TaskList.module.css";
 import { useOpenTask } from "./useOpenTask";
-import { DOCK_FROM } from "./useTaskPanelDock";
 
 /**
  * "Send to agent": opens a pop-up to say what the agent should do (and when to wait for you), then

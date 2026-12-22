@@ -1,0 +1,14 @@
+/* The fields of a new note: some air between a label, its hint and the field itself. */
+.label {
+  display: inline-block;
+  margin-bottom: 4px;
+}
+.description {
+  margin-bottom: 8px;
+  line-height: 1.4;
+}
+
+/* Liquid Glass rounds the fields a lot, so their labels and hints move in from the corner. */
+:global(:root[data-theme="glass"]) :is(.label, .description) {
+  padding-inline-start: 8px;
+}

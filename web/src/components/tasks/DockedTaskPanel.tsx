@@ -18,7 +18,7 @@ const KEEPS_ESCAPE = [
 ].join(", ");
 
 /**
- * The task panel beside the page, on wide windows (see useTaskPanelDock). Unlike the drawer it
+ * The task panel beside the page, on wide windows (see useShellPanels). Unlike the drawer it
  * doesn't cover the page: the list stays usable, and clicking another task shows that one here.
  * The × or Escape closes it, and the page takes the whole width again.
  *

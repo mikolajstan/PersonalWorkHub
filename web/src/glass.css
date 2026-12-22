@@ -128,6 +128,16 @@
       var(--app-shell-navbar-offset, 0rem) + var(--app-shell-padding) + 18px
     );
   }
+  /* A hidden menu moves far enough to take its shadow along, and the page takes its room. It's
+     the one that's inert. */
+  :root[data-theme="glass"] .mantine-AppShell-navbar[inert] {
+    transform: translateX(calc(-100% - 80px));
+  }
+  :root[data-theme="glass"]
+    .mantine-AppShell-root:has(.mantine-AppShell-navbar[inert])
+    .mantine-AppShell-main {
+    padding-inline-start: calc(var(--app-shell-padding) + 12px);
+  }
 }
 /* The task panel beside the page (wide windows) floats like the side menu, on the right. A closed
    one moves far enough to take its shadow along. The page keeps the same gap to it as to the menu. */

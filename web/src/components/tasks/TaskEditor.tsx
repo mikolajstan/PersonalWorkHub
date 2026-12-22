@@ -31,7 +31,6 @@ import {
 } from "@workhub/shared";
 import { useLocalStorage } from "@mantine/hooks";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
 import { Link } from "react-router";
 import { useTags } from "../../api/tags";
 import { useOrderTasks, useUpdateTask } from "../../api/tasks";
@@ -47,6 +46,7 @@ import { ChecklistEditor } from "./ChecklistEditor";
 import { ClientProjectPicker } from "./ClientProjectPicker";
 import { DeleteTaskButton } from "./DeleteTaskButton";
 import { DueDateField } from "./DueDateField";
+import { ExpandAllButton } from "./ExpandAllButton";
 import { MyDayButton } from "./MyDayButton";
 import { StatusMenu } from "./StatusMenu";
 import { TaskDates } from "./TaskDates";
@@ -55,6 +55,7 @@ import listClasses from "./TaskList.module.css";
 import { TaskNotes } from "./TaskNotes";
 import { SortableRows } from "./SortableRows";
 import { TimeTracking } from "./TimeTracking";
+import { useOpenEntries } from "./useOpenEntries";
 import { useOpenTask } from "./useOpenTask";
 import { ExpandAllContext } from "./expandAll";
 import { DetailsSummary, FoldSection, QuickLinks } from "./TaskPanelParts";
@@ -88,9 +89,21 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
       const now = { ...DEFAULT_FOLDS, ...current };
       return { ...now, [part]: !now[part] };
     });
-  // Notes and time entries start shortened; Expand all shows them in full, per section.
-  const [expandNotes, setExpandNotes] = useState(false);
-  const [expandTime, setExpandTime] = useState(false);
+  // Notes and time entries start shortened; Expand all shows them in full, per section. Both are
+  // remembered: the notes entry by entry, the time entries per task.
+  const openEntries = useOpenEntries();
+  const entryIds = task.notes.flatMap((note) => note.entries.map((entry) => entry.id));
+  const [expandedTimes, setExpandedTimes] = useLocalStorage<number[]>({
+    key: "workhub.taskPanel.expandedTime",
+    defaultValue: [],
+    getInitialValueInEffect: false,
+  });
+  const expandTime = expandedTimes.includes(task.id);
+  const setExpandTime = (expanded: boolean) =>
+    setExpandedTimes((current) => {
+      const others = current.filter((id) => id !== task.id);
+      return expanded ? [...others, task.id] : others;
+    });
 
   // Subtasks dragged to another place: shown in the new order at once, and saved.
   function moveSubtasks(_: unknown, ids: number[]) {
@@ -223,11 +236,17 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
         title="Notes"
         open={folds.notes}
         onToggle={() => toggle("notes")}
-        action={<ExpandAllButton expanded={expandNotes} onChange={setExpandNotes} />}
+        action={
+          entryIds.length > 0 && (
+            <ExpandAllButton
+              expanded={openEntries.allOpen(entryIds)}
+              onChange={(open) => openEntries.setOpen(entryIds, open)}
+              label="all notes"
+            />
+          )
+        }
       >
-        <ExpandAllContext.Provider value={expandNotes}>
-          <TaskNotes taskId={task.id} notes={task.notes} />
-        </ExpandAllContext.Provider>
+        <TaskNotes taskId={task.id} notes={task.notes} />
       </FoldSection>
 
       <FoldSection
@@ -371,21 +390,6 @@ const DEFAULT_FOLDS: Folds = {
   time: true,
   history: false,
 };
-
-/** Shows a section's notes or time entries in full, or shortened again. */
-function ExpandAllButton({
-  expanded,
-  onChange,
-}: {
-  expanded: boolean;
-  onChange: (expanded: boolean) => void;
-}) {
-  return (
-    <Anchor component="button" size="xs" onClick={() => onChange(!expanded)}>
-      {expanded ? "Shorten" : "Expand all"}
-    </Anchor>
-  );
-}
 
 const progress = ({ done, total }: { done: number; total: number }) =>
   total > 0 ? `(${done}/${total})` : "";
