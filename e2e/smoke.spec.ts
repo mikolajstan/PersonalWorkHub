@@ -1186,7 +1186,9 @@ test("folded Notes and Time still say what's in them", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test("a client's page folds its cards when there's room for one column only", async ({ page }) => {
+test("a client's cards fold, and start folded when there's room for one column only", async ({
+  page,
+}) => {
   const errors = watchForErrors(page);
   const client = await page.request.post("/api/clients", { data: { name: "Smoke narrow" } });
   const { id } = (await client.json()) as { id: number };
@@ -1198,9 +1200,13 @@ test("a client's page folds its cards when there's room for one column only", as
   await passport.click();
   await expect(page.getByRole("button", { name: "Edit" })).toBeVisible();
 
-  // With room for two columns the cards are always open.
+  // With room for two columns they start open, fold too, and stay as left.
   await page.setViewportSize({ width: 1300, height: 800 });
-  await expect(passport).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Add project" })).toBeVisible();
+  const projects = page.getByRole("button", { name: "Projects" });
+  await projects.click();
+  await page.reload();
+  await expect(projects).toHaveAttribute("aria-expanded", "false");
+  await expect(passport).toHaveAttribute("aria-expanded", "true");
   expect(errors).toEqual([]);
 });

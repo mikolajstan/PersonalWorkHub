@@ -194,14 +194,7 @@
   --input-bd: var(--glass-line);
 }
 
-/* A field's label and hint get some air above the field, and move in from its rounded corner. */
-:root[data-theme="glass"] .mantine-InputWrapper-label {
-  margin-bottom: 4px;
-}
-:root[data-theme="glass"] .mantine-InputWrapper-description {
-  margin-bottom: 8px;
-  line-height: 1.4;
-}
+/* A field's label and hint move in from its rounded corner. */
 :root[data-theme="glass"] :is(.mantine-InputWrapper-label, .mantine-InputWrapper-description) {
   padding-inline-start: 8px;
 }

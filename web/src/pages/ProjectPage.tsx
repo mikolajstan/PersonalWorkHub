@@ -31,8 +31,8 @@ export function ProjectPage() {
   const setDeleted = useSetProjectDeleted();
   const [view, setView] = useState<TaskView>("open");
   const page = useNarrowPage();
-  const passportFold = useCardFold("passport");
-  const clientPassportFold = useCardFold("clientPassport");
+  const passportFold = useCardFold("passport", page.narrow);
+  const clientPassportFold = useCardFold("clientPassport", page.narrow);
 
   if (project.isError) {
     return (
@@ -85,7 +85,7 @@ export function ProjectPage() {
         />
       )}
 
-      {/* A narrow page has one column, with the cards above the tasks and folded away. */}
+      {/* A narrow page has one column, with the cards above the tasks, folded at first. */}
       <Grid gap="lg" ref={page.ref}>
         <Grid.Col span={page.narrow ? 12 : { base: 12, md: 7 }} order={page.narrow ? 2 : 1}>
           <Stack>
@@ -112,7 +112,7 @@ export function ProjectPage() {
         <Grid.Col span={page.narrow ? 12 : { base: 12, md: 5 }} order={page.narrow ? 1 : 2}>
           <Stack>
             <PassportCard
-              fold={page.narrow ? passportFold : undefined}
+              fold={passportFold}
               passport={p}
               onSave={(passport) => updateProject.mutateAsync({ id: p.id, ...passport })}
               emptyHint="Nothing here yet. Add this project's domain, how to work on it, and details like hosting or the repository."
@@ -121,7 +121,7 @@ export function ProjectPage() {
             {client.data && (
               <PassportCard
                 title="Client passport"
-                fold={page.narrow ? clientPassportFold : undefined}
+                fold={clientPassportFold}
                 passport={client.data}
                 headerRight={
                   <Anchor component={Link} to={`/clients/${client.data.id}`} size="sm">

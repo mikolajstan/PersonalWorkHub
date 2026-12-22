@@ -14,7 +14,7 @@ export function ProjectsCard({
 }: {
   clientId: number;
   disabled: boolean;
-  /** Folds the card under its title, for a narrow page. Left out, it's always open. */
+  /** Folds the card under its title. Left out, it's always open. */
   fold?: { open: boolean; toggle: () => void };
 }) {
   const open = !fold || fold.open;

@@ -45,8 +45,8 @@ export function ClientPage() {
   const navigate = useNavigate();
   const [view, setView] = useState<TaskView>("open");
   const page = useNarrowPage();
-  const passportFold = useCardFold("passport");
-  const projectsFold = useCardFold("projects");
+  const passportFold = useCardFold("passport", page.narrow);
+  const projectsFold = useCardFold("projects", page.narrow);
   // Which question is open: delete it (it can be restored), or delete it permanently (#91).
   const [asking, setAsking] = useState<"delete" | "purge" | null>(null);
 
@@ -200,7 +200,7 @@ export function ClientPage() {
         )}
       </ConfirmModal>
 
-      {/* A narrow page has one column, with the cards above the tasks and folded away. */}
+      {/* A narrow page has one column, with the cards above the tasks, folded at first. */}
       <Grid gap="lg" ref={page.ref}>
         <Grid.Col span={page.narrow ? 12 : { base: 12, md: 7 }} order={page.narrow ? 2 : 1}>
           <Stack>
@@ -227,16 +227,12 @@ export function ClientPage() {
         <Grid.Col span={page.narrow ? 12 : { base: 12, md: 5 }} order={page.narrow ? 1 : 2}>
           <Stack>
             <PassportCard
-              fold={page.narrow ? passportFold : undefined}
+              fold={passportFold}
               passport={c}
               onSave={(passport) => updateClient.mutateAsync({ id: c.id, ...passport })}
               emptyHint="Nothing here yet. Add the domain, how to work with this client, and details like hosting or contacts."
             />
-            <ProjectsCard
-              clientId={c.id}
-              disabled={deleted}
-              fold={page.narrow ? projectsFold : undefined}
-            />
+            <ProjectsCard clientId={c.id} disabled={deleted} fold={projectsFold} />
           </Stack>
         </Grid.Col>
       </Grid>

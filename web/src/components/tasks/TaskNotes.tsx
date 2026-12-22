@@ -27,7 +27,6 @@ import {
   useUpdateNoteEntry,
 } from "../../api/tasks";
 import { undoDelete } from "../../api/notifications";
-import { useAppTheme } from "../../lib/appTheme";
 import { formatDateTime, fromNow } from "../../lib/format";
 import { EditableText } from "../EditableText";
 import { droppedPosition, SortableList } from "../SortableList";
@@ -97,7 +96,6 @@ export function TaskNotes({ taskId, notes }: { taskId: number; notes: TaskNote[]
 
 function NewNoteForm({ taskId, onDone }: { taskId: number; onDone: () => void }) {
   const createNote = useCreateNote();
-  const glass = useAppTheme() === "glass";
   const [label, setLabel] = useState("");
   const [body, setBody] = useState("");
   const ready = label.trim() !== "" && body.trim() !== "";
@@ -112,7 +110,7 @@ function NewNoteForm({ taskId, onDone }: { taskId: number; onDone: () => void })
 
   return (
     <Paper withBorder p="sm">
-      <Stack gap={glass ? "md" : "xs"}>
+      <Stack gap="md">
         <NoteFields
           label={label}
           body={body}

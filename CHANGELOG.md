@@ -10,6 +10,13 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 1.12.1 (2026-12-22)
+
+### Changed
+
+- **The passport and projects boxes fold at any width**, and what you folded is remembered.
+- **The classic look's fields have the same room** between label, hint and box.
+
 ## 1.12.0 (2026-12-22)
 
 ### Added

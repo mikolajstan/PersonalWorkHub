@@ -2,6 +2,8 @@
 import "@mantine/core/styles.css";
 import "@mantine/dates/styles.css";
 import "@mantine/notifications/styles.css";
+// The space under field labels, in both looks.
+import "./fields.css";
 // The Liquid Glass look. Its rules only apply while <html data-theme="glass">.
 import "./glass.css";
 

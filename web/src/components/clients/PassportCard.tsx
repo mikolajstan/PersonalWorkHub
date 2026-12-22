@@ -42,7 +42,7 @@ interface PassportCardProps {
   title?: string;
   /** Shown at the top right instead of the Edit button, e.g. a link. */
   headerRight?: ReactNode;
-  /** Folds the card under its title, for a narrow page. Left out, it's always open. */
+  /** Folds the card under its title. Left out, it's always open. */
   fold?: { open: boolean; toggle: () => void };
 }
 

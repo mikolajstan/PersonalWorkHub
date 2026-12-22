@@ -14,18 +14,16 @@ export function useNarrowPage() {
   return { ref, narrow: width > 0 && width < TWO_COLUMNS_FROM };
 }
 
-/** Whether a card that folds on a narrow page is open: folded at first, then as last left. */
-export function useCardFold(card: "passport" | "projects" | "clientPassport") {
-  const [open, setOpen] = useLocalStorage<string[]>({
-    key: "workhub.openCards",
-    defaultValue: [],
+/**
+ * Whether a card of a client's or project's page is open. As last left; until it's been folded or
+ * unfolded, open beside the tasks and folded above them (`narrow`), where it would push them down.
+ */
+export function useCardFold(card: "passport" | "projects" | "clientPassport", narrow: boolean) {
+  const [chosen, setChosen] = useLocalStorage<Partial<Record<typeof card, boolean>>>({
+    key: "workhub.cardFolds",
+    defaultValue: {},
     getInitialValueInEffect: false,
   });
-  return {
-    open: open.includes(card),
-    toggle: () =>
-      setOpen((current) =>
-        current.includes(card) ? current.filter((name) => name !== card) : [...current, card],
-      ),
-  };
+  const open = chosen[card] ?? !narrow;
+  return { open, toggle: () => setChosen((current) => ({ ...current, [card]: !open })) };
 }
