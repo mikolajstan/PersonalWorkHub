@@ -37,7 +37,7 @@ Alerts only come while the app is open in a browser tab, so keep it open while y
 
 ### From the keyboard
 
-`Cmd+K` (`Ctrl+K` on Windows and Linux) opens a command bar that goes to any task, client, project or page. `Shift+T` starts a new task, `/` goes to the search, the up and down arrows and `Enter` pick a task in a list, and `Shift+/` shows every shortcut. Change them, or switch them off, in **Settings → App → Keyboard shortcuts**; each browser keeps its own.
+`Cmd+K` (`Ctrl+K` on Windows and Linux) opens a command bar that goes to any task, client, project or page. `Shift+T` starts a new task, `/` goes to the search (and `Escape` leaves it), the up and down arrows and `Enter` pick a task in a list, and `Shift+/` shows every shortcut. Change them, or switch them off, in **Settings → App → Keyboard shortcuts**; each browser keeps its own.
 
 ## Commands
 

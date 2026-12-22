@@ -30,7 +30,7 @@ export const SHORTCUT_GROUPS: {
   {
     title: "Anywhere",
     actions: ["commandBar", "newTask", "search", "shortcutList"],
-    fixed: [{ keys: "Escape", label: "Close the panel or pop-up" }],
+    fixed: [{ keys: "Escape", label: "Close the panel or pop-up, or leave the search" }],
   },
   {
     title: "In a list of tasks",

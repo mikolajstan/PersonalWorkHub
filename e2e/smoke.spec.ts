@@ -419,6 +419,41 @@ test("shortcuts open the New task form and the search, and leave typing alone", 
   await expect(page.getByRole("radio", { name: "Open", exact: true })).toBeFocused();
   await page.keyboard.press("Shift+T");
   await expect(title).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // Escape leaves the search box, which keeps its text, and the shortcuts work again.
+  await addTask(page, "Leave: one");
+  await addTask(page, "Leave: two");
+  await page.keyboard.press("/");
+  await page.keyboard.type("Leave:");
+  const rows = page.locator("main [data-task-row]");
+  await expect(rows).toHaveCount(2);
+  await page.keyboard.press("Escape");
+  await expect(search).not.toBeFocused();
+  await expect(search).toHaveValue("Leave:");
+  await page.keyboard.press("Shift+T");
+  await expect(title).toBeFocused();
+  await expect(title).toHaveValue("");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // The down arrow goes from the search to the first task, whichever was highlighted before.
+  await page.keyboard.press("/");
+  await page.keyboard.press("ArrowDown");
+  await expect(rows.first()).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(rows.nth(1)).toBeFocused();
+  await page.keyboard.press("/");
+  await page.keyboard.press("ArrowUp");
+  await expect(search).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(rows.first()).toBeFocused();
+  // With no task to go to, the focus stays in the box.
+  await search.fill("Leave: nothing");
+  await expect(rows).toHaveCount(0);
+  await page.keyboard.press("ArrowDown");
+  await expect(search).toBeFocused();
   expect(errors).toEqual([]);
 });
 
@@ -504,6 +539,24 @@ test.describe("with the keyboard on a wide window", () => {
     await expect(page.locator(`main [data-task-row="${older}"]`)).toBeFocused();
     await expect(panel.getByText(`Task #${older}`)).toBeVisible();
     await expect(page).toHaveURL(new RegExp(`task=${older}`));
+
+    // From the Tasks search the panel follows too, and the first Escape only leaves the box.
+    await page.goto(`/tasks?q=Follow&task=${older}`);
+    await expect(panel.getByText(`Task #${older}`)).toBeVisible();
+    const search = page.getByPlaceholder("Search", { exact: true });
+    const first = page.locator("main [data-task-row]").first();
+    await expect(first).toHaveAttribute("data-task-row", String(newer));
+    await page.keyboard.press("/");
+    await page.keyboard.press("ArrowDown");
+    await expect(first).toBeFocused();
+    await expect(panel.getByText(`Task #${newer}`)).toBeVisible();
+    await page.keyboard.press("/");
+    await page.keyboard.press("Escape");
+    await expect(search).not.toBeFocused();
+    await expect(panel).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`task=${newer}`));
+    await page.keyboard.press("Escape");
+    await expect(page).not.toHaveURL(/task=/);
     expect(errors).toEqual([]);
   });
 

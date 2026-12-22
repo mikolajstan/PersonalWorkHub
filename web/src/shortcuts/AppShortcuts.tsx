@@ -59,7 +59,10 @@ const FOLLOW_DELAY = 150;
 function allowed(id: ShortcutId | "enter", keys: string, target: Element | null): boolean {
   // While typing only Cmd and Ctrl combinations work; Option or Alt ones type letters.
   const whileTyping = /^(Mod|Ctrl)\+/.test(keys) && !/(^|\+)Alt\+/.test(keys);
-  if (!whileTyping && target && controlNeeds(keys, target)) return false;
+  // From the box that searches the list, the down arrow goes on into the list.
+  const intoList =
+    id === "nextTask" && keys === "ArrowDown" && target?.matches("[data-list-search]");
+  if (!whileTyping && !intoList && target && controlNeeds(keys, target)) return false;
   if (id === "commandBar" && getOverlay() === "commandBar") return true;
   // A command bar that's still fading away is in nobody's way.
   const layers = layersOnScreen().filter(

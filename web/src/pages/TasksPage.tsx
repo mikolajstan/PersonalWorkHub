@@ -148,6 +148,14 @@ export function TasksPage() {
           leftSection={<IconSearch size={16} />}
           value={search}
           onChange={(event) => setSearch(event.currentTarget.value)}
+          onKeyDown={(event) => {
+            // The keyboard's way out of the box; the text and the list stay.
+            if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            event.currentTarget.blur();
+          }}
+          // The down arrow goes from here into the list (see AppShortcuts).
+          data-list-search
           miw={160}
           aria-description={SEARCH_HELP}
         />

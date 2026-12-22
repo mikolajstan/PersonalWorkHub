@@ -10,6 +10,12 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 1.7.1 (2026-12-22)
+
+### Fixed
+
+- `Escape` now leaves the search box on the Tasks page and keeps its text, so shortcuts such as `Shift+T` work again without the mouse, and the down arrow goes from the search to the first task.
+
 ## 1.7.0 (2026-12-22)
 
 After updating, run `npm install`: the command bar needs a new package (`@mantine/spotlight`).

@@ -64,11 +64,15 @@ function highlight(rows: HTMLElement[], index: number) {
 
 /**
  * Highlights the next or previous row, and returns its task's id; null with no rows on the page.
- * With no row focused it goes on from the last highlighted one, else from the open task's.
+ * From the list's search box it starts at the first row. Elsewhere, with no row focused, it goes
+ * on from the last highlighted one, else from the open task's.
  */
 export function moveHighlight(step: 1 | -1, openTaskId: number | null): number | null {
   const rows = pageRows();
   if (rows.length === 0) return null;
+  if (step === 1 && document.activeElement?.matches("[data-list-search]")) {
+    return highlight(rows, 0);
+  }
 
   const focused = focusedRow();
   const current = focused ? rows.indexOf(focused) : -1;
