@@ -325,6 +325,315 @@ test("a task is sent to an agent with a starting prompt", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+/** Makes a client through the API. */
+async function addClient(page: Page, name: string): Promise<number> {
+  const response = await page.request.post("/api/clients", { data: { name } });
+  expect(response.ok()).toBe(true);
+  return ((await response.json()) as { id: number }).id;
+}
+
+const taskOf = async (page: Page, id: number) =>
+  (await (await page.request.get(`/api/tasks/${id}`)).json()) as {
+    status: string;
+    myDaySince: string | null;
+    timerStartedAt: string | null;
+  };
+
+test("shortcuts open the New task form and the search, and leave typing alone", async ({
+  page,
+}) => {
+  const errors = watchForErrors(page);
+  await page.goto("/tasks");
+  await expect(page.getByRole("heading", { name: "Tasks" })).toBeVisible();
+
+  await page.keyboard.press("Shift+T");
+  const title = page.getByRole("textbox", { name: "Title" });
+  await expect(title).toBeFocused();
+  await expect(title).toHaveValue("");
+  await page.keyboard.press("Shift+T");
+  await page.keyboard.press("/");
+  await expect(title).toHaveValue("T/");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  await page.keyboard.press("/");
+  const search = page.getByPlaceholder("Search", { exact: true });
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue("");
+
+  // From another page, "/" goes to Tasks with the search box focused, once.
+  await page.goto("/clients");
+  await expect(page.getByRole("heading", { name: "Clients", exact: true })).toBeVisible();
+  await page.keyboard.press("/");
+  await expect(page).toHaveURL(/\/tasks$/);
+  await expect(search).toBeFocused();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Tasks" })).toBeVisible();
+  await expect(search).not.toBeFocused();
+
+  // With the New task form open on another page, "/" stays, and so does what's typed.
+  await page.goto("/my-day");
+  await expect(page.getByRole("heading", { name: "My day" })).toBeVisible();
+  await page.keyboard.press("Shift+T");
+  await title.fill("Half-filled");
+  const onMyDay = page.getByRole("checkbox", { name: "Also put it on My day" });
+  await onMyDay.focus();
+  await page.keyboard.press("/");
+  await expect(onMyDay).toBeFocused();
+  await expect(page).toHaveURL(/\/my-day\?task=new$/);
+  await expect(title).toHaveValue("Half-filled");
+
+  // "/" typed as Shift+7, as on a German keyboard, opens the search too.
+  await page.goto("/tasks");
+  await expect(page.getByRole("heading", { name: "Tasks" })).toBeVisible();
+  await expect(search).not.toBeFocused();
+  await page.evaluate(() => {
+    const press = { key: "/", code: "Digit7", shiftKey: true, bubbles: true };
+    document.body.dispatchEvent(new KeyboardEvent("keydown", press));
+  });
+  await expect(search).toBeFocused();
+  await search.blur();
+
+  await page.getByRole("heading", { name: "Tasks" }).click();
+  await page.keyboard.press("Shift+/");
+  const list = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  await expect(list.getByText("Start or stop its timer")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(list).toBeHidden();
+
+  // A clicked view keeps the focus, on a radio button: the keys are still the app's.
+  await addTask(page, "Smoke: a row for the arrows");
+  const all = page.getByRole("radio", { name: "All", exact: true });
+  await page.locator("label").filter({ hasText: /^All$/ }).click();
+  await expect(all).toBeFocused();
+  await expect(page).toHaveURL(/view=all/);
+  await expect(page.getByText("Smoke: a row for the arrows")).toBeVisible();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.locator("main [data-task-row]:focus-visible")).toHaveCount(1);
+  await expect(all).toBeChecked();
+  await expect(page).toHaveURL(/view=all/);
+  await page
+    .locator("label")
+    .filter({ hasText: /^Open$/ })
+    .click();
+  await expect(page.getByRole("radio", { name: "Open", exact: true })).toBeFocused();
+  await page.keyboard.press("Shift+T");
+  await expect(title).toBeFocused();
+  expect(errors).toEqual([]);
+});
+
+test("the arrows highlight tasks, and the shortcuts work on the highlighted one", async ({
+  page,
+}) => {
+  const errors = watchForErrors(page);
+  const clientId = await addClient(page, "Keys client");
+  const ids: number[] = [];
+  for (const title of ["Keys: older", "Keys: newer"]) {
+    const response = await page.request.post("/api/tasks", { data: { title, clientId } });
+    ids.push(((await response.json()) as { id: number }).id);
+  }
+  const [older, newer] = ids as [number, number];
+  // The client's page lists just these two, the newer one first.
+  await page.goto(`/clients/${clientId}`);
+  const row = (id: number) => page.locator(`main [data-task-row="${id}"]`);
+  await expect(row(older)).toBeVisible();
+
+  await page.keyboard.press("ArrowDown");
+  await expect(row(newer)).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(row(older)).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(row(older)).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(row(newer)).toBeFocused();
+
+  // Status: the menu opens, works with the arrows and Enter, and focus comes back to the row.
+  await page.keyboard.press("Shift+C");
+  await expect(page.getByRole("menu")).toBeVisible();
+  // The menu takes the focus a moment after it opens.
+  await expect(page.locator("[role='menu']:focus-within")).toHaveCount(1);
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect.poll(async () => (await taskOf(page, newer)).status).not.toBe("todo");
+  await expect(row(newer)).toBeFocused();
+
+  await page.keyboard.press("Shift+M");
+  await expect.poll(async () => (await taskOf(page, newer)).myDaySince).not.toBeNull();
+
+  await page.keyboard.press("Shift+S");
+  await expect.poll(async () => (await taskOf(page, newer)).timerStartedAt).not.toBeNull();
+  await expect(row(newer).getByRole("button", { name: /Stop the timer/ })).toBeVisible();
+  await page.keyboard.press("Shift+S");
+  await expect(page.getByLabel("What did you do?")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await taskOf(page, newer)).timerStartedAt).toBeNull();
+  await expect(row(newer)).toBeFocused();
+
+  await page.keyboard.press("Enter");
+  const panel = page.getByRole("dialog");
+  await expect(panel.getByText(`Task #${newer}`)).toBeVisible();
+
+  // In the drawer the shortcuts act on the open task, even with its Time section folded.
+  await panel.getByRole("button", { name: "Time", exact: true }).click();
+  await expect(panel.getByRole("button", { name: "Start timer" })).toHaveCount(0);
+  await page.keyboard.press("Shift+S");
+  await expect.poll(async () => (await taskOf(page, newer)).timerStartedAt).not.toBeNull();
+  await page.request.post(`/api/tasks/${newer}/timer/stop`, { data: {} });
+  expect(errors).toEqual([]);
+});
+
+test.describe("with the keyboard on a wide window", () => {
+  test.use({ viewport: { width: 1600, height: 900 } });
+
+  test("the task panel follows the arrows", async ({ page }) => {
+    const errors = watchForErrors(page);
+    const clientId = await addClient(page, "Follow client");
+    const ids: number[] = [];
+    for (const title of ["Follow: older", "Follow: newer"]) {
+      const response = await page.request.post("/api/tasks", { data: { title, clientId } });
+      ids.push(((await response.json()) as { id: number }).id);
+    }
+    const [older, newer] = ids as [number, number];
+    await page.goto(`/clients/${clientId}`);
+    await page.getByRole("button", { name: `#${newer} – Follow: newer` }).click();
+    const panel = page.getByRole("complementary", { name: "Task panel" });
+    await expect(panel.getByText(`Task #${newer}`)).toBeVisible();
+
+    await page.keyboard.press("ArrowDown");
+    await expect(page.locator(`main [data-task-row="${older}"]`)).toBeFocused();
+    await expect(panel.getByText(`Task #${older}`)).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`task=${older}`));
+    expect(errors).toEqual([]);
+  });
+
+  test("the arrows go on from a row clicked with the mouse", async ({ page }) => {
+    const errors = watchForErrors(page);
+    const clientId = await addClient(page, "Click client");
+    for (const title of ["Click: one", "Click: two", "Click: three"]) {
+      await page.request.post("/api/tasks", { data: { title, clientId } });
+    }
+    await page.goto(`/clients/${clientId}`);
+    const rows = page.locator("main [data-task-row]");
+    await expect(rows).toHaveCount(3);
+    const [first, second, third] = await rows.evaluateAll((elements) =>
+      elements.map((element) => Number(element.getAttribute("data-task-row"))),
+    );
+    const row = (id: number) => page.locator(`main [data-task-row="${id}"]`);
+
+    await page.keyboard.press("ArrowDown");
+    await expect(row(first!)).toBeFocused();
+    await row(second!)
+      .getByRole("button", { name: new RegExp(`^#${second} –`) })
+      .click();
+    const panel = page.getByRole("complementary", { name: "Task panel" });
+    await expect(panel.getByText(`Task #${second}`)).toBeVisible();
+
+    await page.keyboard.press("Shift+M");
+    await expect.poll(async () => (await taskOf(page, second!)).myDaySince).not.toBeNull();
+    expect((await taskOf(page, first!)).myDaySince).toBeNull();
+    await page.keyboard.press("ArrowDown");
+    await expect(row(third!)).toBeFocused();
+    expect(errors).toEqual([]);
+  });
+});
+
+test("the command bar finds a task and a client", async ({ page }) => {
+  const errors = watchForErrors(page);
+  const clientId = await addClient(page, "Łódź Bakery");
+  const id = await addTask(page, "Smoke: polish the zeppelin");
+  await page.goto("/tasks");
+  await expect(page.getByRole("heading", { name: "Tasks" })).toBeVisible();
+  const bar = page.getByRole("dialog");
+  const input = page.getByPlaceholder("Go to a task, client, project or page");
+
+  await page.keyboard.press("Control+K");
+  await expect(input).toBeFocused();
+  await page.keyboard.press("Control+K");
+  await expect(input).toBeHidden();
+
+  await page.keyboard.press("Control+K");
+  await input.fill("zeppelin");
+  await expect(bar.locator("[data-selected]")).toContainText("polish the zeppelin");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`task=${id}`));
+  await expect(bar.getByText(`Task #${id}`)).toBeVisible();
+
+  // Over the drawer too; Escape closes only the bar.
+  await page.keyboard.press("Control+K");
+  await expect(input).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(input).toBeHidden();
+  await expect(page).toHaveURL(new RegExp(`task=${id}`));
+
+  await page.goto("/tasks");
+  await page.getByRole("button", { name: "Go to a task, client or page" }).click();
+  // The task opened a moment ago is offered before anything is typed.
+  await expect(bar.getByRole("button", { name: /polish the zeppelin/ })).toBeVisible();
+  await input.fill("lodz bak");
+  await expect(bar.locator("[data-selected]")).toContainText("Łódź Bakery");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`/clients/${clientId}$`));
+  expect(errors).toEqual([]);
+});
+
+test("shortcuts are changed in Settings", async ({ page }) => {
+  const errors = watchForErrors(page);
+  await page.goto("/settings?tab=app");
+  const card = page.getByTestId("shortcuts-card");
+  const change = card.getByRole("button", { name: /^Change the keys for New task/ });
+  await expect(card.getByRole("button", { name: "Reset all" })).toHaveCount(0);
+
+  // Another action's keys are refused.
+  await change.click();
+  await page.keyboard.press("Control+K");
+  await expect(card.getByRole("alert")).toContainText("Go to a task, client or page");
+  await expect(page.getByPlaceholder("Go to a task, client, project or page")).toHaveCount(0);
+
+  await change.click();
+  await page.keyboard.press("Control+Alt+J");
+  await expect(change).toHaveAccessibleName("Change the keys for New task, now Ctrl Alt J");
+
+  await page.goto("/tasks");
+  await expect(page.getByRole("heading", { name: "Tasks" })).toBeVisible();
+  await page.keyboard.press("Shift+T");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.keyboard.press("Control+Alt+J");
+  // Alt combinations are left alone while typing, so this is from the page itself.
+  await expect(page.getByRole("dialog").getByText("New task", { exact: true })).toBeVisible();
+
+  await page.goto("/settings?tab=app");
+  await card.getByRole("button", { name: "Reset all" }).click();
+  await expect(change).toHaveAccessibleName("Change the keys for New task, now Shift T");
+  await page.goto("/tasks");
+  await expect(page.getByRole("heading", { name: "Tasks" })).toBeVisible();
+  await page.keyboard.press("Shift+T");
+  await expect(page.getByRole("textbox", { name: "Title" })).toBeFocused();
+  expect(errors).toEqual([]);
+});
+
+test("a row is still reordered with Space and the arrows", async ({ page }) => {
+  const errors = watchForErrors(page);
+  const clientId = await addClient(page, "Order client");
+  for (const title of ["Order: older", "Order: newer"]) {
+    await page.request.post("/api/tasks", { data: { title, clientId } });
+  }
+  await page.goto(`/clients/${clientId}`);
+  const rows = page.getByRole("main").getByRole("button", { name: /– Order: / });
+  await expect(rows).toHaveText([/newer/, /older/]);
+
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Space");
+  await page.waitForTimeout(150);
+  await page.keyboard.press("ArrowDown");
+  await page.waitForTimeout(150);
+  // Enter drops the row, and doesn't open it.
+  await page.keyboard.press("Enter");
+  await expect(rows).toHaveText([/older/, /newer/]);
+  await expect(page).not.toHaveURL(/task=/);
+  expect(errors).toEqual([]);
+});
+
 // Last, as its overdue task would make the summary come up in the tests after it.
 test("the review lists yesterday's time by task and by client, and summarizes it in a pop-up", async ({
   page,

@@ -10,6 +10,20 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 1.7.0 (2026-12-22)
+
+After updating, run `npm install`: the command bar needs a new package (`@mantine/spotlight`).
+
+### Added
+
+- **A command bar.** `Cmd+K` (`Ctrl+K` on Windows and Linux), or the magnifying glass in the top bar, opens a box that goes to any task, client, project or page. It finds tasks the way the Tasks page's search does, done and cancelled ones included, and clients and projects by any part of their name, with or without Polish letters ("lodz" finds "Łódź"). Before you type, it lists what you opened lately, a few actions (new task, open the terminal, switch to light or dark) and the pages. With a text typed, it can also start a new task with that title, or show all matches on the Tasks page.
+- **Keyboard shortcuts.** `Shift+T` opens a new task, as the page's own button would. `/` goes to the search on the Tasks page. The up and down arrows highlight tasks in a list, and `Enter` opens the highlighted one; with a task open beside the list, the panel follows the arrows. On the highlighted task, or else the open one, `Shift+C` changes the status, `Shift+S` starts or stops the timer, and `Shift+M` puts it on My day or takes it off. `Shift+/` shows them all, and `Escape` closes a panel or pop-up. They do nothing while you type in a field or in the terminal, except for `Cmd` and `Ctrl` combinations, which work in fields too.
+- **Your own keys.** Settings (App tab, _Keyboard shortcuts_) changes the keys of each shortcut, or switches it off. They're kept in this browser, like the look, so each computer has its own.
+
+### Changed
+
+- A row picked up with the keyboard to reorder the list is picked up with `Space` only. `Enter` used to do it too, and now opens the task.
+
 ## 1.6.1 (2026-12-22)
 
 ### Fixed

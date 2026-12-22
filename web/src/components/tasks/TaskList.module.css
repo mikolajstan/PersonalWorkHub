@@ -72,8 +72,14 @@
   cursor: grabbing;
 }
 
-/* With the keyboard, a row that can be dragged takes focus (Space, then the arrow keys). */
-.row[data-draggable]:focus-visible {
+/* With the keyboard a row takes focus: the arrows highlight it, and Space picks up one that can
+   be dragged. Scrolled into view, it stays clear of the top bar. */
+.row {
+  scroll-margin-top: calc(var(--app-shell-header-offset, 0px) + 24px);
+  scroll-margin-bottom: 24px;
+}
+
+.row:focus-visible {
   outline: 2px solid var(--mantine-primary-color-filled);
   outline-offset: -2px;
 }
@@ -87,6 +93,7 @@
 }
 
 .row:hover .showOnHover,
+.row:focus-visible .showOnHover,
 .showOnHover:focus-visible {
   opacity: 1;
 }

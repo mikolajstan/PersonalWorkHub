@@ -35,6 +35,10 @@ This builds the web app (only when its code changed since the last build, so a r
 
 Alerts only come while the app is open in a browser tab, so keep it open while you work (a pinned tab is handy). To get them as notifications from your computer, even when the tab is hidden, open **Settings** and click **Turn on notifications**. The tab's title shows how many tasks need you today, like `(3) Work Hub`.
 
+### From the keyboard
+
+`Cmd+K` (`Ctrl+K` on Windows and Linux) opens a command bar that goes to any task, client, project or page. `Shift+T` starts a new task, `/` goes to the search, the up and down arrows and `Enter` pick a task in a list, and `Shift+/` shows every shortcut. Change them, or switch them off, in **Settings → App → Keyboard shortcuts**; each browser keeps its own.
+
 ## Commands
 
 | Command                | What it does                                                                                                                                                  |

@@ -232,6 +232,8 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
 
       <FoldSection
         title="Time"
+        // A closed task has no timer to start.
+        unfoldFor={!closed || task.timerStartedAt !== null ? "timer" : undefined}
         open={folds.time}
         onToggle={() => toggle("time")}
         action={<ExpandAllButton expanded={expandTime} onChange={setExpandTime} />}

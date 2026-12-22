@@ -51,6 +51,7 @@ import { McpCard } from "../components/settings/McpCard";
 import { MorningSummaryCard } from "../components/settings/MorningSummaryCard";
 import { ModulesCard } from "../components/settings/ModulesCard";
 import { ReviewSummaryCard } from "../components/settings/ReviewSummaryCard";
+import { ShortcutsCard } from "../components/settings/ShortcutsCard";
 import { TaskStatusesCard } from "../components/settings/TaskStatusesCard";
 import { groupColorWarning, lookAlikeSentence } from "../lib/colors";
 
@@ -110,6 +111,7 @@ export function SettingsPage() {
         <Tabs.Panel value="app">
           <Stack>
             <LookCard />
+            <ShortcutsCard />
             <MorningSummaryCard />
             <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg">
               <NotificationsCard />
