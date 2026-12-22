@@ -1,9 +1,19 @@
-/** Everything a key can do, with the keys it starts with. They can be changed in Settings. */
+/**
+ * Everything a key can do, with the keys it starts with (null: none). They can be changed in
+ * Settings. "Ctrl" is the Ctrl key on a Mac too, as the browser has Cmd+Shift+T (see keys.ts).
+ */
 export const SHORTCUT_ACTIONS = {
-  commandBar: { keys: "Mod+K", label: "Go to a task, client or page" },
+  commandBar: { keys: "Mod+/", label: "Open the search bar" },
   newTask: { keys: "Shift+T", label: "New task" },
   search: { keys: "/", label: "Search tasks" },
   shortcutList: { keys: "Shift+/", label: "Show the keyboard shortcuts" },
+  // The pages, named as in the side menu; layout/navItems.ts says where each one goes.
+  goMyDay: { keys: null, label: "My day" },
+  goTasks: { keys: "Ctrl+Shift+T", label: "Tasks" },
+  goClients: { keys: "Ctrl+Shift+C", label: "Clients" },
+  goDashboard: { keys: null, label: "Dashboard" },
+  goReview: { keys: null, label: "Review" },
+  goSettings: { keys: null, label: "Settings" },
   nextTask: { keys: "ArrowDown", label: "Next task" },
   previousTask: { keys: "ArrowUp", label: "Previous task" },
   taskStatus: { keys: "Shift+C", label: "Change its status" },
@@ -33,6 +43,10 @@ export const SHORTCUT_GROUPS: {
     fixed: [{ keys: "Escape", label: "Close the panel or pop-up, or leave the search" }],
   },
   {
+    title: "Go to a page",
+    actions: ["goMyDay", "goTasks", "goClients", "goDashboard", "goReview", "goSettings"],
+  },
+  {
     title: "In a list of tasks",
     actions: ["nextTask", "previousTask"],
     fixed: [{ keys: "Enter", label: "Open the highlighted task" }],
@@ -40,5 +54,10 @@ export const SHORTCUT_GROUPS: {
   {
     title: "On the highlighted task, or the open one",
     actions: ["taskStatus", "taskTimer", "taskMyDay"],
+  },
+  {
+    title: "In the search bar",
+    actions: [],
+    fixed: [{ keys: "Mod+1–4", label: "Look only in tasks, clients, projects or pages" }],
   },
 ];

@@ -2,6 +2,7 @@ import { useWindowEvent } from "@mantine/hooks";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useOpenTask } from "../components/tasks/useOpenTask";
+import { NAV_ITEMS, SETTINGS_ITEM, type NavItem } from "../layout/navItems";
 import { SHORTCUT_IDS, type ShortcutId } from "./actions";
 import { getBindings } from "./bindings";
 import { comboKey, eventCombo, typedCharacter } from "./keys";
@@ -64,12 +65,27 @@ function allowed(id: ShortcutId | "enter", keys: string, target: Element | null)
     id === "nextTask" && keys === "ArrowDown" && target?.matches("[data-list-search]");
   if (!whileTyping && !intoList && target && controlNeeds(keys, target)) return false;
   if (id === "commandBar" && getOverlay() === "commandBar") return true;
-  // A command bar that's still fading away is in nobody's way.
-  const layers = layersOnScreen().filter(
-    (layer) => getOverlay() === "commandBar" || !layer.matches(".mantine-Spotlight-content"),
-  );
+  const layers = layersOnScreen();
   if (layers.length === 0) return true;
   return id !== "enter" && OVER_DRAWER.includes(id) && layers.every(isTaskDrawer);
+}
+
+/** An action that goes to a page, as a click on it in the side menu does. */
+function PageShortcut({ page, formOpen }: { page: NavItem; formOpen: boolean }) {
+  const navigate = useNavigate();
+  const { pathname, search } = useLocation();
+  useShortcut(
+    page.shortcut,
+    () => {
+      // Leaving the page would drop the New task form, and what's typed in it.
+      if (formOpen) return false;
+      // A click takes the focus from a field, which is when text edited in place is saved.
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      void navigate(page.to, { replace: pathname === page.to && !search });
+    },
+    { fallback: true },
+  );
+  return null;
 }
 
 /**
@@ -178,6 +194,9 @@ export function AppShortcuts({ docked }: { docked: boolean }) {
 
   return (
     <>
+      {[...NAV_ITEMS, SETTINGS_ITEM].map((page) => (
+        <PageShortcut key={page.to} page={page} formOpen={isNewTask} />
+      ))}
       <ShortcutList opened={overlay === "shortcutList"} onClose={() => setOverlay(null)} />
       {barLoaded && (
         <Suspense fallback={null}>

@@ -53,6 +53,14 @@ export function eventCombo(event: KeyPress, isMac = IS_MAC): string | null {
 }
 
 /**
+ * A combination as this computer's presses are named. "Ctrl" means the Ctrl key, which off a Mac
+ * is what Mod is. It only ever comes first, or right after Mod.
+ */
+export function localCombo(combo: string, isMac = IS_MAC): string {
+  return isMac ? combo : combo.replace(/^(Mod\+)?Ctrl\+/, "Mod+");
+}
+
+/**
  * The symbol a press types, for keyboards where it takes Shift and a digit: "/" is Shift+7 on a
  * German one. Null for letters and digits, and with Ctrl, Alt or Meta held.
  */

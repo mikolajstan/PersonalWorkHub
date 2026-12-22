@@ -10,6 +10,21 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 1.8.0 (2026-12-22)
+
+After updating, run `npm install`: the search bar needs new packages (`@ui-sdk/core` and `@ui-sdk/react`).
+
+### Added
+
+- **A new search bar.** The Liquid Glass GlassSearch component: a glass field, with tasks, clients, projects and pages as droplets beside it. `Cmd+1` to `Cmd+4` (`Ctrl+1` to `Ctrl+4`) look in one of the four alone. Open tasks are listed before closed ones.
+- **Shortcuts that go to a page.** `Ctrl+Shift+T` goes to Tasks and `Ctrl+Shift+C` to Clients, from a text field too; it's the `Ctrl` key on a Mac as well. My day, Dashboard, Review and Settings can be given keys in Settings (they have none at first). They do nothing while the New task panel is open. Outside a Mac, browsers keep `Ctrl+Shift+T` for themselves, so give Tasks other keys there.
+
+### Changed
+
+- The search bar (the command bar until now) opens with `Cmd+/` (`Ctrl+/`) instead of `Cmd+K`.
+- What you opened lately now shows after picking a kind (`Cmd+1` for tasks, `Cmd+2` for clients, `Cmd+3` for projects), rather than at once.
+- `@mantine/spotlight` is no longer used.
+
 ## 1.7.1 (2026-12-22)
 
 ### Fixed

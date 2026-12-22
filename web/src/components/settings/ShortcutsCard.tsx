@@ -7,15 +7,19 @@ import {
   SHORTCUT_IDS,
   type ShortcutId,
 } from "../../shortcuts/actions";
-import { resetAllBindings, setBinding, useBindings } from "../../shortcuts/bindings";
-import { comboKey, comboParts, eventCombo } from "../../shortcuts/keys";
+import { defaultKeys, resetAllBindings, setBinding, useBindings } from "../../shortcuts/bindings";
+import { comboKey, comboParts, eventCombo, IS_MAC } from "../../shortcuts/keys";
 import { ShortcutKeys } from "../../shortcuts/ShortcutKeys";
 import { HelpTip } from "../HelpTip";
 
 /** Keys that already have a job, with or without modifiers. */
 const TAKEN_KEYS = ["Enter", "Escape", "Tab", "Space"];
 
-const spoken = (keys: string | null) => (keys ? comboParts(keys).join(" ") : "off");
+/** What an action without keys says: it never had any, or they were switched off. */
+const without = (id: ShortcutId) => (defaultKeys(id) === null ? "Not set" : "Off");
+
+const spoken = (id: ShortcutId, keys: string | null) =>
+  keys ? comboParts(keys).join(" ") : without(id).toLowerCase();
 
 /** Settings > App: what each keyboard shortcut is, and changing it. Kept in this browser. */
 export function ShortcutsCard() {
@@ -23,7 +27,7 @@ export function ShortcutsCard() {
   const [recording, setRecording] = useState<ShortcutId | null>(null);
   /** Why the last keys were refused, shown under their row. */
   const [refused, setRefused] = useState<{ id: ShortcutId; why: string } | null>(null);
-  const changed = SHORTCUT_IDS.some((id) => bindings[id] !== SHORTCUT_ACTIONS[id].keys);
+  const changed = SHORTCUT_IDS.some((id) => bindings[id] !== defaultKeys(id));
 
   /** Gives the action these keys, unless another one has them. */
   function assign(id: ShortcutId, keys: string) {
@@ -66,6 +70,7 @@ export function ShortcutsCard() {
         <HelpTip>
           Some combinations, such as {comboParts("Mod+T").join("+")} and{" "}
           {comboParts("Mod+W").join("+")}, belong to the browser and never reach the app.
+          {!IS_MAC && " Outside a Mac, browsers keep Ctrl+Shift+T for themselves too."}
         </HelpTip>
       </Group>
       <Text size="sm" c="dimmed" mt={4} mb="sm">
@@ -79,7 +84,8 @@ export function ShortcutsCard() {
               {group.title}
             </Text>
             {group.actions.map((id) => {
-              const { label, keys: standard } = SHORTCUT_ACTIONS[id];
+              const { label } = SHORTCUT_ACTIONS[id];
+              const standard = defaultKeys(id);
               const keys = bindings[id];
               return (
                 <div key={id}>
@@ -92,7 +98,7 @@ export function ShortcutsCard() {
                         aria-label={
                           recording === id
                             ? `Press the new keys for ${label}`
-                            : `Change the keys for ${label}, now ${spoken(keys)}`
+                            : `Change the keys for ${label}, now ${spoken(id, keys)}`
                         }
                         onClick={(event) => {
                           // Safari doesn't focus a clicked button, and leaving it cancels.
@@ -107,7 +113,7 @@ export function ShortcutsCard() {
                         ) : keys ? (
                           <ShortcutKeys keys={keys} />
                         ) : (
-                          "Off"
+                          without(id)
                         )}
                       </Button>
                       {/* Always as wide as both buttons, so the keys line up. */}
@@ -127,7 +133,8 @@ export function ShortcutsCard() {
                             </ActionIcon>
                           </Tooltip>
                         )}
-                        {keys !== standard && (
+                        {/* With no default, that would only switch it off. */}
+                        {standard !== null && keys !== standard && (
                           <Tooltip label="Back to the default">
                             <ActionIcon
                               variant="subtle"

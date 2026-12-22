@@ -83,7 +83,6 @@
     .mantine-Paper-root[data-with-border],
     .mantine-Popover-dropdown,
     .mantine-Modal-content,
-    .mantine-Spotlight-content,
     .mantine-Drawer-content,
     .mantine-Notification-root
   ) {
@@ -101,7 +100,6 @@
   :is(
     .mantine-Popover-dropdown,
     .mantine-Modal-content,
-    .mantine-Spotlight-content,
     .mantine-Drawer-content,
     .mantine-AppShell-aside,
     .mantine-Notification-root

@@ -6,7 +6,9 @@ export function ShortcutKeys({ keys }: { keys: string }) {
   return (
     <Group component="span" gap={4} wrap="nowrap">
       {comboParts(keys).map((part) => (
-        <Kbd key={part}>{part}</Kbd>
+        <Kbd key={part} style={{ whiteSpace: "nowrap" }}>
+          {part}
+        </Kbd>
       ))}
     </Group>
   );

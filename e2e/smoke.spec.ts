@@ -371,6 +371,16 @@ test("shortcuts open the New task form and the search, and leave typing alone", 
   await expect(page.getByRole("heading", { name: "Tasks" })).toBeVisible();
   await expect(search).not.toBeFocused();
 
+  // Ctrl+Shift+T goes to Tasks and Ctrl+Shift+C to Clients, from inside a text field too.
+  await page.keyboard.press("Control+Shift+C");
+  await expect(page).toHaveURL(/\/clients$/);
+  await expect(page.getByRole("heading", { name: "Clients", exact: true })).toBeVisible();
+  await page.keyboard.press("Control+Shift+T");
+  await expect(page).toHaveURL(/\/tasks$/);
+  await search.focus();
+  await page.keyboard.press("Control+Shift+C");
+  await expect(page).toHaveURL(/\/clients$/);
+
   // With the New task form open on another page, "/" stays, and so does what's typed.
   await page.goto("/my-day");
   await expect(page.getByRole("heading", { name: "My day" })).toBeVisible();
@@ -380,6 +390,13 @@ test("shortcuts open the New task form and the search, and leave typing alone", 
   await onMyDay.focus();
   await page.keyboard.press("/");
   await expect(onMyDay).toBeFocused();
+  await expect(page).toHaveURL(/\/my-day\?task=new$/);
+  await expect(title).toHaveValue("Half-filled");
+  // The keys that go to a page do nothing then, from a field of the form either.
+  await title.focus();
+  await page.keyboard.press("Control+Shift+T");
+  await page.keyboard.press("Control+Shift+C");
+  await expect(title).toBeFocused();
   await expect(page).toHaveURL(/\/my-day\?task=new$/);
   await expect(title).toHaveValue("Half-filled");
 
@@ -592,41 +609,138 @@ test.describe("with the keyboard on a wide window", () => {
 });
 
 test("the command bar finds a task and a client", async ({ page }) => {
+  // Without a graphics card the bar's glass is drawn in software, which takes most of the usual
+  // time limit.
+  test.slow();
   const errors = watchForErrors(page);
   const clientId = await addClient(page, "Łódź Bakery");
   const id = await addTask(page, "Smoke: polish the zeppelin");
+  // A finished one that matches too: the open one comes first, so Enter opens it.
+  const done = await addTask(page, "Smoke: paint the zeppelin");
+  await page.request.patch(`/api/tasks/${done}`, { data: { status: "done" } });
   await page.goto("/tasks");
   await expect(page.getByRole("heading", { name: "Tasks" })).toBeVisible();
-  const bar = page.getByRole("dialog");
-  const input = page.getByPlaceholder("Go to a task, client, project or page");
+  const bar = page.getByRole("dialog", { name: "Go to a task, client, project or page" });
+  const input = bar.getByRole("combobox");
+  const chosen = bar.getByRole("option", { selected: true });
 
-  await page.keyboard.press("Control+K");
+  await page.keyboard.press("ControlOrMeta+/");
   await expect(input).toBeFocused();
-  await page.keyboard.press("Control+K");
-  await expect(input).toBeHidden();
+  await page.keyboard.press("ControlOrMeta+/");
+  await expect(bar).toHaveCount(0);
 
-  await page.keyboard.press("Control+K");
+  // Enter at once waits for the tasks of what was typed.
+  await page.keyboard.press("ControlOrMeta+/");
   await input.fill("zeppelin");
-  await expect(bar.locator("[data-selected]")).toContainText("polish the zeppelin");
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(new RegExp(`task=${id}`));
-  await expect(bar.getByText(`Task #${id}`)).toBeVisible();
+  await expect(bar).toHaveCount(0);
+  await expect(page.getByRole("dialog").getByText(`Task #${id}`)).toBeVisible();
 
   // Over the drawer too; Escape closes only the bar.
-  await page.keyboard.press("Control+K");
+  await page.keyboard.press("ControlOrMeta+/");
   await expect(input).toBeFocused();
   await page.keyboard.press("Escape");
-  await expect(input).toBeHidden();
+  await expect(bar).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`task=${id}`));
 
   await page.goto("/tasks");
-  await page.getByRole("button", { name: "Go to a task, client or page" }).click();
-  // The task opened a moment ago is offered before anything is typed.
-  await expect(bar.getByRole("button", { name: /polish the zeppelin/ })).toBeVisible();
+  const button = page.getByRole("button", { name: "Go to a task, client or page" });
+  await button.click();
+  await expect(input).toBeFocused();
+  // Ctrl+1 to Ctrl+4 look in one layer; the task opened a moment ago is listed with nothing typed.
+  await page.keyboard.press("Control+1");
+  await expect(chosen).toContainText("polish the zeppelin");
   await input.fill("lodz bak");
-  await expect(bar.locator("[data-selected]")).toContainText("Łódź Bakery");
+  await page.keyboard.press("Control+2");
+  await expect(bar.getByRole("button", { name: "Clients", pressed: true })).toBeVisible();
+  await expect(chosen).toContainText("Łódź Bakery");
+  await expect(bar.getByRole("option")).toHaveCount(1);
+  // The same keys again look in everything.
+  await page.keyboard.press("Control+2");
+  await expect(bar.getByRole("button", { name: "Clients", pressed: true })).toHaveCount(0);
+  await expect(bar.getByRole("option", { name: /Show all matches/ })).toBeVisible();
+  // Escape closes it even with text typed, and focus goes back.
+  await page.keyboard.press("Escape");
+  await expect(bar).toHaveCount(0);
+  await expect(button).toBeFocused();
+
+  await page.keyboard.press("ControlOrMeta+/");
+  await input.fill("lodz bak");
+  await expect(chosen).toContainText("Łódź Bakery");
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(new RegExp(`/clients/${clientId}$`));
+
+  // What opens something else: it takes over from the bar.
+  await page.keyboard.press("ControlOrMeta+/");
+  await input.fill("keyboard short");
+  await expect(chosen).toContainText("Keyboard shortcuts");
+  await page.keyboard.press("Enter");
+  const list = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  await expect(list).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(list).toBeHidden();
+  await page.keyboard.press("ControlOrMeta+/");
+  await input.fill("new task");
+  await bar.getByRole("option", { name: /^New task Shift\+T/ }).click();
+  await expect(page.getByRole("textbox", { name: "Title" })).toBeFocused();
+  expect(errors).toEqual([]);
+});
+
+test("Enter after the arrows opens the highlighted row, not the first to arrive", async ({
+  page,
+}) => {
+  test.slow(); // The bar's glass, as above.
+  const errors = watchForErrors(page);
+  await addTask(page, "Smoke: feed the quokka");
+  // The search for the typed text is on its way until released.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\/api\/tasks\?.*q=quokka/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto("/tasks");
+  await expect(page.getByRole("heading", { name: "Tasks" })).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+/");
+  const bar = page.getByRole("dialog", { name: "Go to a task, client, project or page" });
+  const chosen = bar.getByRole("option", { selected: true });
+  await bar.getByRole("combobox").fill("quokka");
+  await expect(chosen).toContainText('New task "quokka"');
+  await page.keyboard.press("ArrowDown");
+  await expect(chosen).toContainText("Show all matches");
+  await page.keyboard.press("Enter");
+  release();
+  await expect(page).toHaveURL(/\/tasks\?view=all&q=quokka$/);
+  await expect(bar).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test("keys given to an action win over another's default", async ({ page }) => {
+  const errors = watchForErrors(page);
+  await page.goto("/settings?tab=app");
+  // As saved before Ctrl+/ became the search bar's default.
+  await page.evaluate(() => localStorage.setItem("workhub.shortcuts", '{"newTask":"Mod+/"}'));
+  await page.reload();
+  const card = page.getByTestId("shortcuts-card");
+  const bar = card.getByRole("button", { name: /^Change the keys for Open the search bar/ });
+  const back = card.getByRole("button", { name: /^Back to the default keys for Open the search/ });
+  await expect(bar).toHaveText("Off");
+  await back.click();
+  await expect(card.getByRole("alert")).toContainText('already used by "New task"');
+  // The other back to its own default, and this one is back too.
+  await card.getByRole("button", { name: "Back to the default keys for New task" }).click();
+  await expect(bar).toHaveAccessibleName("Change the keys for Open the search bar, now Ctrl /");
+  await expect(card.getByRole("button", { name: "Reset all" })).toHaveCount(0);
+
+  await page.evaluate(() => localStorage.setItem("workhub.shortcuts", '{"newTask":"Mod+/"}'));
+  await page.reload();
+  await expect(bar).toHaveText("Off");
+  await page.keyboard.press("ControlOrMeta+/");
+  await expect(page.getByRole("textbox", { name: "Title" })).toBeFocused();
+  await page.goto("/settings?tab=app");
+  await card.getByRole("button", { name: "Reset all" }).click();
+  await expect(bar).toHaveAccessibleName("Change the keys for Open the search bar, now Ctrl /");
   expect(errors).toEqual([]);
 });
 
@@ -639,8 +753,8 @@ test("shortcuts are changed in Settings", async ({ page }) => {
 
   // Another action's keys are refused.
   await change.click();
-  await page.keyboard.press("Control+K");
-  await expect(card.getByRole("alert")).toContainText("Go to a task, client or page");
+  await page.keyboard.press("Control+/");
+  await expect(card.getByRole("alert")).toContainText("Open the search bar");
   await expect(page.getByPlaceholder("Go to a task, client, project or page")).toHaveCount(0);
 
   await change.click();
@@ -662,6 +776,26 @@ test("shortcuts are changed in Settings", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Tasks" })).toBeVisible();
   await page.keyboard.press("Shift+T");
   await expect(page.getByRole("textbox", { name: "Title" })).toBeFocused();
+
+  // A page without keys can be given some, and have them taken away again.
+  await page.goto("/settings?tab=app");
+  const dashboard = card.getByRole("button", { name: /^Change the keys for Dashboard/ });
+  await expect(dashboard).toHaveText("Not set");
+  const off = card.getByRole("button", { name: "Switch off the keys for Dashboard" });
+  await expect(off).toHaveCount(0);
+  await dashboard.click();
+  await page.keyboard.press("Control+Alt+B");
+  await expect(dashboard).toHaveAccessibleName("Change the keys for Dashboard, now Ctrl Alt B");
+  await expect(
+    card.getByRole("button", { name: "Back to the default keys for Dashboard" }),
+  ).toHaveCount(0);
+  await page.getByRole("heading", { name: "Keyboard shortcuts" }).click();
+  await page.keyboard.press("Control+Alt+B");
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await page.goto("/settings?tab=app");
+  await off.click();
+  await expect(dashboard).toHaveText("Not set");
+  await expect(card.getByRole("button", { name: "Reset all" })).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

@@ -7,8 +7,13 @@ import { ShortcutKeys } from "./ShortcutKeys";
 /** The pop-up with every shortcut and its keys (Shift+/). */
 export function ShortcutList({ opened, onClose }: { opened: boolean; onClose: () => void }) {
   const bindings = useBindings();
-  // The first group gets a column to itself; the others are stacked beside it.
-  const columns = [SHORTCUT_GROUPS.slice(0, 1), SHORTCUT_GROUPS.slice(1)];
+  // An action that has no keys and never had any has nothing to show.
+  const groups = SHORTCUT_GROUPS.map((group) => ({
+    ...group,
+    actions: group.actions.filter((id) => bindings[id] ?? SHORTCUT_ACTIONS[id].keys),
+  })).filter((group) => group.actions.length > 0 || group.fixed);
+  // "Anywhere" and the pages in one column, the rest beside them.
+  const columns = [groups.slice(0, 2), groups.slice(2)];
 
   return (
     <Modal opened={opened} onClose={onClose} title="Keyboard shortcuts" size="xl">

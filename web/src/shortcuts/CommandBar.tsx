@@ -1,213 +1,223 @@
+import { Modal, useComputedColorScheme, useMantineColorScheme } from "@mantine/core";
+import { useDebouncedValue, useWindowEvent } from "@mantine/hooks";
 import {
-  Group,
-  Highlight,
-  Kbd,
-  Text,
-  useComputedColorScheme,
-  useMantineColorScheme,
-} from "@mantine/core";
-import { useDebouncedValue } from "@mantine/hooks";
-import { createSpotlight, Spotlight, type SpotlightStore } from "@mantine/spotlight";
-import {
-  IconBuilding,
   IconCircle,
   IconCircleCheckFilled,
   IconCircleXFilled,
   IconFolder,
   IconKeyboard,
+  IconLayoutGrid,
   IconList,
   IconMoon,
   IconPlus,
-  IconSearch,
   IconSun,
   IconTerminal2,
 } from "@tabler/icons-react";
 import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query";
-import { isClosedCategory, type Task, type TaskDetail } from "@workhub/shared";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useLocation, useNavigate } from "react-router";
-import { api } from "../api/client";
+import { isClosedCategory, type Task, type TaskDetail, type TaskList } from "@workhub/shared";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router";
+import { api, apiFetch } from "../api/client";
 import { useClients, useProjects } from "../api/clients";
 import { tasksQuery } from "../api/tasks";
 import { useStatuses } from "../api/taskStatuses";
+import {
+  GlassSearch,
+  type GlassSearchItem,
+  type GlassSearchLayer,
+} from "../components/liquid-glass/glass-search";
+import "../components/liquid-glass/liquid-glass.css";
 import { useOpenTask } from "../components/tasks/useOpenTask";
 import { NAV_ITEMS, SETTINGS_ITEM } from "../layout/navItems";
 import { taskLabel } from "../lib/format";
+import { queryString } from "../lib/query-string";
 import { useBindings } from "./bindings";
+import classes from "./CommandBar.module.css";
+import { comboParts, IS_MAC } from "./keys";
 import { matchesAll } from "./match";
 import { setOverlay } from "./overlays";
 import { readOpened, type Opened } from "./recent";
 import { runShortcut } from "./registry";
-import { ShortcutKeys } from "./ShortcutKeys";
 
-interface Item {
-  key: string;
-  icon: ReactNode;
-  title: string;
-  /** Under the title, e.g. the client and project. */
-  detail?: string;
-  /** At the right: a status, or the keys that do the same. */
-  aside?: ReactNode;
-  dimmed?: boolean;
-  run: () => void;
-}
+type Item = GlassSearchItem & { run: () => void };
 
-interface Section {
-  label: string;
+type LayerName = "tasks" | "clients" | "projects" | "pages";
+
+interface Layer extends GlassSearchLayer {
+  value: LayerName;
   items: Item[];
 }
 
-/** Words found in a result stand out by weight alone. */
-const FOUND = { background: "none", color: "inherit", fontWeight: 700 };
-
+const NAME = "Go to a task, client, project or page";
 const TASKS_SHOWN = 8;
 const NAMES_SHOWN = 5;
-const OPENED_SHOWN = 5;
+/** The component ranks what it lists: everything alike keeps the layers' own order, */
+const FOUND = 1;
+/** and what makes something of the text comes after all of it. */
+const NEW_TASK = 0.5;
+const SHOW_ALL = 0.4;
 
-/** The command bar (Cmd+K): goes to a task, client, project or page, and runs a few actions. */
+const navIcon = (to: string) => {
+  const Icon = NAV_ITEMS.find((item) => item.to === to)!.icon;
+  return <Icon size={20} stroke={1.6} />;
+};
+
+/**
+ * The command bar (Cmd+/): goes to a task, client, project or page, and runs a few actions. The
+ * Modal gives it the dialog, the focus trap and the click beside it.
+ */
 export default function CommandBar({ opened, onClose }: { opened: boolean; onClose: () => void }) {
-  const [[store, bar]] = useState(() => createSpotlight());
+  return (
+    <Modal.Root
+      opened={opened}
+      onClose={onClose}
+      // Both done by the bar itself, see Bar.
+      closeOnEscape={false}
+      returnFocus={false}
+      // Gone at once when closed, so it's never in the way of the next key.
+      transitionProps={{ duration: 0 }}
+      zIndex="var(--mantine-z-index-max)"
+      padding={0}
+      classNames={{ inner: classes.inner, content: classes.content }}
+    >
+      <Modal.Overlay className={classes.overlay} backgroundOpacity={0.3} blur={0} />
+      <Modal.Content aria-label={NAME}>
+        <Bar onClose={onClose} />
+      </Modal.Content>
+    </Modal.Root>
+  );
+}
+
+/** The bar while it's open: each opening starts afresh. */
+function Bar({ onClose }: { onClose: () => void }) {
   const [query, setQuery] = useState("");
+  const [layer, setLayer] = useState<LayerName | null>(null);
+  const { layers, pending } = useLayers(query.trim(), layer);
+  const bar = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (opened) bar.open();
-    else bar.close();
-  }, [opened, bar]);
+  // Where focus was, to go back there when the bar closes. Taken before the Modal's focus trap
+  // moves it in.
+  const opener = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    opener.current = document.activeElement as HTMLElement | null;
+    return () => opener.current?.focus({ preventScroll: true });
+  }, []);
 
-  const { sections, pending, words } = useResults(query.trim(), opened);
-  const listed = sections.filter((section) => section.items.length > 0);
+  function choose(item: Item) {
+    // Back first, so what the choice opens takes focus from there, and returns it there.
+    opener.current?.focus({ preventScroll: true });
+    opener.current = null;
+    onClose();
+    item.run();
+  }
+
   // The text Enter was pressed on before its tasks came: opened once they're in.
   const entered = useRef<string | null>(null);
+  // Moved along the list since the text or layer last changed: Enter is then for the row seen.
+  const moved = useRef(false);
   useEffect(() => {
-    if (!opened) entered.current = null;
-  }, [opened]);
-
-  return (
-    <Spotlight.Root
-      store={store}
-      shortcut={null}
-      query={query}
-      onQueryChange={setQuery}
-      onSpotlightClose={onClose}
-      scrollable
-      maxHeight="min(60vh, 440px)"
-    >
-      <Spotlight.Search
-        placeholder="Go to a task, client, project or page"
-        leftSection={<IconSearch size={18} stroke={1.6} />}
-        aria-label="Go to a task, client, project or page"
-        // Enter before the tasks came would open something else than what's about to be first,
-        // so it waits for them.
-        onKeyDownCapture={(event) => {
-          if (event.key !== "Enter" || !pending) return;
-          event.preventDefault();
-          event.stopPropagation();
-          entered.current = query;
-        }}
-      />
-      <Spotlight.ActionsList>
-        <SelectFirst
-          store={store}
-          // Also run when the wait ends with the same results, for an Enter that waited.
-          results={`${pending}:${listed.flatMap((section) => section.items.map((item) => item.key))}`}
-          onSelected={(first) => {
-            if (pending || entered.current !== query) return;
-            entered.current = null;
-            first.click();
-          }}
-        />
-        {pending && (
-          <Text size="sm" c="dimmed" px="md" py="xs">
-            Searching tasks…
-          </Text>
-        )}
-        {listed.map((section) => (
-          <Spotlight.ActionsGroup key={section.label} label={section.label}>
-            {section.items.map((item) => (
-              <Spotlight.Action key={item.key} onClick={item.run} py={8}>
-                <Group gap="sm" wrap="nowrap" w="100%" opacity={item.dimmed ? 0.6 : 1}>
-                  <span style={{ display: "flex", flexShrink: 0 }}>{item.icon}</span>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <Highlight size="sm" truncate highlight={words} highlightStyles={FOUND}>
-                      {item.title}
-                    </Highlight>
-                    {item.detail && (
-                      <Text size="xs" opacity={0.7} truncate>
-                        {item.detail}
-                      </Text>
-                    )}
-                  </div>
-                  {item.aside}
-                </Group>
-              </Spotlight.Action>
-            ))}
-          </Spotlight.ActionsGroup>
-        ))}
-      </Spotlight.ActionsList>
-      <Spotlight.Footer>
-        <Group gap="lg" py={6}>
-          <Hint keys={["↑", "↓"]} does="choose" />
-          <Hint keys={["Enter"]} does="open" />
-          <Hint keys={["Esc"]} does="close" />
-        </Group>
-      </Spotlight.Footer>
-    </Spotlight.Root>
-  );
-}
-
-function Hint({ keys, does }: { keys: string[]; does: string }) {
-  return (
-    <Group gap={4} wrap="nowrap">
-      {keys.map((key) => (
-        <Kbd key={key} size="xs">
-          {key}
-        </Kbd>
-      ))}
-      <Text size="xs" c="dimmed">
-        {does}
-      </Text>
-    </Group>
-  );
-}
-
-/** Keeps the first result selected, on opening and whenever the results change. */
-function SelectFirst({
-  store,
-  results,
-  onSelected,
-}: {
-  store: SpotlightStore;
-  results: string;
-  onSelected: (first: HTMLElement) => void;
-}) {
-  const selected = useRef(onSelected);
-  useEffect(() => {
-    selected.current = onSelected;
+    if (pending || entered.current !== query) return;
+    entered.current = null;
+    // As the component lists them.
+    const first = layers
+      .filter((each) => layer === null || each.value === layer)
+      .flatMap((each) => each.items)
+      .sort((a, b) => b.rank! - a.rank!)[0];
+    if (first) choose(first);
   });
-  useEffect(() => {
-    // After the list has drawn and told the store about itself. Spotlight only does this itself
-    // when the text changes, not when results arrive.
-    const frame = requestAnimationFrame(() => {
-      const list = document.getElementById(store.getState().listId);
-      list?.querySelectorAll("[data-selected]").forEach((a) => a.removeAttribute("data-selected"));
-      const first = list?.querySelector<HTMLElement>("[data-action]");
-      first?.setAttribute("data-selected", "true");
-      first?.scrollIntoView({ block: "nearest" });
-      store.updateState((state) => ({ ...state, selected: first ? 0 : -1 }));
-      if (first) selected.current(first);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [store, results]);
-  return null;
+
+  function chooseLayer(next: LayerName | null) {
+    entered.current = null;
+    moved.current = false;
+    setLayer(next);
+  }
+
+  // Before anything else hears the key: the component would empty the field on Escape, and the
+  // browser would switch tabs on Cmd or Ctrl with a digit.
+  useWindowEvent(
+    "keydown",
+    (event) => {
+      // Keys that are part of typing a character with an IME.
+      if (event.isComposing || event.keyCode === 229) return;
+      const stop = () => {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      };
+      if (event.key === "Escape") {
+        stop();
+        onClose();
+        return;
+      }
+      const digit = /^(?:Digit|Numpad)([1-4])$/.exec(event.code)?.[1];
+      const mod = IS_MAC ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+      if (digit && mod && !event.altKey && !event.shiftKey) {
+        stop();
+        if (event.repeat) return;
+        const next = layers[Number(digit) - 1]!.value;
+        chooseLayer(next === layer ? null : next);
+        // It may have been on a droplet or chip that's now gone.
+        bar.current?.querySelector("input")?.focus();
+        return;
+      }
+      // The component's keys for moving along the list; a held Enter is then called off.
+      const emacs = IS_MAC && event.ctrlKey && /^[np]$/.test(event.key);
+      if (/^(Arrow|Page)(Up|Down)$/.test(event.key) || emacs) {
+        moved.current = true;
+        entered.current = null;
+        return;
+      }
+      const inField = event.target instanceof HTMLInputElement;
+      if (event.key === "Enter" && pending && !moved.current && inField) {
+        stop();
+        entered.current = query;
+      }
+    },
+    { capture: true },
+  );
+
+  return (
+    <div ref={bar} className={classes.bar} data-command-bar>
+      <GlassSearch
+        label={NAME}
+        placeholder={NAME}
+        layers={layers}
+        layer={layer}
+        onLayerChange={(next) => chooseLayer(next as LayerName | null)}
+        onQueryChange={(text) => {
+          entered.current = null;
+          moved.current = false;
+          setQuery(text);
+        }}
+        onAction={(item) => choose(item as Item)}
+        arrive
+        layersAfter={0}
+        // All clients and projects, when their layer is chosen.
+        limit={1000}
+        empty={pending ? "Searching tasks…" : "No results"}
+      />
+      {/* What the droplets are, and their keys. */}
+      <div className={classes.captions} aria-hidden data-glass-skip>
+        {layers.map((each, index) => (
+          <div key={each.value} className={classes.caption}>
+            <span>
+              {IS_MAC ? "⌘" : "Ctrl "}
+              {index + 1}
+              <br />
+              {each.label}
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 }
 
-/** What the bar lists for the text typed. */
-function useResults(query: string, opened: boolean) {
+/** What the bar holds for the text typed, in its four layers. */
+function useLayers(query: string, layer: LayerName | null) {
   const words = query.split(/\s+/).filter(Boolean);
   const typing = words.length > 0;
   const [debounced] = useDebouncedValue(query, 150);
   const navigate = useNavigate();
-  const { pathname } = useLocation();
   const { openTask, openNewTask, openTaskId, isNewTask } = useOpenTask();
   const statuses = useStatuses();
   const bindings = useBindings();
@@ -215,55 +225,53 @@ function useResults(query: string, opened: boolean) {
   const projects = useProjects();
   const scheme = useComputedColorScheme("light");
   const { setColorScheme } = useMantineColorScheme();
+  const tasksWanted = layer === null ? typing : layer === "tasks";
 
+  const search = {
+    view: "all",
+    q: debounced || undefined,
+    includeSubtasks: "true",
+    // More than are shown, so that open tasks can be put first, however many closed ones match.
+    limit: 1000,
+  } as const;
   const found = useQuery({
-    ...tasksQuery({
-      view: "all",
-      q: debounced || undefined,
-      includeSubtasks: "true",
-      limit: TASKS_SHOWN,
-    }),
-    enabled: opened && debounced !== "",
+    queryKey: tasksQuery(search).queryKey,
+    // With the signal, so a search for text that has changed is aborted.
+    queryFn: ({ signal }) => apiFetch<TaskList>(`/tasks${queryString(search)}`, { signal }),
+    enabled: tasksWanted && debounced !== "",
     placeholderData: keepPreviousData,
   });
-  // Only the results of the text now in the box are shown.
-  const pending =
-    typing &&
-    (debounced !== query || found.isPlaceholderData || (found.isPending && !found.isError));
 
-  const lately = opened && !typing ? readOpened() : [];
-  const openNow = /^\/(clients|projects)\/(\d+)$/.exec(pathname);
-  const others = lately.filter((item) =>
-    item.type === "task"
-      ? item.id !== openTaskId
-      : !(openNow && openNow[1] === `${item.type}s` && Number(openNow[2]) === item.id),
-  );
+  const lately = readOpened();
+  // With the Tasks layer chosen and nothing typed: those opened lately, then other open ones.
+  const browsing = layer === "tasks" && !typing;
   const latelyTasks = useQueries({
-    queries: others
-      .filter((item) => item.type === "task")
+    queries: lately
+      .filter((item) => item.type === "task" && item.id !== openTaskId)
       .map((item) => ({
         queryKey: ["task", item.id],
         queryFn: () => api.get<TaskDetail>(`/tasks/${item.id}`),
-        enabled: opened,
+        enabled: browsing,
         retry: false,
       })),
   });
+  const open = useQuery({
+    ...tasksQuery({
+      view: "open",
+      includeSubtasks: "true",
+      // Enough to fill the list after leaving out those above it.
+      limit: TASKS_SHOWN + latelyTasks.length + 1,
+    }),
+    enabled: browsing,
+  });
 
-  const clientItem = (id: number, name: string): Item => ({
-    key: `client-${id}`,
-    icon: <IconBuilding size={18} stroke={1.6} />,
-    title: name,
-    run: () => void navigate(`/clients/${id}`),
-  });
-  const projectItem = (id: number, name: string, clientId: number): Item => ({
-    key: `project-${id}`,
-    icon: <IconFolder size={18} stroke={1.6} />,
-    title: name,
-    detail: clients.data?.find((client) => client.id === clientId)?.name,
-    run: () => void navigate(`/projects/${id}`),
-  });
+  // Whether the tasks for what's asked now are still on their way.
+  const pending = browsing
+    ? open.isLoading || latelyTasks.some((result) => result.isLoading)
+    : tasksWanted &&
+      (debounced !== query || found.isPlaceholderData || (found.isPending && !found.isError));
+
   const taskItem = (task: Task): Item => {
-    const closed = isClosedCategory(task.statusCategory);
     const Icon =
       task.statusCategory === "done"
         ? IconCircleCheckFilled
@@ -271,46 +279,99 @@ function useResults(query: string, opened: boolean) {
           ? IconCircleXFilled
           : IconCircle;
     return {
-      key: `task-${task.id}`,
-      icon: <Icon size={18} />,
-      title: taskLabel(task.id, task.title),
-      detail: [task.clientName, task.projectName].filter(Boolean).join(" · "),
-      aside: (
-        <Text size="xs" opacity={0.7} style={{ flexShrink: 0 }}>
-          {statuses.label(task.status)}
-        </Text>
-      ),
-      dimmed: closed,
+      value: `task-${task.id}`,
+      icon: <Icon size={20} data-closed={isClosedCategory(task.statusCategory) || undefined} />,
+      label: taskLabel(task.id, task.title),
+      description: [task.clientName, task.projectName, statuses.label(task.status)]
+        .filter(Boolean)
+        .join(" · "),
+      rank: FOUND,
       run: () => openTask(task.id),
     };
   };
-  const openedItem = (item: Opened): Item | null => {
-    if (item.type === "task") {
-      const task = latelyTasks.find((result) => result.data?.id === item.id)?.data;
-      return task ? taskItem(task) : null;
-    }
-    if (item.type === "client") {
-      const client = clients.data?.find((c) => c.id === item.id);
-      return client ? clientItem(client.id, client.name) : null;
-    }
-    const project = projects.data?.find((p) => p.id === item.id);
-    return project ? projectItem(project.id, project.name, project.clientId) : null;
-  };
 
-  const keysFor = (keys: string | null) => (keys ? <ShortcutKeys keys={keys} /> : undefined);
+  let tasks: Item[] = [];
+  if (browsing) {
+    if (!pending) {
+      const recent = latelyTasks.map((result) => result.data).filter((task) => task !== undefined);
+      const others = (open.data?.items ?? []).filter(
+        (task) => task.id !== openTaskId && !recent.some((each) => each.id === task.id),
+      );
+      tasks = [...recent, ...others].slice(0, TASKS_SHOWN).map(taskItem);
+    }
+  } else if (typing) {
+    // The last answer stays listed while the next is on its way; Enter waits for it (Bar).
+    // Open ones first, so Enter doesn't open a finished task when an open one matches too.
+    const matches = (found.data?.items ?? [])
+      .toSorted(
+        (a, b) =>
+          Number(isClosedCategory(a.statusCategory)) - Number(isClosedCategory(b.statusCategory)),
+      )
+      .slice(0, TASKS_SHOWN);
+    tasks = [
+      ...matches.map(taskItem),
+      ...(isNewTask
+        ? []
+        : [
+            {
+              value: "new-task-titled",
+              icon: <IconPlus size={20} stroke={1.6} />,
+              label: `New task "${query}"`,
+              rank: NEW_TASK,
+              run: () => openNewTask({ title: query }),
+            },
+          ]),
+      {
+        value: "show-all",
+        icon: <IconList size={20} stroke={1.6} />,
+        label: "Show all matches on the Tasks page",
+        rank: SHOW_ALL,
+        run: () => void navigate(`/tasks?${new URLSearchParams({ view: "all", q: query })}`),
+      },
+    ];
+  }
+
+  /** Those matching what's typed; with nothing typed all of them, the ones opened lately first. */
+  function byName<T extends { id: number; name: string }>(all: T[], type: Opened["type"]): T[] {
+    if (typing) return all.filter((item) => matchesAll(item.name, words)).slice(0, NAMES_SHOWN);
+    const recency = (id: number) => {
+      const at = lately.findIndex((item) => item.type === type && item.id === id);
+      return at < 0 ? lately.length : at;
+    };
+    return all.toSorted((a, b) => recency(a.id) - recency(b.id) || a.name.localeCompare(b.name));
+  }
+  const clientItems: Item[] = byName(clients.data ?? [], "client").map((client) => ({
+    value: `client-${client.id}`,
+    label: client.name,
+    rank: FOUND,
+    run: () => void navigate(`/clients/${client.id}`),
+  }));
+  const projectItems: Item[] = byName(projects.data ?? [], "project").map((project) => ({
+    value: `project-${project.id}`,
+    label: project.name,
+    description: clients.data?.find((client) => client.id === project.clientId)?.name,
+    rank: FOUND,
+    run: () => void navigate(`/projects/${project.id}`),
+  }));
+
+  const keys = (combo: string | null) => (combo ? comboParts(combo).join("+") : undefined);
   // The terminal's button says whether the module is on and the terminal can run here.
-  const terminal = opened
-    ? document.querySelector<HTMLButtonElement>("[data-open-terminal]:not(:disabled)")
-    : null;
-  const actions: Item[] = [
+  const terminal = document.querySelector<HTMLButtonElement>("[data-open-terminal]:not(:disabled)");
+  const pageItems: Item[] = [
+    ...[...NAV_ITEMS, SETTINGS_ITEM].map((page) => ({
+      value: page.to,
+      icon: <page.icon size={20} stroke={1.6} />,
+      label: page.label,
+      run: () => void navigate(page.to),
+    })),
     ...(isNewTask
       ? []
       : [
           {
-            key: "new-task",
-            icon: <IconPlus size={18} stroke={1.6} />,
-            title: "New task",
-            aside: keysFor(bindings.newTask),
+            value: "new-task",
+            icon: <IconPlus size={20} stroke={1.6} />,
+            label: "New task",
+            description: keys(bindings.newTask),
             // As the page's own button would, with its defaults.
             run: () => void runShortcut("newTask"),
           },
@@ -318,95 +379,50 @@ function useResults(query: string, opened: boolean) {
     ...(terminal
       ? [
           {
-            key: "terminal",
-            icon: <IconTerminal2 size={18} stroke={1.6} />,
-            title: "Open the terminal",
+            value: "terminal",
+            icon: <IconTerminal2 size={20} stroke={1.6} />,
+            label: "Open the terminal",
             run: () => terminal.click(),
           },
         ]
       : []),
     {
-      key: "scheme",
+      value: "scheme",
       icon:
         scheme === "dark" ? (
-          <IconSun size={18} stroke={1.6} />
+          <IconSun size={20} stroke={1.6} />
         ) : (
-          <IconMoon size={18} stroke={1.6} />
+          <IconMoon size={20} stroke={1.6} />
         ),
-      title: `Switch to ${scheme === "dark" ? "light" : "dark"}`,
+      label: `Switch to ${scheme === "dark" ? "light" : "dark"}`,
       run: () => setColorScheme(scheme === "dark" ? "light" : "dark"),
     },
     {
-      key: "shortcuts",
-      icon: <IconKeyboard size={18} stroke={1.6} />,
-      title: "Keyboard shortcuts",
-      aside: keysFor(bindings.shortcutList),
+      value: "shortcuts",
+      icon: <IconKeyboard size={20} stroke={1.6} />,
+      label: "Keyboard shortcuts",
+      description: keys(bindings.shortcutList),
       run: () => setOverlay("shortcutList"),
     },
+  ]
+    .filter((item) => matchesAll(item.label, words))
+    .map((item) => ({ ...item, rank: FOUND }));
+
+  const layers: Layer[] = [
+    { value: "tasks", label: "Tasks", icon: navIcon("/tasks"), items: tasks },
+    { value: "clients", label: "Clients", icon: navIcon("/clients"), items: clientItems },
+    {
+      value: "projects",
+      label: "Projects",
+      icon: <IconFolder size={20} stroke={1.6} />,
+      items: projectItems,
+    },
+    {
+      value: "pages",
+      label: "Pages",
+      icon: <IconLayoutGrid size={20} stroke={1.6} />,
+      items: pageItems,
+    },
   ];
-  const pages: Item[] = [...NAV_ITEMS, SETTINGS_ITEM].map((page) => ({
-    key: page.to,
-    icon: <page.icon size={18} stroke={1.6} />,
-    title: page.label,
-    run: () => void navigate(page.to),
-  }));
-
-  let sections: Section[];
-  if (!typing) {
-    sections = [
-      {
-        label: "Opened lately",
-        items: others
-          .map(openedItem)
-          .filter((item) => item !== null)
-          .slice(0, OPENED_SHOWN),
-      },
-      { label: "Actions", items: actions },
-      { label: "Pages", items: pages },
-    ];
-  } else {
-    const named = (name: string) => matchesAll(name, words);
-    sections = [
-      { label: "Tasks", items: pending ? [] : (found.data?.items ?? []).map(taskItem) },
-      {
-        label: "Clients",
-        items: (clients.data ?? [])
-          .filter((client) => named(client.name))
-          .slice(0, NAMES_SHOWN)
-          .map((client) => clientItem(client.id, client.name)),
-      },
-      {
-        label: "Projects",
-        items: (projects.data ?? [])
-          .filter((project) => named(project.name))
-          .slice(0, NAMES_SHOWN)
-          .map((project) => projectItem(project.id, project.name, project.clientId)),
-      },
-      { label: "Pages", items: pages.filter((item) => named(item.title)) },
-      { label: "Actions", items: actions.filter((item) => named(item.title)) },
-      {
-        label: "With this text",
-        items: [
-          ...(isNewTask
-            ? []
-            : [
-                {
-                  key: "new-task-titled",
-                  icon: <IconPlus size={18} stroke={1.6} />,
-                  title: `New task "${query}"`,
-                  run: () => openNewTask({ title: query }),
-                },
-              ]),
-          {
-            key: "show-all",
-            icon: <IconList size={18} stroke={1.6} />,
-            title: "Show all matches on the Tasks page",
-            run: () => void navigate(`/tasks?${new URLSearchParams({ view: "all", q: query })}`),
-          },
-        ],
-      },
-    ];
-  }
-
-  return { sections, pending, words };
+  return { layers, pending };
 }
