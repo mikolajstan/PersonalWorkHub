@@ -10,6 +10,12 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 1.12.0 (2026-12-22)
+
+### Added
+
+- **Client and project pages adapt to a narrow space**, such as with the task panel open: one column, with the passport and projects folded above the tasks.
+
 ## 1.11.0 (2026-12-22)
 
 ### Added

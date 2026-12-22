@@ -526,9 +526,10 @@ test("the arrows highlight tasks, and the shortcuts work on the highlighted one"
   const panel = page.getByRole("dialog");
   await expect(panel.getByText(`Task #${newer}`)).toBeVisible();
 
-  // In the drawer the shortcuts act on the open task, even with its Time section folded.
+  // In the drawer the shortcuts act on the open task, even with its Time section folded, which
+  // still shows the timer.
   await panel.getByRole("button", { name: "Time", exact: true }).click();
-  await expect(panel.getByRole("button", { name: "Start timer" })).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: "Start timer" })).toBeVisible();
   await page.keyboard.press("Shift+S");
   await expect.poll(async () => (await taskOf(page, newer)).timerStartedAt).not.toBeNull();
   await page.request.post(`/api/tasks/${newer}/timer/stop`, { data: {} });
@@ -1162,5 +1163,44 @@ test("a note's unfolded entries stay unfolded after looking at another task", as
   const older = await page.getByText("Line 1", { exact: true }).boundingBox();
   const newer = await page.getByText("The later entry").boundingBox();
   expect(newer!.y).toBeLessThan(older!.y);
+  expect(errors).toEqual([]);
+});
+
+test("folded Notes and Time still say what's in them", async ({ page }) => {
+  const errors = watchForErrors(page);
+  const id = await addTask(page, "Smoke: folded sections");
+  await page.request.post(`/api/tasks/${id}/notes`, {
+    data: { label: "Findings", body: "One" },
+  });
+
+  await page.goto(`/tasks?task=${id}`);
+  const panel = page.getByRole("dialog");
+  await panel.getByRole("button", { name: "Notes (1)" }).click();
+  await panel.getByRole("button", { name: "Time", exact: true }).click();
+  await expect(panel.getByRole("button", { name: "Notes (1)" })).toBeVisible();
+  await expect(panel.getByText("No time tracked yet")).toBeVisible();
+  await panel.getByRole("button", { name: "Start timer" }).click();
+  await expect(
+    panel.getByRole("button", { name: new RegExp(`Stop the timer of #${id}`) }),
+  ).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("a client's page folds its cards when there's room for one column only", async ({ page }) => {
+  const errors = watchForErrors(page);
+  const client = await page.request.post("/api/clients", { data: { name: "Smoke narrow" } });
+  const { id } = (await client.json()) as { id: number };
+  await page.setViewportSize({ width: 900, height: 800 });
+  await page.goto(`/clients/${id}`);
+
+  const passport = page.getByRole("button", { name: "Passport" });
+  await expect(passport).toHaveAttribute("aria-expanded", "false");
+  await passport.click();
+  await expect(page.getByRole("button", { name: "Edit" })).toBeVisible();
+
+  // With room for two columns the cards are always open.
+  await page.setViewportSize({ width: 1300, height: 800 });
+  await expect(passport).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Add project" })).toBeVisible();
   expect(errors).toEqual([]);
 });

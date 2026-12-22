@@ -27,6 +27,7 @@ import { useGroups } from "../api/groups";
 import { queryClient } from "../api/queryClient";
 import { PassportCard } from "../components/clients/PassportCard";
 import { ProjectsCard } from "../components/clients/ProjectsCard";
+import { useCardFold, useNarrowPage } from "../components/clients/useNarrowPage";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { DeletedNotice } from "../components/DeletedNotice";
 import { EditableText } from "../components/EditableText";
@@ -43,6 +44,9 @@ export function ClientPage() {
   const deletePermanently = useDeleteClientPermanently();
   const navigate = useNavigate();
   const [view, setView] = useState<TaskView>("open");
+  const page = useNarrowPage();
+  const passportFold = useCardFold("passport");
+  const projectsFold = useCardFold("projects");
   // Which question is open: delete it (it can be restored), or delete it permanently (#91).
   const [asking, setAsking] = useState<"delete" | "purge" | null>(null);
 
@@ -196,8 +200,9 @@ export function ClientPage() {
         )}
       </ConfirmModal>
 
-      <Grid gap="lg">
-        <Grid.Col span={{ base: 12, md: 7 }}>
+      {/* A narrow page has one column, with the cards above the tasks and folded away. */}
+      <Grid gap="lg" ref={page.ref}>
+        <Grid.Col span={page.narrow ? 12 : { base: 12, md: 7 }} order={page.narrow ? 2 : 1}>
           <Stack>
             <Group justify="space-between">
               <Group gap="sm">
@@ -219,14 +224,19 @@ export function ClientPage() {
             <TaskList query={{ clientId: c.id, view }} hideClient emptyText="No tasks here." />
           </Stack>
         </Grid.Col>
-        <Grid.Col span={{ base: 12, md: 5 }}>
+        <Grid.Col span={page.narrow ? 12 : { base: 12, md: 5 }} order={page.narrow ? 1 : 2}>
           <Stack>
             <PassportCard
+              fold={page.narrow ? passportFold : undefined}
               passport={c}
               onSave={(passport) => updateClient.mutateAsync({ id: c.id, ...passport })}
               emptyHint="Nothing here yet. Add the domain, how to work with this client, and details like hosting or contacts."
             />
-            <ProjectsCard clientId={c.id} disabled={deleted} />
+            <ProjectsCard
+              clientId={c.id}
+              disabled={deleted}
+              fold={page.narrow ? projectsFold : undefined}
+            />
           </Stack>
         </Grid.Col>
       </Grid>
