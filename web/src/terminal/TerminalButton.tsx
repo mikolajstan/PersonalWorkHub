@@ -115,6 +115,8 @@ export function TerminalButton() {
             size="lg"
             disabled={!available}
             onClick={toggle}
+            // The command bar's "Open the terminal" presses it.
+            data-open-terminal={!opened || undefined}
             aria-label={
               popout
                 ? "Show the terminal's window"

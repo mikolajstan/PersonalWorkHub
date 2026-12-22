@@ -2,3 +2,4 @@ package-lock.json
 server/drizzle/meta/
 dist/
 data/
+web/src/components/liquid-glass/

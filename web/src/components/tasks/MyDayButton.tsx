@@ -20,6 +20,7 @@ export function MyDayButton({ task, large = false }: { task: Task; large?: boole
 
   return large ? (
     <Button
+      data-shortcut="myDay"
       variant={planned ? "light" : "default"}
       color={planned ? "yellow" : undefined}
       size="xs"
@@ -33,6 +34,7 @@ export function MyDayButton({ task, large = false }: { task: Task; large?: boole
   ) : (
     <Tooltip label={label} openDelay={400}>
       <ActionIcon
+        data-shortcut="myDay"
         variant="subtle"
         color={planned ? "yellow" : "gray"}
         size="sm"

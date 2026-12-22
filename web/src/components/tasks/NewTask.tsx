@@ -11,6 +11,7 @@ import {
   Text,
   TextInput,
   Title,
+  Tooltip,
 } from "@mantine/core";
 import { IconPlus, IconSquare, IconSun, IconX } from "@tabler/icons-react";
 import {
@@ -28,6 +29,9 @@ import { useTags } from "../../api/tags";
 import { useCreateTask, useTask } from "../../api/tasks";
 import { taskLabel } from "../../lib/format";
 import { useStatuses } from "../../api/taskStatuses";
+import { useBindings } from "../../shortcuts/bindings";
+import { comboParts } from "../../shortcuts/keys";
+import { useShortcut } from "../../shortcuts/registry";
 import { AgentField } from "./AgentField";
 import { AddStepButton } from "./AddStepButton";
 import { AlertField } from "./AlertField";
@@ -50,12 +54,17 @@ export function NewTaskButton({
 }) {
   const { openNewTask, openTaskId, isNewTask } = useOpenTask();
   const open = () => openNewTask(defaults);
+  // The shortcut does what the button does, unless the form is open already.
+  useShortcut("newTask", () => (isNewTask ? false : open()));
+  const { newTask } = useBindings();
 
   return (
     <>
-      <Button size={size} leftSection={<IconPlus size={16} />} onClick={open} visibleFrom="sm">
-        New task
-      </Button>
+      <Tooltip label={newTask && comboParts(newTask).join("+")} disabled={!newTask} openDelay={400}>
+        <Button size={size} leftSection={<IconPlus size={16} />} onClick={open} visibleFrom="sm">
+          New task
+        </Button>
+      </Tooltip>
       {/* Hidden while the panel is open: it would sit on top of the panel's own buttons. */}
       {openTaskId === null && !isNewTask && (
         <Affix position={{ bottom: 20, right: 20 }} hiddenFrom="sm">
@@ -117,7 +126,7 @@ export function NewTaskForm() {
   const navigate = useNavigate();
   const [draft, setDraft] = useState<Draft>(() => {
     return {
-      title: "",
+      title: defaults.title ?? "",
       status: null,
       priority: "none",
       clientId: defaults.clientId ?? null,

@@ -32,6 +32,8 @@ import {
 } from "../components/tasks/TaskFilters";
 import { TaskList } from "../components/tasks/TaskList";
 import { todayDate } from "../lib/format";
+import { useShortcut } from "../shortcuts/registry";
+import { takeSearchFocus } from "../shortcuts/searchFocus";
 
 const VIEWS: { value: TaskView; label: string; empty: string }[] = [
   { value: "open", label: "Open", empty: "Nothing to do." },
@@ -109,6 +111,17 @@ export function TasksPage() {
   const [filtersOpened, filtersOpen] = useDisclosure(false);
   const { values } = filters;
 
+  const searchInput = useRef<HTMLInputElement>(null);
+  const focusSearch = () => {
+    searchInput.current?.focus();
+    searchInput.current?.select();
+  };
+  useShortcut("search", focusSearch);
+  // "/" was pressed on another page.
+  useEffect(() => {
+    if (takeSearchFocus()) focusSearch();
+  }, []);
+
   const query: TaskListQuery = {
     view,
     groupId: values.groupId,
@@ -130,10 +143,19 @@ export function TasksPage() {
     <Box style={{ flex: 1 }} maw={isPhone ? undefined : 560}>
       <Tooltip label={SEARCH_HELP} multiline w={300} openDelay={500}>
         <TextInput
+          ref={searchInput}
           placeholder="Search"
           leftSection={<IconSearch size={16} />}
           value={search}
           onChange={(event) => setSearch(event.currentTarget.value)}
+          onKeyDown={(event) => {
+            // The keyboard's way out of the box; the text and the list stay.
+            if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            event.currentTarget.blur();
+          }}
+          // The down arrow goes from here into the list (see AppShortcuts).
+          data-list-search
           miw={160}
           aria-description={SEARCH_HELP}
         />

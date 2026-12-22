@@ -19,6 +19,7 @@ export function StatusMenu({
         <Badge
           component="button"
           type="button"
+          data-shortcut="status"
           color={statuses.color(status)}
           variant="light"
           rightSection={<IconChevronDown size={12} />}

@@ -1,0 +1,36 @@
+/*! Work Hub: generated from tailwind.input.css with Tailwind 4.3.5. Don't edit: README.md here
+    says how to generate it again, which every change to the classes in these files needs. */
+/*
+ * The input liquid-glass.css is generated from; how to run it is in README.md here.
+ * Only Tailwind's theme and utilities: no preflight, which would restyle the whole app. Both are
+ * limited to the command bar, so the app has no .flex, .hidden or --spacing from here. The
+ * utilities are not put in a cascade layer, as Mantine's unlayered element rules would beat them.
+ */
+/* Inline: the theme's values go into the classes, so no variables are set on :root. */
+@import "tailwindcss/theme.css" theme(inline);
+
+/* What preflight would do for the buttons and the input, in the command bar only, and weaker
+   than any class (:where). */
+:where([data-command-bar]) :where(*) {
+  box-sizing: border-box;
+  border: 0 solid;
+}
+:where([data-command-bar]) :where(button, input) {
+  margin: 0;
+  padding: 0;
+  appearance: none;
+  background-color: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+:where([data-command-bar]) {
+  @tailwind utilities source(none);
+}
+@source "./glass-search.tsx";
+@source "./glass-layer.tsx";
+@source "./engine.ts";
+@source "./dom-snapshot.ts";
+
+/* Mantine puts the scheme on <html>. */
+@custom-variant dark (&:where([data-mantine-color-scheme="dark"], [data-mantine-color-scheme="dark"] *));

@@ -1,6 +1,7 @@
 import { Alert, Box, Center, Drawer, Loader, Text } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
 import { useTask } from "../../api/tasks";
+import { useOverlay } from "../../shortcuts/overlays";
 import { NewTaskForm } from "./NewTask";
 import { TaskEditor, TaskHeader } from "./TaskEditor";
 import { getNewTaskDefaults, useOpenTask } from "./useOpenTask";
@@ -16,6 +17,7 @@ import { getNewTaskDefaults, useOpenTask } from "./useOpenTask";
 export function TaskDrawer() {
   const { openTaskId, isNewTask, closeTask } = useOpenTask();
   const isPhone = useMediaQuery("(max-width: 48em)");
+  const overlay = useOverlay();
 
   return (
     <Drawer.Root
@@ -24,9 +26,11 @@ export function TaskDrawer() {
       position="right"
       size={isPhone ? "100%" : 600}
       padding="lg"
+      // Escape in the command bar or the list of shortcuts closes just that.
+      closeOnEscape={overlay === null}
     >
       <Drawer.Overlay />
-      <Drawer.Content>
+      <Drawer.Content data-task-panel>
         <Drawer.Header style={{ alignItems: "flex-start" }}>
           <TaskPanelTitle taskId={openTaskId} isNewTask={isNewTask} />
           <Drawer.CloseButton />
