@@ -5,15 +5,23 @@ import { HelpTip } from "../HelpTip";
 
 /**
  * Parts of the app that can be switched off. Off, a module's buttons and screens are gone and its
- * API answers that it's off; nothing it stored is deleted. The terminal is the first one.
+ * API answers that it's off; nothing it stored is deleted.
  */
 export function ModulesCard() {
   const settings = useSettings();
-  const updateSettings = useUpdateSettings();
+  // One per switch, so each follows its own change while it's on its way.
+  const updateTerminal = useUpdateSettings();
+  const updateMcp = useUpdateSettings();
   const terminal = useTerminalStatus().data;
   // While a change is on its way, show it already, so the switch moves as soon as it's clicked.
-  const pending = updateSettings.isPending ? updateSettings.variables.terminalEnabled : undefined;
-  const terminalOn = pending ?? settings.data?.terminalEnabled ?? false;
+  const terminalOn =
+    (updateTerminal.isPending ? updateTerminal.variables.terminalEnabled : undefined) ??
+    settings.data?.terminalEnabled ??
+    false;
+  const mcpOn =
+    (updateMcp.isPending ? updateMcp.variables.mcpEnabled : undefined) ??
+    settings.data?.mcpEnabled ??
+    false;
 
   return (
     <Card withBorder padding="md">
@@ -31,7 +39,7 @@ export function ModulesCard() {
             description="A terminal window in the top bar that starts claude, one per chat. Off closes the open terminals."
             checked={terminalOn}
             onChange={(event) =>
-              updateSettings.mutate({ terminalEnabled: event.currentTarget.checked })
+              updateTerminal.mutate({ terminalEnabled: event.currentTarget.checked })
             }
           />
           {terminal && (
@@ -46,6 +54,13 @@ export function ModulesCard() {
               It can't run on this computer: {terminal.unavailableReason}
             </Text>
           )}
+          <Switch
+            mt="xs"
+            label="MCP server for claude"
+            description="Lets claude and other AI apps read and change your tasks with tools of their own. Off, they can't use them; chats already open lose them too."
+            checked={mcpOn}
+            onChange={(event) => updateMcp.mutate({ mcpEnabled: event.currentTarget.checked })}
+          />
         </Stack>
       ) : (
         <Skeleton h={60} />

@@ -24,3 +24,4 @@ export * from "./backups";
 export * from "./dashboard";
 export * from "./notifications";
 export * from "./terminal";
+export * from "./mcp";

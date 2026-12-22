@@ -78,12 +78,21 @@ The terminal button in the top bar (between the colour scheme switch and the bel
 - The window can leave the browser tab: its **pop-out** button (top right) opens the terminal in a window of its own, which you can put anywhere, such as on another screen. The terminal button in the app then brings that window to the front, and the window's own button puts the terminal back into the app. The terminals keep running through all of it. If nothing opens, allow pop-ups for the app's page.
 - Drag the window by its top bar to move it, and by any edge or corner to resize it.
 - Hiding the window keeps everything running, and so does a server restart: the terminals live in a small process of their own (the terminal host), which `npm run dev`'s restarts don't touch. Stopping the app with `Ctrl+C` closes them.
-- claude in the terminal gets `WORKHUB_API_URL` (this app's API) and `WORKHUB_DATABASE` (`live` or `dev`), and [CLAUDE.md](CLAUDE.md) tells it how to add and update tasks. When something other than the app changes data through the API, the open pages reload it at once.
+- claude in the terminal gets the Work Hub's tools (see the next section), `WORKHUB_API_URL` (this app's API) and `WORKHUB_DATABASE` (`live` or `dev`), and [CLAUDE.md](CLAUDE.md) tells it how to add and update tasks. When something other than the app changes data through the API, the open pages reload it at once.
 - In `.env`, `TERMINAL_FOLDER` sets the folder it starts in and `TERMINAL_COMMAND` what it runs (empty for just the shell).
 - **Send to agent**: a task's panel (and its row, beside the timer) has a button that starts a claude chat on that task, in the terminal. A pop-up asks for the prompt: what the agent should do, and where it should wait for you ("build a fix, test it, and wait for my approval before committing"). It's kept as a note called _Starting prompt_ on the task (a note called _Initial prompt_ counts too), and the agent does what it says. A task with no such note is planned first: the agent writes a _Plan_ note and waits for your approval. **Plan first** in the pop-up asks for that plan this time even when the note says to go ahead. The chat starts in the project's or client's **work folder** (set in their passport), and sending the task again continues the same chat. An agent only works on tasks marked _An agent can do this_; sending marks it.
 - **Settings → Modules** switches it off: the button goes, and open terminals close.
 
 It needs [node-pty](https://github.com/microsoft/node-pty), which `npm install` sets up (ready-made on macOS and Windows, built on Linux). If that fails, the app still works, and the button explains why the terminal can't run.
+
+## Tools for claude and other AI apps (MCP)
+
+The app has an [MCP](https://modelcontextprotocol.io) server, at **http://127.0.0.1:4310/mcp** while `npm start` runs. MCP is the common way to give an AI app tools of its own, so claude can read and update your tasks without calling the API with `curl`: find and read tasks, clients and My day, add and update tasks, write notes, tick checklist steps, and start and stop timers. It can't delete anything or change the settings.
+
+- **Chats in the app's terminal** have the tools already, for the data of the app they're in: a chat in the dev app works on the dev copy.
+- **claude anywhere else on this computer**: run `claude mcp add --transport http --scope user work-hub http://127.0.0.1:4310/mcp` once. **Settings → App → Connect claude and other AI apps** has this ready to copy, and what Claude Desktop and other apps need.
+- The history, the change log and the server log say who made each change: `claude-agent (task #12)` for claude, `mcp-agent <name>` for another app.
+- **Settings → Modules** switches it off, for the terminal's chats too.
 
 ## The review
 
@@ -116,7 +125,7 @@ The repository is split into three packages (npm "workspaces"), each with its ow
   2. `src/app.ts` lists every step a request goes through.
   3. `src/http/route.ts` defines a route once and gets the Express handler, input validation and OpenAPI docs from it.
   4. `src/routes/` holds the endpoints: one file per resource (tasks, clients, projects, groups, tags). A route only describes the request and the answer, then calls a service.
-  5. `src/services/` holds the rules: what happens when a task changes status, which client a project's task belongs to, and so on. Each function takes the database and plain values, so tests and future tools (an MCP server, an import script) can use the same rules without going through HTTP.
+  5. `src/services/` holds the rules: what happens when a task changes status, which client a project's task belongs to, and so on. Each function takes the database and plain values, so tests and other tools can use the same rules without going through HTTP. The MCP server in `src/mcp/` does: `endpoint.ts` is where AI apps connect, `read-tools.ts` and `write-tools.ts` hold the tools.
   6. `src/db/schema.ts` holds the tables, defined with [Drizzle ORM](https://orm.drizzle.team). `server/drizzle/` holds the SQL migrations generated from it, which the server applies on start.
 - **`web/`**: the browser app, built with [React](https://react.dev) and [Vite](https://vite.dev). [Mantine](https://mantine.dev) provides the components, [React Router](https://reactrouter.com) the pages, and [TanStack Query](https://tanstack.com/query) loads data from the API and keeps it fresh. Start at `src/main.tsx`, then `src/router.tsx`. After that:
   - `src/pages/` has one file per page.
@@ -147,5 +156,7 @@ A migration can also change data, for example to fill a new column. Add the SQL 
 ## Security
 
 There's no login yet, so the server only accepts connections from this computer (`127.0.0.1`) and only answers requests addressed to `localhost`. Don't change `HOST` in `.env` to share it on a network until the app has logins.
+
+The MCP server follows the same rules, and also refuses requests from other web sites open in your browser. Any program on this computer can use it, as it can the API.
 
 The terminal runs commands as you, so it's stricter still. It only opens from this app's own page on this computer, whatever `HOST` says: the connection must come from this computer, be addressed to `localhost`, and come from the app's page (other web sites open in your browser can't connect). The terminal host only answers this server, which proves itself with a secret kept in a file only you can read.

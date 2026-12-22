@@ -5,6 +5,7 @@ import {
   AGENT_USER_AGENT,
   APP_SENDER,
   describeTaskEvent,
+  MCP_AGENT_NAME,
   TASK_EVENT_KINDS,
   type TaskActivityQuerySchema,
   type TaskActivity,
@@ -75,7 +76,11 @@ function selectActivity(db: DbOrTx) {
 /** The condition for TASK_EVENT_MADE_BY: who made a change, from its sender. */
 function madeByIs(madeBy: TaskEventMadeBy): SQL | undefined {
   const isApp = eq(taskEvents.sender, APP_SENDER);
-  const isAgent = like(taskEvents.sender, `${AGENT_USER_AGENT}%`);
+  // The two ways an agent is named (shared isAgentSender), as SQL.
+  const isAgent = or(
+    like(taskEvents.sender, `${AGENT_USER_AGENT}%`),
+    like(taskEvents.sender, `${MCP_AGENT_NAME}%`),
+  )!;
   switch (madeBy) {
     case "app":
       return isApp;
@@ -84,7 +89,7 @@ function madeByIs(madeBy: TaskEventMadeBy): SQL | undefined {
     case "other":
       return or(
         isNull(taskEvents.sender),
-        and(ne(taskEvents.sender, APP_SENDER), sql`not ${isAgent}`),
+        and(ne(taskEvents.sender, APP_SENDER), sql`not (${isAgent})`),
       );
   }
 }

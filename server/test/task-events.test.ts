@@ -278,6 +278,19 @@ describe("GET /api/task-events", () => {
 
     await api().get("/api/task-events?kind=everything").expect(400);
   });
+
+  it("counts an agent that came through the MCP server as an agent", async () => {
+    const task = await createTask();
+    await api()
+      .patch(`/api/tasks/${task.id}`)
+      .set("User-Agent", "mcp-agent cursor (task #1)")
+      .send({ status: "in_progress" })
+      .expect(200);
+    const list = async (madeBy: string) =>
+      (await api().get(`/api/task-events?madeBy=${madeBy}`).expect(200)).body.items;
+    expect(await list("agent")).toMatchObject([{ sender: "mcp-agent cursor (task #1)" }]);
+    expect((await list("other")).map((item: TaskEvent) => item.type)).toEqual(["created"]);
+  });
 });
 
 describe("the server log", () => {

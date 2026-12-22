@@ -172,3 +172,14 @@ export const APP_CLIENT_HEADER = "X-Work-Hub-Client";
  * for which task. The agent guidelines (Settings) ask agents to send it.
  */
 export const AGENT_USER_AGENT = "claude-agent";
+
+/**
+ * The same for an agent that comes through the MCP server and isn't claude, followed by its name:
+ * `mcp-agent cursor (task #72)`. The server writes this itself (server/src/mcp/agent-name.ts).
+ */
+export const MCP_AGENT_NAME = "mcp-agent";
+
+/** Whether a change's sender (as the history and the log name it) is an agent. */
+export function isAgentSender(sender: string | null | undefined): boolean {
+  return [AGENT_USER_AGENT, MCP_AGENT_NAME].some((name) => sender?.startsWith(name));
+}
