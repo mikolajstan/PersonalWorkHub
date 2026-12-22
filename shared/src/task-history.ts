@@ -10,7 +10,7 @@ import {
 import { z } from "zod";
 import { IdQuerySchema, listOf } from "./common";
 import { TaskEventSchema, type TaskEvent } from "./tasks";
-import { AGENT_USER_AGENT } from "./terminal";
+import { isAgentSender } from "./terminal";
 import { formatDuration } from "./time-tracking";
 
 /**
@@ -238,7 +238,7 @@ export const APP_SENDER = "the app";
 /** Which of TASK_EVENT_MADE_BY a change's sender is. Null (unknown) counts as other. */
 export function madeBy(sender: string | null): TaskEventMadeBy {
   if (sender === APP_SENDER) return "app";
-  if (sender?.startsWith(AGENT_USER_AGENT)) return "agent";
+  if (isAgentSender(sender)) return "agent";
   return "other";
 }
 
@@ -265,7 +265,7 @@ export const TaskActivityQuerySchema = z.object({
   }),
   madeBy: z.enum(TASK_EVENT_MADE_BY).optional().meta({
     description:
-      "Only changes made by the app, by an agent (a User-Agent starting with claude-agent), or by anything else (other programs, a browser, the server itself, and changes from before this was recorded).",
+      "Only changes made by the app, by an agent (its name starts with claude-agent or mcp-agent), or by anything else (other programs, a browser, the server itself, and changes from before this was recorded).",
   }),
 });
 export type TaskActivityQuery = z.input<typeof TaskActivityQuerySchema>;

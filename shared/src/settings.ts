@@ -53,6 +53,12 @@ const terminalEnabled = z.boolean().meta({
   example: true,
 });
 
+const mcpEnabled = z.boolean().meta({
+  description:
+    "Whether the MCP server is on: the address where AI apps such as claude reach the Work Hub's tools (see GET /api/mcp). Off, it answers that it's off.",
+  example: true,
+});
+
 /** The longest agent guidelines the app keeps, in characters. */
 export const AGENT_GUIDELINES_MAX = 50_000;
 
@@ -76,6 +82,7 @@ export const SettingsSchema = z
     logRetentionDays,
     backupRetentionDays,
     terminalEnabled,
+    mcpEnabled,
     agentGuidelines,
     agentGuidelinesDefault: z.boolean().meta({
       description: "Whether agentGuidelines is the app's built-in text, not changed yet.",
@@ -96,6 +103,7 @@ export const SettingsUpdateSchema = z
     logRetentionDays: logRetentionDays.optional(),
     backupRetentionDays: backupRetentionDays.optional(),
     terminalEnabled: terminalEnabled.optional(),
+    mcpEnabled: mcpEnabled.optional(),
     agentGuidelines: agentGuidelines.nullable().optional().meta({
       description: "New agent guidelines, in Markdown. null goes back to the app's built-in text.",
     }),

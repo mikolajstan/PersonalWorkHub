@@ -67,6 +67,8 @@ export interface TerminalConfig {
   socketPath: string;
   /** A file with the secret the host asks for, so only this server can talk to it. */
   tokenPath: string;
+  /** The file that points claude in the terminal at the MCP server (terminal/mcp-config.ts). */
+  mcpConfigPath: string;
 }
 
 /** Reads a .env file at the repository root into process.env, if there is one. */
@@ -145,6 +147,8 @@ function terminalConfig(env: NodeJS.ProcessEnv, database: DatabaseName, port: nu
         ? `\\\\.\\pipe\\${name}`
         : path.join(os.tmpdir(), `${name}.sock`),
     tokenPath: path.join(os.tmpdir(), `${name}.token`),
+    // Also one per copy of the app: the dev app's chats must get the dev server's address.
+    mcpConfigPath: path.join(os.tmpdir(), `${name}.mcp.json`),
   };
 }
 

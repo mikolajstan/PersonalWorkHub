@@ -148,6 +148,13 @@
       "when": 1797846000000,
       "tag": "0020_send_to_agent",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1797921531265,
+      "tag": "0021_mcp_server",
+      "breakpoints": true
     }
   ]
 }

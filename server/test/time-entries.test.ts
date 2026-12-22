@@ -218,6 +218,16 @@ describe("time tracking", () => {
     expect(conflict.body.error.message).toContain(`started by claude-agent (task #${task.id})`);
   });
 
+  it("names an agent that came through the MCP server too", async () => {
+    const task = await createTask();
+    const { body } = await api()
+      .post(`/api/tasks/${task.id}/timer`)
+      .set("User-Agent", `mcp-agent cursor (task #${task.id})`)
+      .send({})
+      .expect(201);
+    expect(body.agent).toBe(`mcp-agent cursor (task #${task.id})`);
+  });
+
   it("removes the entries with a task deleted permanently", async () => {
     const task = await createTask();
     await api()

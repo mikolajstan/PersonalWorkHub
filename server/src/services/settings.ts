@@ -38,6 +38,7 @@ export function getSettings(db: DbOrTx): Settings {
     logRetentionDays: row.logRetentionDays,
     backupRetentionDays: row.backupRetentionDays,
     terminalEnabled: row.terminalEnabled,
+    mcpEnabled: row.mcpEnabled,
     agentGuidelines: own ?? DEFAULT_AGENT_GUIDELINES,
     agentGuidelinesDefault: own === null,
     reviewSummaryPrompt: ownSummaryPrompt ?? DEFAULT_REVIEW_SUMMARY_PROMPT,

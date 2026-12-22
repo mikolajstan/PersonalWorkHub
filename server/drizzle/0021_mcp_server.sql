@@ -1,0 +1,1 @@
+ALTER TABLE `settings` ADD `mcp_enabled` integer DEFAULT true NOT NULL;

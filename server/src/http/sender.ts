@@ -1,5 +1,5 @@
 import type { Request, RequestHandler } from "express";
-import { AGENT_USER_AGENT, APP_CLIENT_HEADER, APP_SENDER } from "@workhub/shared";
+import { APP_CLIENT_HEADER, APP_SENDER, isAgentSender } from "@workhub/shared";
 import { runWithSender } from "../lib/log";
 
 /**
@@ -13,7 +13,7 @@ export function sender(req: Request): string {
   if (!agent) return "an unnamed program";
   if (agent.startsWith("Mozilla/")) return "a browser";
   // An agent's whole name, which says which task it works on; another program's first word.
-  const isAgent = agent.startsWith(AGENT_USER_AGENT);
+  const isAgent = isAgentSender(agent);
   const name = isAgent ? agent : agent.split(" ")[0]!;
   const max = isAgent ? 80 : 40;
   return name.length > max ? `${name.slice(0, max - 1)}…` : name;

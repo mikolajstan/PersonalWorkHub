@@ -1,6 +1,6 @@
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
-  AGENT_USER_AGENT,
+  isAgentSender,
   secondsBetween,
   type TimeEntry,
   type TimeEntryCreate,
@@ -38,10 +38,10 @@ export function getTimeEntry(db: DbOrTx, id: number): TimeEntry {
   return requireEntry(db, id);
 }
 
-/** The agent sending this request, by the name in its User-Agent, or null for anyone else. */
+/** The agent sending this request, by the name it goes by, or null for anyone else. */
 function agentName(): string | null {
   const sender = requestSender();
-  return sender?.startsWith(AGENT_USER_AGENT) ? sender : null;
+  return sender && isAgentSender(sender) ? sender : null;
 }
 
 function runningEntry(db: DbOrTx, taskId: number): EntryRow | undefined {

@@ -441,6 +441,34 @@ test("the review summary's request is changed in Settings, and goes back to the 
   expect(errors).toEqual([]);
 });
 
+test("Settings says how to connect claude, while the MCP server is on", async ({
+  page,
+  baseURL,
+}) => {
+  const errors = watchForErrors(page);
+  await page.goto("/settings?tab=app");
+  const card = page.getByTestId("mcp-card");
+  const command = `claude mcp add --transport http --scope user work-hub ${baseURL}/mcp`;
+  await expect(card.getByText(command)).toBeVisible();
+
+  const module = page.getByLabel("MCP server for claude");
+  try {
+    // click, not check(): the switch moves a moment after the click, once the change is on its way.
+    await module.click();
+    await expect(module).not.toBeChecked();
+    await expect(card.getByText("It's switched off")).toBeVisible();
+    await expect(card.getByText(command)).toHaveCount(0);
+
+    await module.click();
+    await expect(module).toBeChecked();
+    await expect(card.getByText(command)).toBeVisible();
+  } finally {
+    // The later tests get it on, also when this one fails half way.
+    await page.request.patch("/api/settings", { data: { mcpEnabled: true } });
+  }
+  expect(errors).toEqual([]);
+});
+
 test("the morning summary shows once a day", async ({ page }) => {
   const errors = watchForErrors(page);
   const response = await page.request.post("/api/tasks", {

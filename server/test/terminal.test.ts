@@ -2,8 +2,11 @@ import {
   chmodSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
+  readFileSync,
   realpathSync,
   rmSync,
+  statSync,
   symlinkSync,
   utimesSync,
   writeFileSync,
@@ -22,6 +25,7 @@ import { openDatabase } from "../src/db";
 import { agentPrompt } from "../src/terminal/agent-prompt";
 import { claudeChatsDir, listClaudeChats } from "../src/terminal/chats";
 import { resolveFolder, shellArg } from "../src/terminal/folders";
+import { writeMcpConfig } from "../src/terminal/mcp-config";
 import { attachTerminalSocket, checkTerminalRequest } from "../src/terminal/socket";
 import { createTestApp } from "./helpers";
 
@@ -108,7 +112,8 @@ describe("GET /api/terminal and the module switch", () => {
 });
 
 describe("the first message of a task sent to an agent", () => {
-  const prompt = (resumed = false, plan = false) => agentPrompt({ taskId: 42, resumed, plan });
+  const prompt = (resumed = false, plan = false, tools = false) =>
+    agentPrompt({ taskId: 42, resumed, plan, tools });
 
   it("names the task, where its instructions are, and how to load the guidelines", () => {
     const text = prompt();
@@ -149,10 +154,60 @@ describe("the first message of a task sent to an agent", () => {
     expect(prompt()).not.toContain("this time I want your plan first");
   });
 
+  it("says to use the Work Hub tools when the chat has them, the API only if they fail", () => {
+    const text = prompt(false, false, true);
+    expect(text).toContain("the MCP server work-hub");
+    expect(text).toContain("get_guidelines");
+    expect(text).toContain("get_task");
+    expect(text).toContain("If they don't answer, use the API at $WORKHUB_API_URL instead");
+    expect(text).toContain("openapi.json");
+    expect(text).toContain("claude-agent (task #42)");
+    expect(text).not.toContain("work-hub-task skill");
+    expect(text).not.toContain("$WORKHUB_API_URL/tasks/42");
+    // The rest is the same with and without them.
+    for (const resumed of [false, true]) {
+      for (const plan of [false, true]) {
+        const [with_, without] = [prompt(resumed, plan, true), prompt(resumed, plan)];
+        const after = (value: string) => value.slice(value.indexOf("What I want done"));
+        expect(after(with_)).toBe(after(without));
+      }
+    }
+    expect(prompt()).not.toContain("MCP");
+  });
+
   it("is one line, so it can be typed into a shell", () => {
     for (const resumed of [false, true]) {
-      for (const plan of [false, true]) expect(prompt(resumed, plan)).not.toMatch(/[\r\n]/);
+      for (const plan of [false, true]) {
+        for (const tools of [false, true]) {
+          expect(prompt(resumed, plan, tools)).not.toMatch(/[\r\n]/);
+        }
+      }
     }
+  });
+});
+
+describe("the MCP server's file for claude in the terminal", () => {
+  const url = "http://127.0.0.1:4310/mcp";
+
+  it("names the server and its address, replacing a file that is there", () => {
+    const file = path.join(tempDir(), "app.mcp.json");
+    writeFileSync(file, "someone else's", { mode: 0o666 });
+    expect(writeMcpConfig(file, url)).toBe(file);
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({
+      mcpServers: { "work-hub": { type: "http", url } },
+    });
+    // A new file renamed over the old one, readable by you only (Windows has no such modes).
+    expect(readdirSync(path.dirname(file))).toEqual(["app.mcp.json"]);
+    if (process.platform !== "win32") expect(statSync(file).mode & 0o777).toBe(0o600);
+  });
+
+  it("gives null when it can't be written, and leaves no temporary file", () => {
+    const dir = tempDir();
+    expect(writeMcpConfig(path.join(dir, "missing", "app.mcp.json"), url)).toBeNull();
+    // A folder in the way, so the rename over it fails.
+    mkdirSync(path.join(dir, "app.mcp.json"));
+    expect(writeMcpConfig(path.join(dir, "app.mcp.json"), url)).toBeNull();
+    expect(readdirSync(dir)).toEqual(["app.mcp.json"]);
   });
 });
 
@@ -317,6 +372,7 @@ describe.skipIf(process.platform === "win32")("terminals over the WebSocket", ()
       folder: dir,
       socketPath: path.join(dir, "host.sock"),
       tokenPath: path.join(dir, "host.token"),
+      mcpConfigPath: path.join(dir, "host.mcp.json"),
     };
     const { db, sqlite } = openDatabase(":memory:");
     const terminal = createTerminalManager(config);
@@ -351,6 +407,14 @@ describe.skipIf(process.platform === "win32")("terminals over the WebSocket", ()
     return { ws, messages, waitFor };
   }
 
+  /** A stand-in for claude, which prints where it runs and what it was started with. */
+  function fakeClaude(dir: string) {
+    const file = path.join(dir, "claude");
+    writeFileSync(file, '#!/bin/sh\necho "in:$(pwd)"\necho "args:$*"\n');
+    chmodSync(file, 0o755);
+    return file;
+  }
+
   const output = (messages: TerminalServerMessage[], id: string) =>
     messages.map((m) => (m.type === "output" && m.sessionId === id ? m.data : "")).join("");
 
@@ -372,6 +436,8 @@ describe.skipIf(process.platform === "win32")("terminals over the WebSocket", ()
     await vi.waitFor(() => expect(output(page.messages, sessionId)).toContain("ready-42"), {
       timeout: 10_000,
     });
+    // The command isn't claude, so it's typed as it is.
+    expect(output(page.messages, sessionId)).not.toContain("--mcp-config");
     page.ws.send(JSON.stringify({ type: "input", sessionId, data: "echo typed-$((6*7))\r" }));
     await vi.waitFor(() => expect(output(page.messages, sessionId)).toContain("typed-42"), {
       timeout: 10_000,
@@ -404,14 +470,9 @@ describe.skipIf(process.platform === "win32")("terminals over the WebSocket", ()
     const extra = path.join(dir, "it's shared");
     mkdirSync(project);
     mkdirSync(extra);
-    // A stand-in for claude, which prints what it was started with and where.
-    const bin = path.join(dir, "bin");
-    mkdirSync(bin);
-    writeFileSync(path.join(bin, "claude"), '#!/bin/sh\necho "in:$(pwd)"\necho "args:$*"\n');
-    chmodSync(path.join(bin, "claude"), 0o755);
     const config = loadConfig({
       DATABASE_PATH: ":memory:",
-      TERMINAL_COMMAND: path.join(bin, "claude"),
+      TERMINAL_COMMAND: fakeClaude(dir),
     });
     const server = await startServer(dir, config);
     cleanups.push(server.stop);
@@ -452,8 +513,10 @@ describe.skipIf(process.platform === "win32")("terminals over the WebSocket", ()
       () => {
         const text = output(page.messages, sessionId);
         expect(text).toContain(`in:${project}`);
+        // The MCP server's file is the last option: it takes every word after it.
+        const file = server.config.terminal.mcpConfigPath;
         expect(text).toContain(
-          `args:--session-id ${session!.chatId} --add-dir ${extra} --model haiku`,
+          `args:--session-id ${session!.chatId} --add-dir ${extra} --model haiku --mcp-config ${file}\r\n`,
         );
       },
       { timeout: 10_000 },
@@ -472,14 +535,9 @@ describe.skipIf(process.platform === "win32")("terminals over the WebSocket", ()
     const projectFolder = path.join(dir, "project");
     mkdirSync(clientFolder);
     mkdirSync(projectFolder);
-    // A stand-in for claude, which prints where it runs and what it was started with.
-    const bin = path.join(dir, "bin");
-    mkdirSync(bin);
-    writeFileSync(path.join(bin, "claude"), '#!/bin/sh\necho "in:$(pwd)"\necho "args:$*"\n');
-    chmodSync(path.join(bin, "claude"), 0o755);
     const config = loadConfig({
       DATABASE_PATH: ":memory:",
-      TERMINAL_COMMAND: path.join(bin, "claude"),
+      TERMINAL_COMMAND: fakeClaude(dir),
     });
     const server = await startServer(dir, config);
     cleanups.push(server.stop);
@@ -520,8 +578,11 @@ describe.skipIf(process.platform === "win32")("terminals over the WebSocket", ()
         const text = output(page.messages, first.sessionId);
         expect(text).toContain(`in:${clientFolder}`);
         expect(text).toMatch(/args:--session-id [\w-]+ Work on Work Hub task #\d+\./);
-        expect(text).toContain(`--add-dir ${projectFolder} --model sonnet`);
+        expect(text).toContain(
+          `--add-dir ${projectFolder} --model sonnet --mcp-config ${config.terminal.mcpConfigPath}\r\n`,
+        );
         expect(text).toContain('"Starting prompt" or "Initial prompt"');
+        expect(text).toContain("get_task");
       },
       { timeout: 10_000 },
     );
@@ -550,6 +611,8 @@ describe.skipIf(process.platform === "win32")("terminals over the WebSocket", ()
         expect(text).toContain(`in:${clientFolder}`);
         expect(text).toContain(`args:--resume ${chatId.chatId} Continue working on Work Hub task`);
         expect(text).toContain("If that changed since you last read it");
+        // A resumed chat gets the MCP server too.
+        expect(text).toContain(`--mcp-config ${config.terminal.mcpConfigPath}\r\n`);
       },
       { timeout: 10_000 },
     );
@@ -558,6 +621,8 @@ describe.skipIf(process.platform === "win32")("terminals over the WebSocket", ()
       timeout: 5_000,
     });
 
+    // With the MCP server switched off, a chat starts without it, and is told to use the API.
+    await api.patch("/api/settings").send({ mcpEnabled: false }).expect(200);
     // A new chat instead starts in the project's folder, and becomes the task's chat.
     page.messages.length = 0;
     open({ taskId: task.id, newChat: true, plan: true });
@@ -570,6 +635,9 @@ describe.skipIf(process.platform === "win32")("terminals over the WebSocket", ()
         expect(text).toContain(`in:${projectFolder}`);
         // Sent with plan: the agent is told to plan first, not to do what the note says.
         expect(text).toContain("this time I want your plan first");
+        expect(text).toContain("work-hub-task skill");
+        expect(text).not.toContain("--mcp-config");
+        expect(text).not.toContain("--strict-mcp-config");
       },
       { timeout: 10_000 },
     );
@@ -580,6 +648,57 @@ describe.skipIf(process.platform === "win32")("terminals over the WebSocket", ()
     await vi.waitFor(() => expect(server.terminal.status(true).running).toBe(0), {
       timeout: 5_000,
     });
+  }, 40_000);
+
+  it("never leaves a dev chat to the MCP servers of your own claude settings", async () => {
+    vi.stubEnv("WORKHUB_TERMINAL_IDLE_MS", "1500");
+    cleanups.push(() => void vi.unstubAllEnvs());
+    const dir = tempDir();
+    const config = loadConfig({
+      npm_lifecycle_event: "dev",
+      DATABASE_PATH: ":memory:",
+      DEV_DATABASE_PATH: ":memory:",
+      TERMINAL_COMMAND: fakeClaude(dir),
+    });
+    const server = await startServer(dir, config);
+    cleanups.push(server.stop);
+    const page = await connect(server.port);
+    cleanups.push(() => void page.ws.close());
+    const api = request(server.app);
+    const task = (await api.post("/api/tasks").send({ title: "Fix it", agentAllowed: true })).body;
+    /** Sends the task to a new chat, and gives what claude was started with. */
+    const started = async () => {
+      page.messages.length = 0;
+      page.ws.send(
+        JSON.stringify({ type: "open", cols: 300, rows: 24, taskId: task.id, newChat: true }),
+      );
+      const { sessionId } = await page.waitFor(
+        (m): m is Extract<TerminalServerMessage, { type: "opened" }> => m.type === "opened",
+      );
+      await vi.waitFor(() => expect(output(page.messages, sessionId)).toMatch(/args:.*\r\n/), {
+        timeout: 10_000,
+      });
+      const text = output(page.messages, sessionId);
+      page.ws.send(JSON.stringify({ type: "close", sessionId }));
+      await vi.waitFor(() => expect(server.terminal.status(true).running).toBe(0), {
+        timeout: 5_000,
+      });
+      return text;
+    };
+
+    // Switched off: still given the dev server, which says so, but not told about tools.
+    await api.patch("/api/settings").send({ mcpEnabled: false }).expect(200);
+    const off = await started();
+    expect(off).toContain(`--mcp-config ${config.terminal.mcpConfigPath}\r\n`);
+    expect(off).toContain("work-hub-task skill");
+
+    // The file can't be written: no server at all.
+    await api.patch("/api/settings").send({ mcpEnabled: true }).expect(200);
+    config.terminal.mcpConfigPath = path.join(dir, "missing", "app.mcp.json");
+    const unwritable = await started();
+    expect(unwritable).toContain(" --strict-mcp-config\r\n");
+    expect(unwritable).not.toContain("--mcp-config");
+    expect(unwritable).toContain("work-hub-task skill");
   }, 40_000);
 
   it("refuses a page from another site", async () => {

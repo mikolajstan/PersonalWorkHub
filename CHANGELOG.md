@@ -10,6 +10,26 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 1.6.1 (2026-12-22)
+
+### Fixed
+
+- A test of the backups failed now and then, when a second passed between two readings of the clock. Nothing in the app changed.
+
+## 1.6.0 (2026-12-22)
+
+### Added
+
+- **An MCP server, so claude has tools for your tasks** instead of `curl` calls: read a task with its client's and project's guidelines in one go, find tasks, clients and My day, add and update tasks, write notes, tick checklist steps, start and stop timers. Other AI apps can use it too. It's part of the app, at `http://127.0.0.1:4310/mcp`, and can't delete anything or change the settings.
+- **Chats in the app's terminal have the tools by themselves**, new and resumed ones, for the data of the app they're in. Send to agent tells the agent to use them.
+- **Connect claude and other AI apps**, a card in Settings (App tab): the command for claude in any other terminal, the config for Claude Desktop and the address for other apps, ready to copy. **Modules** has a switch for the MCP server (on at first; migration 0021).
+- **In the API:** `mcpEnabled` in `GET` and `PATCH /api/settings`, and `GET /api/mcp`.
+
+### Changed
+
+- **The built-in agent guidelines use the tools**, with the API as the way without them, and have a new part, _What to hand to Haiku_: the agent gives Work Hub updates, commits, pushes and pull requests to a Haiku subagent, and reads the task itself. If you changed the guidelines in Settings, yours stay as they are: copy the parts you want, or go back to the built-in text.
+- Changes made by another AI app through the MCP server count as an agent's in the change log and in time entries, named `mcp-agent` and the app's name.
+
 ## 1.5.0 (2026-12-21)
 
 ### Added

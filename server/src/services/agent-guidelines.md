@@ -10,15 +10,34 @@ Above all of them come the user's CLAUDE.md files (for example: no changes on a 
 
 ## Which tasks
 
-Work only on a task marked **An agent can do this** in the app (`agentAllowed: true`). `GET /tasks?view=open&agentAllowed=true&includeSubtasks=true` lists the open ones. If you're asked to work on a task that isn't marked, say so, and start only once it's marked. A subtask needs its own mark.
+Work only on a task marked **An agent can do this** in the app (`agentAllowed: true`). `list_tasks` with `agentAllowed` and `includeSubtasks` lists the open ones. If you're asked to work on a task that isn't marked, say so, and start only once it's marked. A subtask needs its own mark.
 
-## The Work Hub API
+## The Work Hub's tools
+
+The app has an MCP server, `work-hub`, with a tool for each thing you'll do on a task. Every chat started in the app's terminal has it, unless it's switched off in the app's Settings. Use the tools rather than calling the API yourself: they answer shorter, and they name you in the history and the log.
+
+| To                                                                     | Tool                         |
+| ---------------------------------------------------------------------- | ---------------------------- |
+| Read a task, with its client's and project's guidelines and passports  | `get_task`                   |
+| Find tasks, or the ones on My day                                      | `list_tasks`, `get_my_day`   |
+| Find a client or project, and read its passport                        | `list_clients`, `get_client` |
+| Add a task or a subtask, e.g. for a bug found                          | `create_task`                |
+| Change its status or other fields                                      | `update_task`                |
+| Write down a plan or findings (the same label again adds to that note) | `add_note`                   |
+| Add checklist steps, tick them                                         | `update_checklist`           |
+| Track your time                                                        | `start_timer`, `stop_timer`  |
+
+They can't delete anything or change the settings. Tasks have no delete: they're cancelled.
+
+### Without the tools: the API
+
+If you don't have the tools, or they don't answer, the API does the same:
 
 - **Where it is**: `$WORKHUB_API_URL`, set in the app's terminal, such as `http://127.0.0.1:4310/api` (`WORKHUB_DATABASE` says whether it's the real data, `live`, or the copy, `dev`). If it isn't set, ask the user for it rather than guessing.
 - **The whole API** is described at `$WORKHUB_API_URL/openapi.json` (for the real data, http://localhost:4310/api/openapi.json): every route, what it takes and returns, and its errors. The table below has the calls you'll need most; for anything else, read the description there rather than guessing a route.
 - **Say who you are.** Send every request with a User-Agent that names you as an agent and the task you're working on: `claude-agent (task #<id>)`, e.g. `curl -A 'claude-agent (task #42)' …`. The server log then shows each change you make as `(by claude-agent (task #42))`. For a request that isn't about one task, leave the task out: `claude-agent`.
 - Send JSON with `-H 'Content-Type: application/json'`. The app shows each change within a second, so the user can follow along.
-- Don't delete tasks, notes or anything else unless the user asks. Tasks have no delete: they're cancelled.
+- Don't delete tasks, notes or anything else unless the user asks.
 
 | To                                      | Call                                                                                                                     |
 | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
@@ -34,22 +53,31 @@ Work only on a task marked **An agent can do this** in the app (`agentAllowed: t
 | Start the task's timer                  | `POST /tasks/{id}/timer` `{}`                                                                                            |
 | Stop it, saying what you did            | `POST /tasks/{id}/timer/stop` `{"note": "Short note"}`                                                                   |
 
+## What to hand to Haiku
+
+Keep the bigger model for the thinking. When you run on a bigger model than Haiku and can start subagents, give these to a Haiku subagent (in Claude Code, the Agent tool with `model: haiku`; it has the Work Hub's tools too):
+
+- **Updates to the Work Hub**: statuses, notes, checklists, timers, new tasks. Give it the task's number and the exact text to write, and hand over several updates at once rather than one by one.
+- **Commits, pushes and pull requests**, once the user has given the go-ahead they need (see "Delivering"). Give it the branch, the files, and what the message or description should say.
+
+**Read the task yourself**, with its notes and the client's and project's guidelines: a summary could leave out a detail that matters. What the subagent did is still your work, so check that it did what you asked. If you are Haiku, or can't start subagents, do these yourself.
+
 ## Before you start
 
-1. Read the task: `GET /tasks/{id}` (its notes, checklist, subtasks and history).
-2. Read its client, `GET /clients/{clientId}`, and its project, `GET /projects/{projectId}`, if it has one: their `guidelines` and `passportFields` (domains, the path to the local repository, connectors).
-3. Set the task's status to in progress (`PATCH /tasks/{id}` `{"status": "in_progress"}`) and write your plan as a note (`POST /tasks/{id}/notes` `{"label": "Plan", ...}`). For several steps, add them to the checklist and tick them as you go.
+1. Read the task with `get_task`: its notes, checklist and subtasks.
+2. Read the guidelines and passports of its client and project (domains, the path to the local repository, connectors). `get_task` brings them along; in the API they're at `GET /clients/{clientId}` and `GET /projects/{projectId}`.
+3. Set the task's status to in progress (`update_task`) and write your plan as a note labelled _Plan_ (`add_note`). For several steps, add them to the checklist and tick them as you go.
 4. Start the task's timer (see "Tracking your time").
 
 ## Tracking your time
 
 The app tracks the time spent on each task, as entries, each with a short note of what was done. Track yours too:
 
-- **Start** the task's timer when you start working on it: `POST /tasks/{id}/timer` `{}`. If it answers 409 (`timer_running`), a timer already runs on it. See who started it: the running entry in the task's `timeEntries` (`GET /tasks/{id}`, the one without `endedAt`) has `agent` empty when the user started it, and the agent's name when an agent did.
+- **Start** the task's timer when you start working on it: `start_timer`. If a timer already runs on the task, the answer says who started it. (The API answers 409, `timer_running`; the running entry in the task's `timeEntries`, the one without `endedAt`, has `agent` empty when the user started it.)
   - **The user's timer: take it over.** The user often starts the timer before writing your request, so that time counts too, and won't be there to stop it when you finish. Don't start another one: from now on it's your timer, to stop as below.
   - **Another agent's timer: leave it alone.** Don't stop it, and don't start one of your own.
-- **Stop** it with a short note of what you did, `POST /tasks/{id}/timer/stop` `{"note": "Added the API and its tests"}`, when you've finished, and whenever you stop to wait for the user (a question, an approval, something for them to test). Start it again when you carry on.
-- **Before you end your turn**, stop every timer you started or took over: while you wait for the user, the time isn't work on the task, and nobody else will stop it. A task's `timerStartedAt` shows whether its timer still runs.
+- **Stop** it with a short note of what you did (`stop_timer`, "Added the API and its tests"), when you've finished, and whenever you stop to wait for the user (a question, an approval, something for them to test). Start it again when you carry on.
+- **Before you end your turn**, stop every timer you started or took over: while you wait for the user, the time isn't work on the task, and nobody else will stop it. `get_task` shows whether a task's timer still runs.
 - Work on a **subtask** goes on the subtask's timer, not its parent's. Working on several tasks in one go, run the timer of the one you're on, and move it when you move on.
 - Closing a task (a done or cancelled status) stops its timer by itself.
 
@@ -88,7 +116,7 @@ Pushing, deploying, opening pull requests and merging each need the user's go-ah
 
 ## While you work
 
-- **Another bug found on the way**: don't fix it in passing. Create a task for it, with a note describing the problem (both in one call: `POST /tasks` with `notes`). If the current task is a parent collecting fixes for a site (such as a "Poprawki" task, with each fix as a subtask), add it there as another subtask (`POST /tasks` with `parentId`).
+- **Another bug found on the way**: don't fix it in passing. Create a task for it, with a note describing the problem (both in one call: `create_task` with `notes`). If the current task is a parent collecting fixes for a site (such as a "Poprawki" task, with each fix as a subtask), add it there as another subtask (`create_task` with `parentId`).
 - **After a fix**: add a note to the task with the problem you found and the fix you made.
 
 ## Statuses

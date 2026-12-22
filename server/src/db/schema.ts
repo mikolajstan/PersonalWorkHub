@@ -455,6 +455,8 @@ export const settings = sqliteTable(
       .notNull()
       .default(DEFAULT_BACKUP_RETENTION_DAYS),
     terminalEnabled: integer("terminal_enabled", { mode: "boolean" }).notNull().default(true),
+    /** Whether the MCP server answers at /mcp. */
+    mcpEnabled: integer("mcp_enabled", { mode: "boolean" }).notNull().default(true),
     /** How agents work on a task (Markdown). null: the built-in text, agent-guidelines.md. */
     agentGuidelines: text("agent_guidelines"),
     /** What the review's "Summarize with agent" asks (plain text). null: the built-in request. */
