@@ -1,0 +1,98 @@
+/* The command bar's own measures. The field's look is the component's (components/liquid-glass). */
+
+/* Light enough to leave something to bend, and not blurred (the Liquid Glass look blurs other
+   pop-ups' overlays). */
+:root .overlay.overlay {
+  backdrop-filter: none;
+}
+
+/* Near the top, 16px from a narrow window's edges. */
+.inner {
+  padding: 12vh 16px 0;
+}
+
+/* Only a place for the field: no sheet behind it, and nothing cut off, as the droplets' shadows
+   and the results reach past it. !important, as the look's rules for pop-ups are very specific. */
+.content {
+  flex: 0 1 640px;
+  max-height: none;
+  overflow: visible;
+  background: transparent !important;
+  backdrop-filter: none !important;
+  border: 0 !important;
+  border-radius: 0;
+  box-shadow: none !important;
+}
+
+.bar {
+  position: relative;
+}
+
+/* The component's own width is a fixed one. */
+.bar > div:first-child {
+  width: 100%;
+}
+
+/* Closed tasks: the icon and the title are dimmed. The second line, quieter already, stays as it
+   is, to be read easily (it says Done or Cancelled). */
+.bar [data-glass-item]:has([data-closed]) > span:first-child,
+.bar [data-glass-item]:has([data-closed]) span > span:first-child {
+  opacity: 0.6;
+}
+
+/* Dark: the colour of the look's other pop-ups rather than the component's black. The glass reads
+   --glass-tint; without WebGL2 the field and its round buttons are plain ones. */
+:root[data-mantine-color-scheme="dark"] .bar {
+  --glass-tint: var(--mantine-color-body);
+}
+
+:root[data-mantine-color-scheme="dark"]
+  .bar
+  :is([data-glass-host]:not([data-glass-ready]), [data-glass-fallback]) {
+  background-color: var(--mantine-color-body);
+}
+
+/* Under the droplets, one caption each: as wide as a droplet, the same distance apart. */
+.captions {
+  display: none;
+  position: absolute;
+  top: 56px;
+  right: 0;
+  gap: 8px;
+  pointer-events: none;
+}
+
+/* Only while all four droplets are out: a narrow window has fewer. They're out when they're no
+   longer hidden from screen readers. */
+.bar:has([data-glass-drop] ~ [data-glass-drop] ~ [data-glass-drop] ~ [data-glass-drop]):has(
+    [data-glass-drop]:not([aria-hidden])
+  )
+  .captions {
+  display: flex;
+  /* Once the droplets have landed. */
+  animation: appear 0.2s ease-out 0.35s backwards;
+}
+
+.caption {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 48px;
+}
+
+.caption > span {
+  padding: 2px 4px;
+  border-radius: 8px;
+  background: var(--mantine-color-body);
+  color: var(--mantine-color-text);
+  font-size: 11px;
+  line-height: 14px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}

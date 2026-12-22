@@ -32,6 +32,54 @@ How a release is made:
 - **_Expand all_ and _Collapse all_ are buttons**, no longer links in plain text.
 - **The fields of a new note have more room**, and the label says which names _Send to agent_ takes its prompt from.
 
+## 1.9.0 (2026-12-22)
+
+### Added
+
+- **Keys that fold and unfold the open task's sections.** Hold `Option+D` (`Alt+D` on Windows and Linux) and press `↓` to unfold Details, `↑` to fold it or `→` to switch it. `S`, `C`, `N`, `T` and `H` do the same for Subtasks, Checklist, Notes, Time and History. You can also let go first and press the arrow within a second. It's `Option` because macOS keeps `Ctrl` with the arrows; other keys can be given in Settings.
+
+## 1.8.1 (2026-12-22)
+
+### Changed
+
+- The search bar's four keys (tasks, clients, projects, pages) are `Ctrl+1` to `Ctrl+4` on a Mac too, since browsers keep `Cmd+1` to `Cmd+9` for their tabs, and can be changed in Settings.
+- The keys in Settings and in the list of shortcuts now all have the same size, font and spacing.
+
+## 1.8.0 (2026-12-22)
+
+After updating, run `npm install`: the search bar needs new packages (`@ui-sdk/core` and `@ui-sdk/react`).
+
+### Added
+
+- **A new search bar.** The Liquid Glass GlassSearch component: a glass field, with tasks, clients, projects and pages as droplets beside it. `Cmd+1` to `Cmd+4` (`Ctrl+1` to `Ctrl+4`) look in one of the four alone. Open tasks are listed before closed ones.
+- **Shortcuts that go to a page.** `Ctrl+Shift+T` goes to Tasks and `Ctrl+Shift+C` to Clients, from a text field too; it's the `Ctrl` key on a Mac as well. My day, Dashboard, Review and Settings can be given keys in Settings (they have none at first). They do nothing while the New task panel is open. Outside a Mac, browsers keep `Ctrl+Shift+T` for themselves, so give Tasks other keys there.
+
+### Changed
+
+- The search bar (the command bar until now) opens with `Cmd+/` (`Ctrl+/`) instead of `Cmd+K`.
+- What you opened lately now shows after picking a kind (`Cmd+1` for tasks, `Cmd+2` for clients, `Cmd+3` for projects), rather than at once.
+- `@mantine/spotlight` is no longer used.
+
+## 1.7.1 (2026-12-22)
+
+### Fixed
+
+- `Escape` now leaves the search box on the Tasks page and keeps its text, so shortcuts such as `Shift+T` work again without the mouse, and the down arrow goes from the search to the first task.
+
+## 1.7.0 (2026-12-22)
+
+After updating, run `npm install`: the command bar needs a new package (`@mantine/spotlight`).
+
+### Added
+
+- **A command bar.** `Cmd+K` (`Ctrl+K` on Windows and Linux), or the magnifying glass in the top bar, opens a box that goes to any task, client, project or page. It finds tasks the way the Tasks page's search does, done and cancelled ones included, and clients and projects by any part of their name, with or without Polish letters ("lodz" finds "Łódź"). Before you type, it lists what you opened lately, a few actions (new task, open the terminal, switch to light or dark) and the pages. With a text typed, it can also start a new task with that title, or show all matches on the Tasks page.
+- **Keyboard shortcuts.** `Shift+T` opens a new task, as the page's own button would. `/` goes to the search on the Tasks page. The up and down arrows highlight tasks in a list, and `Enter` opens the highlighted one; with a task open beside the list, the panel follows the arrows. On the highlighted task, or else the open one, `Shift+C` changes the status, `Shift+S` starts or stops the timer, and `Shift+M` puts it on My day or takes it off. `Shift+/` shows them all, and `Escape` closes a panel or pop-up. They do nothing while you type in a field or in the terminal, except for `Cmd` and `Ctrl` combinations, which work in fields too.
+- **Your own keys.** Settings (App tab, _Keyboard shortcuts_) changes the keys of each shortcut, or switches it off. They're kept in this browser, like the look, so each computer has its own.
+
+### Changed
+
+- A row picked up with the keyboard to reorder the list is picked up with `Space` only. `Enter` used to do it too, and now opens the task.
+
 ## 1.6.1 (2026-12-22)
 
 ### Fixed

@@ -1,0 +1,39 @@
+/* One look for every key, in Settings and in the list of shortcuts. */
+.keys {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  height: 24px;
+  min-width: 24px;
+  padding: 0 7px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: 6px;
+  background: var(--mantine-color-default);
+  color: var(--mantine-color-text);
+  font-family: var(--mantine-font-family);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* No keys: "Off" or "Not set". */
+.chip[data-state="none"] {
+  /* Of the text's colour: the usual border is too faint to show its dashes on dark glass. */
+  border: 1px dashed color-mix(in srgb, var(--mantine-color-dimmed) 55%, transparent);
+  background: transparent;
+  color: var(--mantine-color-dimmed);
+  font-weight: 400;
+}
+
+.chip[data-state="recording"] {
+  border-color: transparent;
+  background: var(--mantine-primary-color-light);
+  color: var(--mantine-primary-color-light-color);
+}

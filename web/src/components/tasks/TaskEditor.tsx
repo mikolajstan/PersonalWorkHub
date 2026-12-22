@@ -120,6 +120,7 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
     <Stack gap="lg">
       <QuickLinks task={task} />
       <FoldSection
+        section="details"
         title="Details"
         open={folds.details}
         onToggle={() => toggle("details")}
@@ -179,6 +180,7 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
 
       {task.parentId === null && (
         <FoldSection
+          section="subtasks"
           title={`Subtasks ${progress(subtasksLeft(task.subtaskProgress))}`}
           open={folds.subtasks}
           onToggle={() => toggle("subtasks")}
@@ -225,6 +227,7 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
       )}
 
       <FoldSection
+        section="checklist"
         title={`Checklist ${progress(task.checklistProgress)}`}
         open={folds.checklist}
         onToggle={() => toggle("checklist")}
@@ -233,6 +236,7 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
       </FoldSection>
 
       <FoldSection
+        section="notes"
         title="Notes"
         open={folds.notes}
         onToggle={() => toggle("notes")}
@@ -250,7 +254,10 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
       </FoldSection>
 
       <FoldSection
+        section="time"
         title="Time"
+        // A closed task has no timer to start.
+        unfoldFor={!closed || task.timerStartedAt !== null ? "timer" : undefined}
         open={folds.time}
         onToggle={() => toggle("time")}
         action={<ExpandAllButton expanded={expandTime} onChange={setExpandTime} />}
@@ -260,7 +267,12 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
         </ExpandAllContext.Provider>
       </FoldSection>
 
-      <FoldSection title="History" open={folds.history} onToggle={() => toggle("history")}>
+      <FoldSection
+        section="history"
+        title="History"
+        open={folds.history}
+        onToggle={() => toggle("history")}
+      >
         <TaskHistory events={task.events} />
       </FoldSection>
 

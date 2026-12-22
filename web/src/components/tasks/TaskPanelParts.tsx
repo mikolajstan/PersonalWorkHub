@@ -162,13 +162,17 @@ export function DetailsSummary({ task, onOpen }: { task: TaskDetail; onOpen: () 
 
 /** A section of the task panel whose content folds away under its title. */
 export function FoldSection({
+  section,
   title,
   open,
   onToggle,
   action,
   folded,
+  unfoldFor,
   children,
 }: {
+  /** Names the section for the shortcuts that fold it (shortcuts/foldKeys.ts). */
+  section: string;
   title: string;
   open: boolean;
   onToggle: () => void;
@@ -176,12 +180,19 @@ export function FoldSection({
   action?: ReactNode;
   /** Shown under the title while the section is folded, e.g. a summary of its fields. */
   folded?: ReactNode;
+  /** The shortcut whose button is inside, which unfolds the section to press it. */
+  unfoldFor?: "timer";
   children: ReactNode;
 }) {
   return (
-    <div>
+    <div data-section={section}>
       <Group justify="space-between" wrap="nowrap" mb={open || folded ? "xs" : 0}>
-        <UnstyledButton onClick={onToggle} aria-expanded={open}>
+        <UnstyledButton
+          onClick={onToggle}
+          aria-expanded={open}
+          data-fold-title
+          data-unfold={unfoldFor}
+        >
           <Group gap={6} wrap="nowrap">
             <IconChevronRight size={16} className={classes.chevron} data-open={open || undefined} />
             <Text fw={700} size="md">

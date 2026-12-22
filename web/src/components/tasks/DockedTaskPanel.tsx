@@ -58,6 +58,7 @@ export function DockedTaskPanel({ docked }: { docked: boolean }) {
       // A closed panel is off screen: keep Tab and screen readers out of it.
       inert={!open}
       aria-label="Task panel"
+      data-task-panel
       onTransitionEnd={(event) => {
         if (event.target === event.currentTarget && !open) setShown(null);
       }}

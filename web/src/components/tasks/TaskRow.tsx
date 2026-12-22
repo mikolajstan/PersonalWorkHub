@@ -235,6 +235,9 @@ export function TaskRow({
   return (
     <div>
       <Box
+        // Focusable by the arrow keys; a row that can be dragged takes Tab as well.
+        tabIndex={-1}
+        data-task-row={task.id}
         {...drag?.props}
         ref={drag?.ref}
         className={classes.row}
@@ -288,6 +291,7 @@ export function TaskRow({
           </Tooltip>
 
           <UnstyledButton
+            data-task-title
             onClick={() => openTask(task.id, { backTo: openedFrom })}
             style={{ flex: 1, minWidth: 0 }}
             pt={nested ? 0 : 2}
