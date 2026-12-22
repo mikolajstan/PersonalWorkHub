@@ -10,6 +10,12 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 1.6.1 (2026-12-22)
+
+### Fixed
+
+- A test of the backups failed now and then, when a second passed between two readings of the clock. Nothing in the app changed.
+
 ## 1.6.0 (2026-12-22)
 
 ### Added

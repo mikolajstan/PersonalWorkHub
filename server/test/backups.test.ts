@@ -364,8 +364,9 @@ describe("the backup routes", () => {
     const { app } = appWithFolder();
     const folder = path.join(dir, "backups");
     mkdirSync(folder, { recursive: true });
+    const now = Date.now();
     const day = (daysAgo: number) => {
-      const moment = new Date(Date.now() - daysAgo * 24 * 60 * 60 * 1000);
+      const moment = new Date(now - daysAgo * 24 * 60 * 60 * 1000);
       return backupName(path.join(dir, "data", "workhub.sqlite"), moment);
     };
     for (const daysAgo of [0, 5, 20]) writeFileSync(path.join(folder, day(daysAgo)), "x");
