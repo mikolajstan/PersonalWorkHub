@@ -27,6 +27,9 @@ export type KeyPress = Pick<
   "key" | "code" | "shiftKey" | "ctrlKey" | "altKey" | "metaKey"
 >;
 
+/** Shift, Option and the like, which are only part of a combination. */
+export const isModifier = (key: string) => key !== "Dead" && MODIFIER_KEYS.includes(key);
+
 function keyName({ key, code }: KeyPress): string | null {
   if (/^[a-z0-9]$/i.test(key)) return key.toUpperCase();
   // Arrows, Enter, Escape, F1 and the like.
@@ -39,7 +42,7 @@ function keyName({ key, code }: KeyPress): string | null {
 
 /** The combination a key press makes, or null for a modifier on its own. */
 export function eventCombo(event: KeyPress, isMac = IS_MAC): string | null {
-  if (MODIFIER_KEYS.includes(event.key) && event.key !== "Dead") return null;
+  if (isModifier(event.key)) return null;
   // The Windows key belongs to the system.
   if (!isMac && event.metaKey) return null;
   const key = keyName(event);

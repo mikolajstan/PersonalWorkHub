@@ -5,6 +5,7 @@ import { useOpenTask } from "../components/tasks/useOpenTask";
 import { NAV_ITEMS, SETTINGS_ITEM, type NavItem } from "../layout/navItems";
 import { SHORTCUT_IDS, type ShortcutId } from "./actions";
 import { getBindings } from "./bindings";
+import { FOLD_SECTIONS, startFoldChord } from "./foldKeys";
 import { comboKey, eventCombo, typedCharacter } from "./keys";
 import { isTaskDrawer, layersOnScreen } from "./layers";
 import { getOverlay, setOverlay, useOverlay } from "./overlays";
@@ -51,6 +52,7 @@ const OVER_DRAWER: ShortcutId[] = [
   "taskTimer",
   "taskMyDay",
   "shortcutList",
+  ...(Object.keys(FOLD_SECTIONS) as ShortcutId[]),
 ];
 
 /** How long the arrows rest before the panel shows the highlighted task. */
@@ -189,7 +191,8 @@ export function AppShortcuts({ docked }: { docked: boolean }) {
     if (!id) return;
     if (event.repeat && id !== "nextTask" && id !== "previousTask") return;
     if (!allowed(id, combo, target)) return;
-    if (runShortcut(id)) event.preventDefault();
+    const section = FOLD_SECTIONS[id];
+    if (section ? startFoldChord(section, event.code) : runShortcut(id)) event.preventDefault();
   });
 
   return (

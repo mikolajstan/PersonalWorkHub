@@ -94,6 +94,11 @@ export function ShortcutsCard() {
             <Text fw={600} size="sm">
               {group.title}
             </Text>
+            {group.note && (
+              <Text size="xs" c="dimmed">
+                {group.note}
+              </Text>
+            )}
             {group.actions.map((id) => {
               const { label } = SHORTCUT_ACTIONS[id];
               const standard = defaultKeys(id);

@@ -10,6 +10,12 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 1.9.0 (2026-12-22)
+
+### Added
+
+- **Keys that fold and unfold the open task's sections.** Hold `Option+D` (`Alt+D` on Windows and Linux) and press `↓` to unfold Details, `↑` to fold it or `→` to switch it. `S`, `C`, `N`, `T` and `H` do the same for Subtasks, Checklist, Notes, Time and History. You can also let go first and press the arrow within a second. It's `Option` because macOS keeps `Ctrl` with the arrows; other keys can be given in Settings.
+
 ## 1.8.1 (2026-12-22)
 
 ### Changed

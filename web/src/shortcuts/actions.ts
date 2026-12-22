@@ -20,6 +20,14 @@ export const SHORTCUT_ACTIONS = {
   taskStatus: { keys: "Shift+C", label: "Change its status" },
   taskTimer: { keys: "Shift+S", label: "Start or stop its timer" },
   taskMyDay: { keys: "Shift+M", label: "Put it on My day, or take it off" },
+  // The open task's sections: held with an arrow that folds or unfolds it (foldKeys.ts). Option,
+  // as macOS keeps Ctrl with the arrows.
+  foldDetails: { keys: "Alt+D", label: "Details" },
+  foldSubtasks: { keys: "Alt+S", label: "Subtasks" },
+  foldChecklist: { keys: "Alt+C", label: "Checklist" },
+  foldNotes: { keys: "Alt+N", label: "Notes" },
+  foldTime: { keys: "Alt+T", label: "Time" },
+  foldHistory: { keys: "Alt+H", label: "History" },
   // Only while the search bar is open, which handles them itself (CommandBar).
   barTasks: { keys: "Ctrl+1", label: "Look only in tasks" },
   barClients: { keys: "Ctrl+2", label: "Look only in clients" },
@@ -40,6 +48,10 @@ export interface FixedShortcut {
 /** How the shortcuts are listed, in Settings and in the pop-up. */
 export const SHORTCUT_GROUPS: {
   title: string;
+  /** Said under the title, where the keys alone don't tell how they work. */
+  note?: string;
+  /** About tasks: the pop-up lists these in its second column. */
+  aboutTasks?: boolean;
   actions: ShortcutId[];
   fixed?: FixedShortcut[];
 }[] = [
@@ -54,12 +66,27 @@ export const SHORTCUT_GROUPS: {
   },
   {
     title: "In a list of tasks",
+    aboutTasks: true,
     actions: ["nextTask", "previousTask"],
     fixed: [{ keys: "Enter", label: "Open the highlighted task" }],
   },
   {
     title: "On the highlighted task, or the open one",
+    aboutTasks: true,
     actions: ["taskStatus", "taskTimer", "taskMyDay"],
+  },
+  {
+    title: "Fold the open task's sections",
+    note: "Hold the keys, then press ↓ to unfold, ↑ to fold or → to switch.",
+    aboutTasks: true,
+    actions: [
+      "foldDetails",
+      "foldSubtasks",
+      "foldChecklist",
+      "foldNotes",
+      "foldTime",
+      "foldHistory",
+    ],
   },
   {
     title: "In the search bar",

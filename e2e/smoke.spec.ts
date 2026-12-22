@@ -606,6 +606,71 @@ test.describe("with the keyboard on a wide window", () => {
     await expect(row(third!)).toBeFocused();
     expect(errors).toEqual([]);
   });
+
+  test("a section's keys held with the arrows fold the open task's sections", async ({ page }) => {
+    const errors = watchForErrors(page);
+    const clientId = await addClient(page, "Fold client");
+    const ids: number[] = [];
+    for (const title of ["Fold: older", "Fold: newer"]) {
+      const response = await page.request.post("/api/tasks", { data: { title, clientId } });
+      ids.push(((await response.json()) as { id: number }).id);
+    }
+    const [older, newer] = ids as [number, number];
+    await page.goto(`/clients/${clientId}`);
+    const row = (id: number) => page.locator(`main [data-task-row="${id}"]`);
+    await expect(row(older)).toBeVisible();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    const panel = page.getByRole("complementary", { name: "Task panel" });
+    await expect(panel.getByText(`Task #${newer}`)).toBeVisible();
+    const title = (section: string) =>
+      panel.locator(`[data-section="${section}"] [data-fold-title]`);
+    const details = title("details");
+    await expect(details).toHaveAttribute("aria-expanded", "false");
+
+    // Held: several arrows work, and one that asks for what's there already changes nothing.
+    await page.keyboard.down("Alt");
+    await page.keyboard.down("d");
+    await expect(details).toHaveAttribute("aria-expanded", "false");
+    for (const [arrow, open] of [
+      ["ArrowDown", "true"],
+      ["ArrowDown", "true"],
+      ["ArrowUp", "false"],
+      ["ArrowRight", "true"],
+      ["ArrowLeft", "true"],
+      ["ArrowRight", "false"],
+    ] as const) {
+      await page.keyboard.press(arrow);
+      await expect(details).toHaveAttribute("aria-expanded", open);
+    }
+    // An arrow held down switches once.
+    await page.keyboard.down("ArrowRight");
+    await page.keyboard.down("ArrowRight");
+    await page.keyboard.up("ArrowRight");
+    await expect(details).toHaveAttribute("aria-expanded", "true");
+    await page.keyboard.up("d");
+    await page.keyboard.up("Alt");
+    // None of that moved the highlight.
+    await expect(row(newer)).toBeFocused();
+
+    // Pressed and let go, then the arrow: the first one ends it.
+    await page.keyboard.press("Alt+h");
+    await page.keyboard.press("ArrowDown");
+    await expect(title("history")).toHaveAttribute("aria-expanded", "true");
+    await expect(panel.locator('[data-section="history"]')).toBeInViewport({ ratio: 0.9 });
+    await page.keyboard.press("ArrowUp");
+    await expect(title("history")).toHaveAttribute("aria-expanded", "true");
+
+    // Once the moment is over the arrows are the list's again, held down too.
+    await page.keyboard.press("Alt+c");
+    await page.waitForTimeout(1200);
+    await page.keyboard.down("ArrowDown");
+    await page.keyboard.down("ArrowDown");
+    await page.keyboard.up("ArrowDown");
+    await expect(title("checklist")).toHaveAttribute("aria-expanded", "true");
+    await expect(row(older)).toBeFocused();
+    expect(errors).toEqual([]);
+  });
 });
 
 test("the command bar finds a task and a client", async ({ page }) => {
@@ -700,6 +765,9 @@ test("the search bar's shortcuts can be changed in Settings", async ({ page }) =
   await page.keyboard.press("ControlOrMeta+/");
   const bar = page.getByRole("dialog", { name: "Go to a task, client, project or page" });
   const clients = bar.getByRole("button", { name: "Clients", pressed: true });
+  // Drawn in software, the glass's first frame can hold the page for longer than an expect
+  // waits. The captions come after it.
+  await bar.locator("[data-glass-host][data-glass-ready]").waitFor();
   await expect(bar.getByText("Alt 9")).toBeVisible();
   await page.keyboard.press("Control+2");
   await expect(clients).toHaveCount(0);
@@ -817,6 +885,49 @@ test("shortcuts are changed in Settings", async ({ page }) => {
   await off.click();
   await expect(dashboard).toHaveText("Not set");
   await expect(card.getByRole("button", { name: "Reset all" })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test("the keys that fold sections leave typing alone, and can be changed", async ({ page }) => {
+  const errors = watchForErrors(page);
+  const id = await addTask(page, "Fold: typed");
+  await page.goto("/settings?tab=app");
+  const card = page.getByTestId("shortcuts-card");
+  const change = card.getByRole("button", { name: /^Change the keys for Notes/ });
+  await change.click();
+  await page.keyboard.press("Control+Alt+J");
+  await expect(change).toHaveAccessibleName("Change the keys for Notes, now Ctrl Alt J");
+
+  await page.goto(`/tasks?task=${id}`);
+  const panel = page.getByRole("dialog");
+  const title = (section: string) => panel.locator(`[data-section="${section}"] [data-fold-title]`);
+  await expect(title("notes")).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Control+Alt+J");
+  await page.keyboard.press("ArrowUp");
+  await expect(title("notes")).toHaveAttribute("aria-expanded", "false");
+
+  // Option types letters in a field.
+  await title("details").click();
+  const link = panel.getByRole("textbox", { name: "Link to the task in the CRM" });
+  await link.click();
+  await page.keyboard.press("Alt+d");
+  await page.keyboard.press("ArrowUp");
+  await expect(title("details")).toHaveAttribute("aria-expanded", "true");
+  await expect(link).toBeFocused();
+
+  // A click ends the chord: the arrow is the field's.
+  await link.blur();
+  await page.keyboard.press("Alt+d");
+  await link.click();
+  await page.keyboard.press("ArrowUp");
+  await expect(title("details")).toHaveAttribute("aria-expanded", "true");
+
+  // Folding a section with the focus in it leaves the focus on its title.
+  await panel.getByRole("switch").focus();
+  await page.keyboard.press("Alt+d");
+  await page.keyboard.press("ArrowUp");
+  await expect(title("details")).toBeFocused();
+  await expect(title("details")).toHaveAttribute("aria-expanded", "false");
   expect(errors).toEqual([]);
 });
 

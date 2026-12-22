@@ -12,8 +12,11 @@ export function ShortcutList({ opened, onClose }: { opened: boolean; onClose: ()
     ...group,
     actions: group.actions.filter((id) => bindings[id] ?? SHORTCUT_ACTIONS[id].keys),
   })).filter((group) => group.actions.length > 0 || group.fixed);
-  // "Anywhere" and the pages in one column, the rest beside them.
-  const columns = [groups.slice(0, 2), groups.slice(2)];
+  // What's about tasks in one column, the rest beside it: about as long as each other.
+  const columns = [
+    groups.filter((group) => !group.aboutTasks),
+    groups.filter((group) => group.aboutTasks),
+  ];
 
   return (
     <Modal opened={opened} onClose={onClose} title="Keyboard shortcuts" size="xl">
@@ -22,9 +25,16 @@ export function ShortcutList({ opened, onClose }: { opened: boolean; onClose: ()
           <Stack key={index} gap="xl">
             {column.map((group) => (
               <Stack key={group.title} gap={8}>
-                <Text fw={700} size="sm">
-                  {group.title}
-                </Text>
+                <div>
+                  <Text fw={700} size="sm">
+                    {group.title}
+                  </Text>
+                  {group.note && (
+                    <Text size="xs" c="dimmed">
+                      {group.note}
+                    </Text>
+                  )}
+                </div>
                 {group.actions.map((id) => (
                   <Line key={id} label={SHORTCUT_ACTIONS[id].label} keys={bindings[id]} />
                 ))}
