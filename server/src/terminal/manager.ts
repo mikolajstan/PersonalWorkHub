@@ -28,6 +28,7 @@ import {
 } from "./protocol";
 import { agentPrompt } from "./agent-prompt";
 import { resolveFolder, shellArg } from "./folders";
+import { writeMcpConfig } from "./mcp-config";
 import { trustFolders } from "./trust";
 import { loadPty } from "./pty";
 
@@ -49,6 +50,8 @@ export interface TerminalManagerOptions {
   apiUrl: string;
   /** "dev" or "live", given to the terminals as WORKHUB_DATABASE. */
   database: string;
+  /** The MCP server's address, for claude in the terminals. */
+  mcpUrl: string;
 }
 
 const HOST_SCRIPT = fileURLToPath(new URL("./host.ts", import.meta.url));
@@ -64,12 +67,18 @@ export class TerminalManager {
   /** The task each terminal that opening was asked for with a task works on. */
   private readonly forTask = new Map<string, number>();
   private tasks: AgentTaskSource | null = null;
+  private mcpEnabled: () => boolean = () => false;
 
   constructor(private readonly options: TerminalManagerOptions) {}
 
   /** Where "Send to agent" finds tasks. The app sets it once its database is open. */
   setTaskSource(source: AgentTaskSource): void {
     this.tasks = source;
+  }
+
+  /** Whether new chats get the MCP server, asked each time. The app sets it from Settings. */
+  setMcpEnabled(isEnabled: () => boolean): void {
+    this.mcpEnabled = isEnabled;
   }
 
   /** Whether the command is claude, so terminals can start and resume claude chats. */
@@ -270,17 +279,41 @@ export class TerminalManager {
     const extra =
       addDirs.map((dir) => ` --add-dir ${shellArg(dir, windows)}`).join("") +
       (model ? ` --model ${model}` : "");
+    // The chat gets the app's MCP server, a new chat and a resumed one alike. --mcp-config, like
+    // --add-dir, takes every word after it, so it goes last: nothing but another option may follow.
+    // A server given this way wins over one of the same name in your own claude settings (checked
+    // with claude 2.1.355). So a chat in the dev app's terminal talks to the dev copy even when you
+    // connected claude to the live app under that name, which is why both can be called work-hub.
+    // That's also why the dev app gives it while switched off (the dev server answers that it's
+    // off), and lets claude load no server at all when the file can't be written: otherwise a dev
+    // chat could reach the live data.
+    const enabled = this.mcpEnabled();
+    const dev = this.options.database === "dev";
+    const mcpFile =
+      chatId && (enabled || dev)
+        ? writeMcpConfig(this.options.config.mcpConfigPath, this.options.mcpUrl)
+        : null;
+    const mcp = mcpFile
+      ? ` --mcp-config ${shellArg(mcpFile, windows)}`
+      : chatId && dev
+        ? " --strict-mcp-config"
+        : "";
     // A task's first message is given to claude as it starts, as its first argument. It comes before
     // the options: --add-dir takes every word after it as a folder, the message included.
     const first = agent
-      ? agentPrompt({ taskId: agent.task.id, resumed: agent.resumed, plan: agent.plan })
+      ? agentPrompt({
+          taskId: agent.task.id,
+          resumed: agent.resumed,
+          plan: agent.plan,
+          tools: enabled && mcpFile !== null,
+        })
       : "";
     const given = first && chatId ? ` ${shellArg(first, windows)}` : "";
     const typed = !chatId
       ? command
       : resume
-        ? `${command} --resume ${resume}${given}${extra}`
-        : `${command} --session-id ${chatId}${given}${extra}`;
+        ? `${command} --resume ${resume}${given}${extra}${mcp}`
+        : `${command} --session-id ${chatId}${given}${extra}${mcp}`;
     return {
       sessionId: randomUUID(),
       chatId,

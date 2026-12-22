@@ -143,3 +143,12 @@ describe("settings", () => {
     );
   });
 });
+
+describe("the MCP server's switch", () => {
+  it("is on until switched off", async () => {
+    expect((await api().get("/api/settings").expect(200)).body.mcpEnabled).toBe(true);
+    await api().patch("/api/settings").send({ mcpEnabled: false }).expect(200);
+    expect((await api().get("/api/settings")).body.mcpEnabled).toBe(false);
+    await api().patch("/api/settings").send({ mcpEnabled: "no" }).expect(400);
+  });
+});

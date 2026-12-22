@@ -47,6 +47,7 @@ import { ChangeLogCard } from "../components/settings/ChangeLogCard";
 import { ListCard, ListRow } from "../components/settings/ListCard";
 import { droppedPosition, SortableList } from "../components/SortableList";
 import { LookCard } from "../components/settings/LookCard";
+import { McpCard } from "../components/settings/McpCard";
 import { MorningSummaryCard } from "../components/settings/MorningSummaryCard";
 import { ModulesCard } from "../components/settings/ModulesCard";
 import { ReviewSummaryCard } from "../components/settings/ReviewSummaryCard";
@@ -118,6 +119,7 @@ export function SettingsPage() {
             <ServerLogCard />
             <ChangeLogCard />
             <ApiDocsCard />
+            <McpCard />
             <ReviewSummaryCard />
             {/* Last, as it's long. */}
             <AgentGuidelinesCard />

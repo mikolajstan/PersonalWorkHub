@@ -14,12 +14,7 @@ import { sendError } from "./errors";
  * ALLOWED_HOSTS in .env. "*" turns the check off; only do that once the app has a login.
  */
 export function hostCheck(extraHosts: readonly string[]): RequestHandler {
-  const allowed = new Set([
-    "localhost",
-    "127.0.0.1",
-    "[::1]",
-    ...extraHosts.map((host) => host.toLowerCase()),
-  ]);
+  const allowed = allowedNames(extraHosts);
   const allowAll = allowed.has("*");
 
   return (req, res, next) => {
@@ -33,4 +28,30 @@ export function hostCheck(extraHosts: readonly string[]): RequestHandler {
       `Requests for host "${host}" are not allowed. Add it to ALLOWED_HOSTS in .env if you meant to use it.`,
     );
   };
+}
+
+/**
+ * For the MCP endpoint: refuses requests made by a web page from somewhere else.
+ *
+ * Why: the Host check can't tell them apart, as such a page asks for localhost too. A browser
+ * adds the page's address as the Origin header, so a web page open in your browser can't call
+ * the tools. Programs such as claude don't send one, and pass.
+ */
+export function originCheck(extraHosts: readonly string[]): RequestHandler {
+  const allowed = allowedNames(extraHosts);
+  const allowAll = allowed.has("*");
+
+  return (req, res, next) => {
+    const origin = req.headers.origin;
+    if (allowAll || origin === undefined) return next();
+    // "null" (a sandboxed page or a file) isn't an address, so it's refused.
+    const host = URL.canParse(origin) ? new URL(origin).hostname : "";
+    if (allowed.has(host)) return next();
+    sendError(res, 403, "origin_not_allowed", `Requests from "${origin}" are not allowed.`);
+  };
+}
+
+/** The names this computer goes by, plus those from ALLOWED_HOSTS. */
+function allowedNames(extraHosts: readonly string[]): Set<string> {
+  return new Set(["localhost", "127.0.0.1", "[::1]", ...extraHosts.map((h) => h.toLowerCase())]);
 }

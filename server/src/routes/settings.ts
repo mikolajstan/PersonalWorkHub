@@ -23,6 +23,7 @@ export function settingsRoutes(
       label: "Terminal module",
       format: (enabled) => (enabled ? "on" : "off"),
     },
+    { key: "mcpEnabled", label: "MCP server", format: (enabled) => (enabled ? "on" : "off") },
     { key: "agentGuidelines", label: "Agent guidelines", long: true },
     {
       key: "agentGuidelinesDefault",

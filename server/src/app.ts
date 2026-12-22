@@ -9,6 +9,7 @@ import { recordRefusedChanges } from "./http/record-errors";
 import { requestLog } from "./http/request-log";
 import { rememberSender } from "./http/sender";
 import { claudeRunner, type RunAgent } from "./lib/agent";
+import { mountMcp } from "./mcp/endpoint";
 import { setChangeLogging, setLogLevel } from "./lib/log";
 import type { ApiContext } from "./http/route";
 import { redirectToDevServer, serveWebApp } from "./http/web-app";
@@ -18,6 +19,7 @@ import { dashboardRoutes } from "./routes/dashboard";
 import { backupRoutes } from "./routes/backups";
 import { groupRoutes } from "./routes/groups";
 import { healthRoutes } from "./routes/health";
+import { mcpRoutes } from "./routes/mcp";
 import { myDayRoutes } from "./routes/my-day";
 import { reviewRoutes } from "./routes/review";
 import { notificationRoutes } from "./routes/notifications";
@@ -29,6 +31,7 @@ import { tagRoutes } from "./routes/tags";
 import { taskRoutes } from "./routes/tasks";
 import { terminalRoutes } from "./routes/terminal";
 import { getAgentTask, rememberAgentChat } from "./services/agent-chats";
+import { getSettings } from "./services/settings";
 import { TerminalManager } from "./terminal/manager";
 
 export interface AppOptions {
@@ -44,21 +47,32 @@ export interface AppOptions {
   summaryAgent?: RunAgent;
 }
 
-/** The API's address, as programs on this computer reach it (e.g. claude in the terminal). */
-export function localApiUrl(config: Config): string {
+/** The server's address, as programs on this computer reach it (e.g. claude in the terminal). */
+function localUrl(config: Config): string {
   const anyAddress = ["0.0.0.0", "::", "127.0.0.1", "localhost", "::1"].includes(config.host);
   const host = anyAddress
     ? "127.0.0.1"
     : config.host.includes(":")
       ? `[${config.host}]`
       : config.host;
-  return `http://${host}:${config.port}/api`;
+  return `http://${host}:${config.port}`;
+}
+
+/** The API's address on this computer. */
+export function localApiUrl(config: Config): string {
+  return `${localUrl(config)}/api`;
+}
+
+/** The MCP server's address on this computer. */
+export function localMcpUrl(config: Config): string {
+  return `${localUrl(config)}/mcp`;
 }
 
 export function createTerminalManager(config: Config): TerminalManager {
   return new TerminalManager({
     config: config.terminal,
     apiUrl: localApiUrl(config),
+    mcpUrl: localMcpUrl(config),
     database: config.database,
   });
 }
@@ -82,6 +96,8 @@ export function createApp({
     find: (taskId) => getAgentTask(db, taskId),
     remember: (taskId, chatId, folder) => rememberAgentChat(db, taskId, chatId, folder),
   });
+  // Whether the MCP server is on, for the chats in the terminal (see terminal/manager.ts).
+  terminal.setMcpEnabled(() => getSettings(db).mcpEnabled);
   const app = express();
   app.disable("x-powered-by");
   app.use(hostCheck(config.allowedHosts));
@@ -113,6 +129,7 @@ export function createApp({
   dashboardRoutes(api, { db });
   notificationRoutes(api, { db });
   terminalRoutes(api, { db, terminal, folder: config.terminal.folder });
+  mcpRoutes(api, { db, config, url: localMcpUrl(config) });
 
   const openApiDocument = buildOpenApiDocument(api.registry, config.version);
   api.router.get("/openapi.json", (_req, res) => {
@@ -127,6 +144,9 @@ export function createApp({
   // Errors in the routes above pass through here on their way to errorHandler.
   api.router.use(recordRefusedChanges(db));
   app.use("/api", api.router);
+
+  // ---- The MCP server, for AI apps: before the web app, which takes every other address ----
+  mountMcp(app, { db, config, logRequests, onChange: () => terminal.dataChanged() });
 
   // ---- The web app: from Vite during development, otherwise the build, when there is one ----
   if (config.webDevPort) redirectToDevServer(app, config.webDevPort);
