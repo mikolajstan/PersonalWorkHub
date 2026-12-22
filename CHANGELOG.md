@@ -10,6 +10,12 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 1.11.0 (2026-12-22)
+
+### Added
+
+- **Folded sections say more.** _Notes_ counts its entries, and a folded _Time_ still shows the timer and the total.
+
 ## 1.10.1 (2026-12-22)
 
 ### Changed

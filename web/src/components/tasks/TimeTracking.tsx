@@ -25,12 +25,11 @@ import { useExpandAll } from "./expandAll";
 import { TimerButton } from "./TimerButton";
 
 /**
- * The time spent on a task (#86): the timer, the total, and each stretch of work with its note,
- * newest first. Time can be added by hand, and each entry corrected or deleted.
+ * The timer and the time tracked in all: the top of the Time section, and all it shows while
+ * folded, so a running timer is seen (and stopped) either way.
  */
-export function TimeTracking({ task }: { task: TaskDetail }) {
+export function TimeSummary({ task }: { task: TaskDetail }) {
   const now = useNow(task.timerStartedAt ? 1000 : 60_000);
-  const [adding, setAdding] = useState(false);
   const running = task.timerStartedAt ? secondsBetween(task.timerStartedAt, now.toISOString()) : 0;
   const subtasks = task.subtasks.reduce(
     (sum, subtask) =>
@@ -40,6 +39,28 @@ export function TimeTracking({ task }: { task: TaskDetail }) {
     0,
   );
   const total = task.trackedSeconds + running;
+  return (
+    <Group gap="sm">
+      <TimerButton task={task} large />
+      <Text size="sm" c={total > 0 ? undefined : "dimmed"}>
+        {total > 0 ? `${formatDuration(total)} in all` : "No time tracked yet"}
+      </Text>
+      {subtasks > 0 && (
+        <Text size="sm" c="dimmed">
+          · {formatDuration(subtasks)} on subtasks, {formatDuration(total + subtasks)} with them
+        </Text>
+      )}
+    </Group>
+  );
+}
+
+/**
+ * The time spent on a task (#86): the timer, the total, and each stretch of work with its note,
+ * newest first. Time can be added by hand, and each entry corrected or deleted.
+ */
+export function TimeTracking({ task }: { task: TaskDetail }) {
+  const now = useNow(task.timerStartedAt ? 1000 : 60_000);
+  const [adding, setAdding] = useState(false);
   // The latest few entries, newest first, unless Show all or the panel's Expand all.
   const expandAll = useExpandAll();
   const [showAll, setShowAll] = useState(false);
@@ -49,17 +70,7 @@ export function TimeTracking({ task }: { task: TaskDetail }) {
 
   return (
     <Stack gap="xs">
-      <Group gap="sm">
-        <TimerButton task={task} large />
-        <Text size="sm" c={total > 0 ? undefined : "dimmed"}>
-          {total > 0 ? `${formatDuration(total)} in all` : "No time tracked yet"}
-        </Text>
-        {subtasks > 0 && (
-          <Text size="sm" c="dimmed">
-            · {formatDuration(subtasks)} on subtasks, {formatDuration(total + subtasks)} with them
-          </Text>
-        )}
-      </Group>
+      <TimeSummary task={task} />
 
       {task.timeEntries.length > 0 && (
         <Paper withBorder radius="md" p={0}>

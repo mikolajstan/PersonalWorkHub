@@ -32,13 +32,6 @@ export function pressTaskButton(kind: TaskButton, openTaskId: number | null): bo
       button.click();
       return true;
     }
-    // A folded Time section has no timer button: unfold it, then press.
-    const fold = panel.querySelector<HTMLElement>(`[data-unfold="${kind}"][aria-expanded="false"]`);
-    if (fold) {
-      fold.click();
-      requestAnimationFrame(() => panelButton(panel, kind)?.click());
-      return true;
-    }
   }
   const button = listRow(openTaskId)?.querySelector<HTMLElement>(selector(kind));
   button?.click();

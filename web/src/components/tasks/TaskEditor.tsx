@@ -54,7 +54,7 @@ import { TaskHistory } from "./TaskHistory";
 import listClasses from "./TaskList.module.css";
 import { TaskNotes } from "./TaskNotes";
 import { SortableRows } from "./SortableRows";
-import { TimeTracking } from "./TimeTracking";
+import { TimeSummary, TimeTracking } from "./TimeTracking";
 import { useOpenEntries } from "./useOpenEntries";
 import { useOpenTask } from "./useOpenTask";
 import { ExpandAllContext } from "./expandAll";
@@ -237,7 +237,7 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
 
       <FoldSection
         section="notes"
-        title="Notes"
+        title={`Notes ${entryIds.length > 0 ? `(${entryIds.length})` : ""}`}
         open={folds.notes}
         onToggle={() => toggle("notes")}
         action={
@@ -256,11 +256,10 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
       <FoldSection
         section="time"
         title="Time"
-        // A closed task has no timer to start.
-        unfoldFor={!closed || task.timerStartedAt !== null ? "timer" : undefined}
         open={folds.time}
         onToggle={() => toggle("time")}
         action={<ExpandAllButton expanded={expandTime} onChange={setExpandTime} />}
+        folded={<TimeSummary task={task} />}
       >
         <ExpandAllContext.Provider value={expandTime}>
           <TimeTracking task={task} />
