@@ -491,19 +491,23 @@ test("the morning summary shows once a day", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test("the side menu is hidden and brought back, and stays as it was left", async ({ page }) => {
+test("the side menu collapses to its icons, and stays as it was left", async ({ page }) => {
   const errors = watchForErrors(page);
   await page.goto("/tasks");
   const menu = page.getByRole("navigation");
-  await expect(menu).not.toHaveAttribute("inert");
+  const width = async () => (await menu.boundingBox())!.width;
+  await expect.poll(width).toBeGreaterThan(150);
 
-  await page.getByRole("button", { name: "Hide the side menu" }).click();
-  await expect(menu).toHaveAttribute("inert");
+  await page.getByRole("button", { name: "Collapse the side menu" }).click();
+  await expect.poll(width).toBeLessThan(80);
   await page.reload();
-  await expect(menu).toHaveAttribute("inert");
+  await expect.poll(width).toBeLessThan(80);
+  // The icons still lead to their pages.
+  await menu.getByRole("link", { name: "Clients" }).click();
+  await expect(page).toHaveURL(/\/clients$/);
 
-  await page.getByRole("button", { name: "Show the side menu" }).click();
-  await expect(menu).not.toHaveAttribute("inert");
+  await page.getByRole("button", { name: "Expand the side menu" }).click();
+  await expect.poll(width).toBeGreaterThan(150);
   expect(errors).toEqual([]);
 });
 
@@ -525,10 +529,10 @@ test("a note's unfolded entries stay unfolded after looking at another task", as
   await page.goto(`/tasks?task=${second}`);
   await page.goto(`/tasks?task=${first}`);
   await expect(page.getByRole("button", { name: "Collapse all in Findings" })).toBeVisible();
-  // Oldest first: the long entry, then the one added after it.
+  // Newest first: the entry added last, then the long one.
   await expect(page.getByText("Line 1", { exact: true })).toBeVisible();
   const older = await page.getByText("Line 1", { exact: true }).boundingBox();
   const newer = await page.getByText("The later entry").boundingBox();
-  expect(older!.y).toBeLessThan(newer!.y);
+  expect(newer!.y).toBeLessThan(older!.y);
   expect(errors).toEqual([]);
 });

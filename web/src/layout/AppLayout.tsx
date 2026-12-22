@@ -1,14 +1,4 @@
-import {
-  ActionIcon,
-  AppShell,
-  Box,
-  Burger,
-  Group,
-  NavLink,
-  Text,
-  Title,
-  Tooltip,
-} from "@mantine/core";
+import { ActionIcon, AppShell, Box, Burger, Group, Text, Title, Tooltip } from "@mantine/core";
 import { useDisclosure, useMediaQuery } from "@mantine/hooks";
 import {
   IconChartBar,
@@ -21,7 +11,7 @@ import {
   IconUsers,
   type Icon,
 } from "@tabler/icons-react";
-import { Link, Outlet, useLocation } from "react-router";
+import { Outlet, useLocation } from "react-router";
 import { AlertWatcher } from "../alerts/AlertWatcher";
 import { MorningSummary } from "../alerts/MorningSummary";
 import { DockedTaskPanel } from "../components/tasks/DockedTaskPanel";
@@ -31,6 +21,7 @@ import { ApiStatus } from "./ApiStatus";
 import { ColorSchemeToggle } from "./ColorSchemeToggle";
 import { TerminalButton } from "../terminal/TerminalButton";
 import { NotificationBell } from "./NotificationBell";
+import { SideNavLink } from "./SideNavLink";
 import { useShellPanels } from "./useShellPanels";
 
 interface NavItem {
@@ -63,8 +54,12 @@ export function AppLayout() {
   const panel = useShellPanels();
   // AppShell's "sm" breakpoint.
   const isWide = useMediaQuery("(min-width: 48em)", true, { getInitialValueInEffect: false });
-  const menuLabel = panel.navbarHidden ? "Show the side menu" : "Hide the side menu";
-  const MenuIcon = panel.navbarHidden ? IconLayoutSidebarLeftExpand : IconLayoutSidebarLeftCollapse;
+  // The thin menu is for wide screens; on a phone the menu slides in whole.
+  const compact = isWide && panel.navbarCollapsed;
+  const menuLabel = panel.navbarCollapsed ? "Expand the side menu" : "Collapse the side menu";
+  const MenuIcon = panel.navbarCollapsed
+    ? IconLayoutSidebarLeftExpand
+    : IconLayoutSidebarLeftCollapse;
   const panelDocked = panel.docked && (openTaskId !== null || isNewTask);
 
   return (
@@ -73,7 +68,7 @@ export function AppLayout() {
       navbar={{
         width: panel.navbarWidth,
         breakpoint: "sm",
-        collapsed: { mobile: !navOpened, desktop: panel.navbarHidden },
+        collapsed: { mobile: !navOpened },
       }}
       // The task panel beside the page, on wide windows. AppShell makes room for it.
       aside={{
@@ -94,7 +89,7 @@ export function AppLayout() {
               size="sm"
               aria-label="Toggle navigation"
             />
-            {/* On a wide enough screen the menu is beside the page; this hides it for more room. */}
+            {/* On a wide enough screen the menu is beside the page; this thins it for more room. */}
             <Tooltip label={menuLabel} openDelay={400}>
               <ActionIcon
                 variant="subtle"
@@ -121,29 +116,27 @@ export function AppLayout() {
         </Group>
       </AppShell.Header>
 
-      {/* A hidden menu is off screen: keep Tab and screen readers out of it. On a phone the
-          Burger decides, not this. */}
-      <AppShell.Navbar p="xs" inert={isWide ? panel.navbarHidden : !navOpened}>
+      <AppShell.Navbar p="xs">
         <AppShell.Section grow>
           {NAV_ITEMS.map((item) => (
-            <NavLink
+            <SideNavLink
               key={item.to}
-              component={Link}
               to={item.to}
               label={item.label}
-              leftSection={<item.icon size={18} stroke={1.6} />}
+              icon={item.icon}
               active={isActive(item, pathname)}
+              compact={compact}
               onClick={nav.close}
             />
           ))}
         </AppShell.Section>
         <AppShell.Section>
-          <NavLink
-            component={Link}
+          <SideNavLink
             to="/settings"
             label="Settings"
-            leftSection={<IconSettings size={18} stroke={1.6} />}
+            icon={IconSettings}
             active={pathname.startsWith("/settings")}
+            compact={compact}
             onClick={nav.close}
           />
           <Group hiddenFrom="sm" px="sm" py="xs" gap="sm">

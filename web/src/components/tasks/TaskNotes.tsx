@@ -27,6 +27,7 @@ import {
   useUpdateNoteEntry,
 } from "../../api/tasks";
 import { undoDelete } from "../../api/notifications";
+import { useAppTheme } from "../../lib/appTheme";
 import { formatDateTime, fromNow } from "../../lib/format";
 import { EditableText } from "../EditableText";
 import { droppedPosition, SortableList } from "../SortableList";
@@ -35,19 +36,12 @@ import { Shortened } from "./expandAll";
 import { Markdown } from "../Markdown";
 import { notifyDeleted } from "../notifyDeleted";
 import { KEEP_PANEL_ON_ESCAPE } from "./keepPanel";
-import classes from "./TaskNotes.module.css";
 import { useOpenEntries } from "./useOpenEntries";
 
 const MARKDOWN_HINT = "Markdown works: **bold**, lists, links… Ctrl+Enter or ⌘+Enter saves.";
 
 // "Send to agent" takes its prompt from a note with one of these labels, so the field says so.
 const LABEL_HINT = `Call it ${STARTING_PROMPT_LABELS.map((label) => `"${label}"`).join(" or ")} and "Send to agent" carries its latest entry over as the prompt.`;
-
-const FIELD_CLASSES = {
-  label: classes.label,
-  description: classes.description,
-  error: classes.description,
-};
 
 /** Ctrl+Enter or ⌘+Enter saves; Escape cancels (and doesn't close the task panel). */
 function editKeys(save: () => void, cancel: () => void) {
@@ -61,26 +55,18 @@ function editKeys(save: () => void, cancel: () => void) {
 }
 
 /**
- * A task's notes. Each note has a label ("Findings", "What the client said") and its own entries,
- * oldest first, each with the date it was written, with the box for the next one under them. "Add a note" asks for the label and the first
+ * A task's notes, newest at the top. Each note has a label ("Findings", "What the client said")
+ * and its own entries, newest first too, each with the date it was written. "Add a note" asks for the label and the first
  * entry together, like "Add a detail" in a passport.
  */
 export function TaskNotes({ taskId, notes }: { taskId: number; notes: TaskNote[] }) {
   const [adding, setAdding] = useState(false);
   const updateNote = useUpdateNote();
+  // The API lists notes in the order they were added.
+  const newestFirst = notes.toReversed();
 
   return (
     <Stack gap="sm">
-      <SortableList
-        items={notes}
-        gap="var(--mantine-spacing-sm)"
-        onReorder={(next, note) =>
-          updateNote.mutate({ id: note.id, position: droppedPosition(next, note) })
-        }
-        gripLabel={(note) => `Drag the note "${note.label}" to reorder it`}
-      >
-        {(note) => <NoteCard note={note} />}
-      </SortableList>
       {adding ? (
         <NewNoteForm taskId={taskId} onDone={() => setAdding(false)} />
       ) : (
@@ -94,12 +80,24 @@ export function TaskNotes({ taskId, notes }: { taskId: number; notes: TaskNote[]
           Add a note
         </Button>
       )}
+      <SortableList
+        items={newestFirst}
+        gap="var(--mantine-spacing-sm)"
+        // Positions count from the oldest note, so the dropped order is turned back round.
+        onReorder={(next, note) =>
+          updateNote.mutate({ id: note.id, position: droppedPosition(next.toReversed(), note) })
+        }
+        gripLabel={(note) => `Drag the note "${note.label}" to reorder it`}
+      >
+        {(note) => <NoteCard note={note} />}
+      </SortableList>
     </Stack>
   );
 }
 
 function NewNoteForm({ taskId, onDone }: { taskId: number; onDone: () => void }) {
   const createNote = useCreateNote();
+  const glass = useAppTheme() === "glass";
   const [label, setLabel] = useState("");
   const [body, setBody] = useState("");
   const ready = label.trim() !== "" && body.trim() !== "";
@@ -114,7 +112,7 @@ function NewNoteForm({ taskId, onDone }: { taskId: number; onDone: () => void })
 
   return (
     <Paper withBorder p="sm">
-      <Stack gap="md">
+      <Stack gap={glass ? "md" : "xs"}>
         <NoteFields
           label={label}
           body={body}
@@ -173,7 +171,6 @@ export function NoteFields({
         <TextInput
           label="Label"
           description={LABEL_HINT}
-          classNames={FIELD_CLASSES}
           placeholder={labelPlaceholder}
           value={label}
           onChange={(event) => onChange({ label: event.currentTarget.value })}
@@ -188,7 +185,6 @@ export function NoteFields({
       <Textarea
         label="First entry"
         description={hint}
-        classNames={FIELD_CLASSES}
         placeholder={bodyPlaceholder}
         autosize
         minRows={3}
@@ -207,10 +203,8 @@ function NoteCard({ note }: { note: TaskNote }) {
   const setDeleted = useSetNoteDeleted();
   const addEntry = useAddNoteEntry();
   const [draft, setDraft] = useState("");
-  // The API lists entries newest first; here they read from the top down.
-  const entries = [...note.entries].reverse();
   const openEntries = useOpenEntries();
-  const entryIds = entries.map((entry) => entry.id);
+  const entryIds = note.entries.map((entry) => entry.id);
 
   function add() {
     const body = draft.trim();
@@ -243,7 +237,7 @@ function NoteCard({ note }: { note: TaskNote }) {
             {...KEEP_PANEL_ON_ESCAPE}
           />
           {/* A single entry has its own "Show more", so this is for two or more. */}
-          {entries.length > 1 && (
+          {note.entries.length > 1 && (
             <ExpandAllButton
               expanded={openEntries.allOpen(entryIds)}
               onChange={(open) => openEntries.setOpen(entryIds, open)}
@@ -261,12 +255,6 @@ function NoteCard({ note }: { note: TaskNote }) {
             </ActionIcon>
           </Tooltip>
         </Group>
-
-        <Stack gap="sm">
-          {entries.map((entry, index) => (
-            <Entry key={entry.id} entry={entry} last={index === entries.length - 1} />
-          ))}
-        </Stack>
 
         <Textarea
           size="xs"
@@ -289,6 +277,12 @@ function NoteCard({ note }: { note: TaskNote }) {
             </Button>
           </Group>
         )}
+
+        <Stack gap="sm">
+          {note.entries.map((entry, index) => (
+            <Entry key={entry.id} entry={entry} last={index === note.entries.length - 1} />
+          ))}
+        </Stack>
       </Stack>
     </Paper>
   );

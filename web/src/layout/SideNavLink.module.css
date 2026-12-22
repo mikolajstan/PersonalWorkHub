@@ -1,0 +1,11 @@
+/* The thin menu: the icon alone, in the middle of its row. */
+.compact {
+  justify-content: center;
+  min-height: 40px;
+}
+.icon {
+  margin: 0;
+}
+.compact :global(.mantine-NavLink-body) {
+  display: none;
+}

@@ -14,6 +14,8 @@ const PANEL_MAX = 900;
 const NAVBAR_DEFAULT = 220;
 const NAVBAR_MIN = 180;
 const NAVBAR_MAX = 360;
+/** The collapsed menu: a thin strip with the icons only. */
+const NAVBAR_COMPACT = 64;
 
 const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
 
@@ -22,8 +24,8 @@ const useSavedWidth = (key: string) =>
   useLocalStorage<number | null>({ key, defaultValue: null, getInitialValueInEffect: false });
 
 /**
- * The two parts of the frame that can be changed: the side menu, which can be hidden or dragged
- * wider or narrower, and the task panel. On a wide window (from 1,400 px) the panel is docked: it
+ * The two parts of the frame that can be changed: the side menu, which can be collapsed to its
+ * icons or dragged wider or narrower, and the task panel. On a wide window (from 1,400 px) the panel is docked: it
  * sits beside the page, which stays usable, and its left edge can be dragged; on narrower windows
  * it's a drawer over the page. What was chosen is remembered in this browser (localStorage), and
  * a double-click on a dragged edge goes back to the usual width.
@@ -38,8 +40,8 @@ export function useShellPanels() {
 
   const [savedPanel, setSavedPanel, forgetPanel] = useSavedWidth("workhub.taskPanelWidth");
   const [savedNavbar, setSavedNavbar, forgetNavbar] = useSavedWidth("workhub.navbarWidth");
-  const [navbarHidden, setNavbarHidden] = useLocalStorage({
-    key: "workhub.navbarHidden",
+  const [navbarCollapsed, setNavbarCollapsed] = useLocalStorage({
+    key: "workhub.navbarCollapsed",
     defaultValue: false,
     getInitialValueInEffect: false,
   });
@@ -47,10 +49,17 @@ export function useShellPanels() {
   const navbarWidth = (size: number | undefined) =>
     clamp(size ?? NAVBAR_DEFAULT, NAVBAR_MIN, NAVBAR_MAX);
   const panelMax = (navbar: number) =>
-    clamp(windowWidth - (navbarHidden ? 0 : navbar) - PAGE_MIN_WIDTH, PANEL_MIN, PANEL_MAX);
+    clamp(
+      windowWidth - (navbarCollapsed ? NAVBAR_COMPACT : navbar) - PAGE_MIN_WIDTH,
+      PANEL_MIN,
+      PANEL_MAX,
+    );
 
   const shell = useAppShellResize({
-    navbar: { min: NAVBAR_MIN, max: NAVBAR_MAX, label: "Drag to change the side menu's width" },
+    // No edge to drag on the thin menu.
+    navbar: navbarCollapsed
+      ? undefined
+      : { min: NAVBAR_MIN, max: NAVBAR_MAX, label: "Drag to change the side menu's width" },
     aside: {
       min: PANEL_MIN,
       max: panelMax(navbarWidth(savedNavbar ?? undefined)),
@@ -76,7 +85,8 @@ export function useShellPanels() {
   // this window allows now, and a reset (the double-click) that also forgets the saved width.
   const resize: AppShellResizeController = {
     ...shell,
-    sizes: { ...shell.sizes, navbar, aside: width },
+    // Collapsed, the menu's own width goes to AppShell instead of the dragged one.
+    sizes: { ...shell.sizes, navbar: navbarCollapsed ? undefined : navbar, aside: width },
     navbar: {
       ...shell.navbar,
       size: navbar,
@@ -98,9 +108,9 @@ export function useShellPanels() {
   return {
     docked: windowWidth >= DOCK_FROM,
     width,
-    navbarWidth: navbar,
-    navbarHidden,
-    toggleNavbar: () => setNavbarHidden((hidden) => !hidden),
+    navbarWidth: navbarCollapsed ? NAVBAR_COMPACT : navbar,
+    navbarCollapsed,
+    toggleNavbar: () => setNavbarCollapsed((collapsed) => !collapsed),
     resize,
   };
 }

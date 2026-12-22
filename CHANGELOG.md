@@ -10,6 +10,14 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 1.10.1 (2026-12-22)
+
+### Changed
+
+- **The newest note is at the top** of a task, with _Add a note_ above the notes, and a note's entries are newest first again.
+- **The side menu collapses to a thin strip of icons** instead of going away.
+- **In the Liquid Glass look, every field has more room** between its label, hint and box, with the labels moved in from the rounded corners.
+
 ## 1.10.0 (2026-12-22)
 
 ### Added
