@@ -31,9 +31,10 @@ import { useOpenTask } from "../components/tasks/useOpenTask";
 import { NAV_ITEMS, SETTINGS_ITEM } from "../layout/navItems";
 import { taskLabel } from "../lib/format";
 import { queryString } from "../lib/query-string";
-import { useBindings } from "./bindings";
+import type { ShortcutId } from "./actions";
+import { getBindings, useBindings } from "./bindings";
 import classes from "./CommandBar.module.css";
-import { comboParts, IS_MAC } from "./keys";
+import { comboParts, eventCombo, IS_MAC } from "./keys";
 import { matchesAll } from "./match";
 import { setOverlay } from "./overlays";
 import { readOpened, type Opened } from "./recent";
@@ -49,6 +50,8 @@ interface Layer extends GlassSearchLayer {
 }
 
 const NAME = "Go to a task, client, project or page";
+/** The shortcuts that look in one layer, in the layers' order. */
+const LAYER_ACTIONS: ShortcutId[] = ["barTasks", "barClients", "barProjects", "barPages"];
 const TASKS_SHOWN = 8;
 const NAMES_SHOWN = 5;
 /** The component ranks what it lists: everything alike keeps the layers' own order, */
@@ -93,6 +96,7 @@ function Bar({ onClose }: { onClose: () => void }) {
   const [query, setQuery] = useState("");
   const [layer, setLayer] = useState<LayerName | null>(null);
   const { layers, pending } = useLayers(query.trim(), layer);
+  const bindings = useBindings();
   const bar = useRef<HTMLDivElement>(null);
 
   // Where focus was, to go back there when the bar closes. Taken before the Modal's focus trap
@@ -133,7 +137,7 @@ function Bar({ onClose }: { onClose: () => void }) {
   }
 
   // Before anything else hears the key: the component would empty the field on Escape, and the
-  // browser would switch tabs on Cmd or Ctrl with a digit.
+  // browser may have a job of its own for a layer's keys (Ctrl with a digit switches tabs).
   useWindowEvent(
     "keydown",
     (event) => {
@@ -148,12 +152,13 @@ function Bar({ onClose }: { onClose: () => void }) {
         onClose();
         return;
       }
-      const digit = /^(?:Digit|Numpad)([1-4])$/.exec(event.code)?.[1];
-      const mod = IS_MAC ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
-      if (digit && mod && !event.altKey && !event.shiftKey) {
+      const keys = eventCombo(event);
+      const current = getBindings();
+      const index = keys ? LAYER_ACTIONS.findIndex((id) => current[id] === keys) : -1;
+      if (index >= 0) {
         stop();
         if (event.repeat) return;
-        const next = layers[Number(digit) - 1]!.value;
+        const next = layers[index]!.value;
         chooseLayer(next === layer ? null : next);
         // It may have been on a droplet or chip that's now gone.
         bar.current?.querySelector("input")?.focus();
@@ -197,16 +202,24 @@ function Bar({ onClose }: { onClose: () => void }) {
       />
       {/* What the droplets are, and their keys. */}
       <div className={classes.captions} aria-hidden data-glass-skip>
-        {layers.map((each, index) => (
-          <div key={each.value} className={classes.caption}>
-            <span>
-              {IS_MAC ? "⌘" : "Ctrl "}
-              {index + 1}
-              <br />
-              {each.label}
-            </span>
-          </div>
-        ))}
+        {layers.map((each, index) => {
+          const keys = bindings[LAYER_ACTIONS[index]!];
+          const parts = keys ? comboParts(keys) : [];
+          return (
+            <div key={each.value} className={classes.caption}>
+              <span>
+                {/* No room for more than two keys: Settings and the list show them. */}
+                {parts.length > 0 && parts.length <= 2 && (
+                  <>
+                    {parts.join(" ")}
+                    <br />
+                  </>
+                )}
+                {each.label}
+              </span>
+            </div>
+          );
+        })}
       </div>
     </div>
   );

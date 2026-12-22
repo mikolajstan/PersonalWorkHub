@@ -1,4 +1,14 @@
-import { ActionIcon, Box, Button, Card, Group, Stack, Text, Title, Tooltip } from "@mantine/core";
+import {
+  ActionIcon,
+  Button,
+  Card,
+  Group,
+  Stack,
+  Text,
+  Title,
+  Tooltip,
+  UnstyledButton,
+} from "@mantine/core";
 import { IconArrowBackUp, IconX } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
 import {
@@ -9,8 +19,9 @@ import {
 } from "../../shortcuts/actions";
 import { defaultKeys, resetAllBindings, setBinding, useBindings } from "../../shortcuts/bindings";
 import { comboKey, comboParts, eventCombo, IS_MAC } from "../../shortcuts/keys";
-import { ShortcutKeys } from "../../shortcuts/ShortcutKeys";
+import { KeyChip, ShortcutKeys } from "../../shortcuts/ShortcutKeys";
 import { HelpTip } from "../HelpTip";
+import classes from "./ShortcutsCard.module.css";
 
 /** Keys that already have a job, with or without modifiers. */
 const TAKEN_KEYS = ["Enter", "Escape", "Tab", "Space"];
@@ -68,8 +79,8 @@ export function ShortcutsCard() {
       <Group gap={4}>
         <Title order={4}>Keyboard shortcuts</Title>
         <HelpTip>
-          Some combinations, such as {comboParts("Mod+T").join("+")} and{" "}
-          {comboParts("Mod+W").join("+")}, belong to the browser and never reach the app.
+          Some combinations, such as {IS_MAC ? "Cmd+T, Cmd+W and Cmd+1" : "Ctrl+T and Ctrl+W"},
+          belong to the browser and never reach the app.
           {!IS_MAC && " Outside a Mac, browsers keep Ctrl+Shift+T for themselves too."}
         </HelpTip>
       </Group>
@@ -77,9 +88,9 @@ export function ShortcutsCard() {
         The keys in this browser. Another computer keeps its own.
       </Text>
 
-      <Stack gap="md" maw={640}>
+      <Stack gap="lg" maw={640}>
         {SHORTCUT_GROUPS.map((group) => (
-          <Stack key={group.title} gap={6}>
+          <Stack key={group.title} gap={4}>
             <Text fw={600} size="sm">
               {group.title}
             </Text>
@@ -89,68 +100,65 @@ export function ShortcutsCard() {
               const keys = bindings[id];
               return (
                 <div key={id}>
-                  <Group justify="space-between" wrap="nowrap" gap="sm">
+                  <div className={classes.row}>
                     <Text size="sm">{label}</Text>
-                    <Group gap={4} wrap="nowrap" style={{ flexShrink: 0 }}>
-                      <Button
-                        variant={recording === id ? "light" : "default"}
-                        size="compact-md"
-                        aria-label={
-                          recording === id
-                            ? `Press the new keys for ${label}`
-                            : `Change the keys for ${label}, now ${spoken(id, keys)}`
-                        }
-                        onClick={(event) => {
-                          // Safari doesn't focus a clicked button, and leaving it cancels.
-                          event.currentTarget.focus();
-                          setRefused(null);
-                          setRecording(id);
-                        }}
-                        onBlur={() => setRecording(null)}
-                      >
-                        {recording === id ? (
-                          "Press the new keys…"
-                        ) : keys ? (
-                          <ShortcutKeys keys={keys} />
-                        ) : (
-                          without(id)
-                        )}
-                      </Button>
-                      {/* Always as wide as both buttons, so the keys line up. */}
-                      <Group gap={4} wrap="nowrap" w={60}>
-                        {keys !== null && (
-                          <Tooltip label="Switch it off">
-                            <ActionIcon
-                              variant="subtle"
-                              color="gray"
-                              aria-label={`Switch off the keys for ${label}`}
-                              onClick={() => {
-                                setRefused(null);
-                                setBinding(id, null);
-                              }}
-                            >
-                              <IconX size={16} />
-                            </ActionIcon>
-                          </Tooltip>
-                        )}
-                        {/* With no default, that would only switch it off. */}
-                        {standard !== null && keys !== standard && (
-                          <Tooltip label="Back to the default">
-                            <ActionIcon
-                              variant="subtle"
-                              color="gray"
-                              aria-label={`Back to the default keys for ${label}`}
-                              onClick={() => assign(id, standard)}
-                            >
-                              <IconArrowBackUp size={16} />
-                            </ActionIcon>
-                          </Tooltip>
-                        )}
-                      </Group>
-                    </Group>
-                  </Group>
+                    <UnstyledButton
+                      className={classes.keys}
+                      aria-label={
+                        recording === id
+                          ? `Press the new keys for ${label}`
+                          : `Change the keys for ${label}, now ${spoken(id, keys)}`
+                      }
+                      onClick={(event) => {
+                        // Safari doesn't focus a clicked button, and leaving it cancels.
+                        event.currentTarget.focus();
+                        setRefused(null);
+                        setRecording(id);
+                      }}
+                      onBlur={() => setRecording(null)}
+                    >
+                      {recording === id ? (
+                        <KeyChip state="recording">Press the new keys…</KeyChip>
+                      ) : keys ? (
+                        <ShortcutKeys keys={keys} />
+                      ) : (
+                        <KeyChip state="none">{without(id)}</KeyChip>
+                      )}
+                    </UnstyledButton>
+                    <div className={classes.actions}>
+                      {keys !== null && (
+                        <Tooltip label="Switch it off">
+                          <ActionIcon
+                            variant="subtle"
+                            color="gray"
+                            aria-label={`Switch off the keys for ${label}`}
+                            onClick={() => {
+                              setRefused(null);
+                              setBinding(id, null);
+                            }}
+                          >
+                            <IconX size={16} />
+                          </ActionIcon>
+                        </Tooltip>
+                      )}
+                      {/* With no default, that would only switch it off. */}
+                      {standard !== null && keys !== standard && (
+                        <Tooltip label="Back to the default">
+                          <ActionIcon
+                            variant="subtle"
+                            color="gray"
+                            style={{ gridColumn: 2 }}
+                            aria-label={`Back to the default keys for ${label}`}
+                            onClick={() => assign(id, standard)}
+                          >
+                            <IconArrowBackUp size={16} />
+                          </ActionIcon>
+                        </Tooltip>
+                      )}
+                    </div>
+                  </div>
                   {refused?.id === id && (
-                    <Text size="xs" c="red" role="alert">
+                    <Text size="xs" c="red" role="alert" className={classes.refused}>
                       {refused.why}
                     </Text>
                   )}
@@ -158,12 +166,12 @@ export function ShortcutsCard() {
               );
             })}
             {group.fixed?.map((fixed) => (
-              <Group key={fixed.keys} justify="space-between" wrap="nowrap" gap="sm">
+              <div key={fixed.keys} className={classes.row}>
                 <Text size="sm">{fixed.label}</Text>
-                <Box pr={64} style={{ flexShrink: 0 }}>
+                <span className={classes.keys}>
                   <ShortcutKeys keys={fixed.keys} />
-                </Box>
-              </Group>
+                </span>
+              </div>
             ))}
           </Stack>
         ))}

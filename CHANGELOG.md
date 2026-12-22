@@ -10,6 +10,13 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 1.8.1 (2026-12-22)
+
+### Changed
+
+- The search bar's four keys (tasks, clients, projects, pages) are `Ctrl+1` to `Ctrl+4` on a Mac too, since browsers keep `Cmd+1` to `Cmd+9` for their tabs, and can be changed in Settings.
+- The keys in Settings and in the list of shortcuts now all have the same size, font and spacing.
+
 ## 1.8.0 (2026-12-22)
 
 After updating, run `npm install`: the search bar needs new packages (`@ui-sdk/core` and `@ui-sdk/react`).

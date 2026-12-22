@@ -687,6 +687,27 @@ test("the command bar finds a task and a client", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test("the search bar's shortcuts can be changed in Settings", async ({ page }) => {
+  test.slow(); // The bar's glass, as above.
+  const errors = watchForErrors(page);
+  await page.goto("/settings?tab=app");
+  const card = page.getByTestId("shortcuts-card");
+  const change = card.getByRole("button", { name: /^Change the keys for Look only in clients/ });
+  await change.click();
+  await page.keyboard.press("Alt+9");
+  await expect(change).toHaveAccessibleName("Change the keys for Look only in clients, now Alt 9");
+
+  await page.keyboard.press("ControlOrMeta+/");
+  const bar = page.getByRole("dialog", { name: "Go to a task, client, project or page" });
+  const clients = bar.getByRole("button", { name: "Clients", pressed: true });
+  await expect(bar.getByText("Alt 9")).toBeVisible();
+  await page.keyboard.press("Control+2");
+  await expect(clients).toHaveCount(0);
+  await page.keyboard.press("Alt+9");
+  await expect(clients).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test("Enter after the arrows opens the highlighted row, not the first to arrive", async ({
   page,
 }) => {

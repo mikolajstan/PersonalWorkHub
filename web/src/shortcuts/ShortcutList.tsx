@@ -2,7 +2,7 @@ import { Anchor, Group, Modal, SimpleGrid, Stack, Text } from "@mantine/core";
 import { Link } from "react-router";
 import { SHORTCUT_ACTIONS, SHORTCUT_GROUPS } from "./actions";
 import { useBindings } from "./bindings";
-import { ShortcutKeys } from "./ShortcutKeys";
+import { KeyChip, ShortcutKeys } from "./ShortcutKeys";
 
 /** The pop-up with every shortcut and its keys (Shift+/). */
 export function ShortcutList({ opened, onClose }: { opened: boolean; onClose: () => void }) {
@@ -54,13 +54,7 @@ function Line({ label, keys }: { label: string; keys: string | null }) {
   return (
     <Group justify="space-between" wrap="nowrap" gap="sm">
       <Text size="sm">{label}</Text>
-      {keys ? (
-        <ShortcutKeys keys={keys} />
-      ) : (
-        <Text size="sm" c="dimmed">
-          Off
-        </Text>
-      )}
+      {keys ? <ShortcutKeys keys={keys} /> : <KeyChip state="none">Off</KeyChip>}
     </Group>
   );
 }

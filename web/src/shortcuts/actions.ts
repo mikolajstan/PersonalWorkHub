@@ -1,6 +1,7 @@
 /**
  * Everything a key can do, with the keys it starts with (null: none). They can be changed in
- * Settings. "Ctrl" is the Ctrl key on a Mac too, as the browser has Cmd+Shift+T (see keys.ts).
+ * Settings. "Ctrl" is the Ctrl key on a Mac too, as the browser has Cmd+Shift+T and Cmd+1
+ * (see keys.ts).
  */
 export const SHORTCUT_ACTIONS = {
   commandBar: { keys: "Mod+/", label: "Open the search bar" },
@@ -19,6 +20,11 @@ export const SHORTCUT_ACTIONS = {
   taskStatus: { keys: "Shift+C", label: "Change its status" },
   taskTimer: { keys: "Shift+S", label: "Start or stop its timer" },
   taskMyDay: { keys: "Shift+M", label: "Put it on My day, or take it off" },
+  // Only while the search bar is open, which handles them itself (CommandBar).
+  barTasks: { keys: "Ctrl+1", label: "Look only in tasks" },
+  barClients: { keys: "Ctrl+2", label: "Look only in clients" },
+  barProjects: { keys: "Ctrl+3", label: "Look only in projects" },
+  barPages: { keys: "Ctrl+4", label: "Look only in pages" },
 } as const;
 
 export type ShortcutId = keyof typeof SHORTCUT_ACTIONS;
@@ -57,7 +63,6 @@ export const SHORTCUT_GROUPS: {
   },
   {
     title: "In the search bar",
-    actions: [],
-    fixed: [{ keys: "Mod+1–4", label: "Look only in tasks, clients, projects or pages" }],
+    actions: ["barTasks", "barClients", "barProjects", "barPages"],
   },
 ];

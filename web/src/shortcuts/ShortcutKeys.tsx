@@ -1,15 +1,29 @@
-import { Group, Kbd } from "@mantine/core";
+import type { ReactNode } from "react";
 import { comboParts } from "./keys";
+import classes from "./ShortcutKeys.module.css";
+
+/** A key's chip, or in its place what says there's none, or that keys are being recorded. */
+export function KeyChip({
+  state,
+  children,
+}: {
+  state?: "none" | "recording";
+  children: ReactNode;
+}) {
+  return (
+    <span className={classes.chip} data-state={state}>
+      {children}
+    </span>
+  );
+}
 
 /** A key combination as one chip per key. */
 export function ShortcutKeys({ keys }: { keys: string }) {
   return (
-    <Group component="span" gap={4} wrap="nowrap">
+    <span className={classes.keys}>
       {comboParts(keys).map((part) => (
-        <Kbd key={part} style={{ whiteSpace: "nowrap" }}>
-          {part}
-        </Kbd>
+        <KeyChip key={part}>{part}</KeyChip>
       ))}
-    </Group>
+    </span>
   );
 }
