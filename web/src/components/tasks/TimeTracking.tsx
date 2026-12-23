@@ -1,6 +1,7 @@
 import {
   ActionIcon,
   Anchor,
+  Box,
   Button,
   Group,
   Paper,
@@ -11,7 +12,13 @@ import {
 } from "@mantine/core";
 import { TimePicker } from "@mantine/dates";
 import { IconPencil, IconPlus, IconRobot, IconTrash } from "@tabler/icons-react";
-import { formatDuration, secondsBetween, type TaskDetail, type TimeEntry } from "@workhub/shared";
+import {
+  formatDuration,
+  isClosedCategory,
+  secondsBetween,
+  type TaskDetail,
+  type TimeEntry,
+} from "@workhub/shared";
 import dayjs from "dayjs";
 import { useState } from "react";
 import { undoDelete } from "../../api/notifications";
@@ -22,13 +29,15 @@ import { DateReel } from "../DateReel";
 import { notifyDeleted } from "../notifyDeleted";
 import { KEEP_PANEL_ON_ESCAPE } from "./keepPanel";
 import { useExpandAll } from "./expandAll";
+import classes from "./TaskPanelParts.module.css";
 import { TimerButton } from "./TimerButton";
 
-/**
- * The timer and the time tracked in all: the top of the Time section, and all it shows while
- * folded, so a running timer is seen (and stopped) either way.
- */
-export function TimeSummary({ task }: { task: TaskDetail }) {
+/** Whether a task has a timer button: a closed task's timer can only be stopped. */
+export const hasTimerButton = (task: TaskDetail) =>
+  task.timerStartedAt !== null || !isClosedCategory(task.statusCategory);
+
+/** The time tracked in all, beside the Time section's title, so it shows folded or not. */
+export function TimeTotals({ task }: { task: TaskDetail }) {
   const now = useNow(task.timerStartedAt ? 1000 : 60_000);
   const running = task.timerStartedAt ? secondsBetween(task.timerStartedAt, now.toISOString()) : 0;
   const subtasks = task.subtasks.reduce(
@@ -40,8 +49,10 @@ export function TimeSummary({ task }: { task: TaskDetail }) {
   );
   const total = task.trackedSeconds + running;
   return (
-    <Group gap="sm">
-      <TimerButton task={task} large />
+    <Group gap={6}>
+      <Text size="sm" c="dimmed" aria-hidden>
+        •
+      </Text>
       <Text size="sm" c={total > 0 ? undefined : "dimmed"}>
         {total > 0 ? `${formatDuration(total)} in all` : "No time tracked yet"}
       </Text>
@@ -70,7 +81,12 @@ export function TimeTracking({ task }: { task: TaskDetail }) {
 
   return (
     <Stack gap="xs">
-      <TimeSummary task={task} />
+      {/* Lined up with the section's title, where it also sits while the section is folded. */}
+      {hasTimerButton(task) && (
+        <Box className={classes.folded}>
+          <TimerButton task={task} large />
+        </Box>
+      )}
 
       {task.timeEntries.length > 0 && (
         <Paper withBorder radius="md" p={0}>

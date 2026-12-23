@@ -10,6 +10,12 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 1.13.1 (2026-12-23)
+
+### Changed
+
+- **The time tracked is beside the _Time_ title**, and the timer's button stays in the same place whether the section is folded or not.
+
 ## 1.13.0 (2026-12-23)
 
 ### Added

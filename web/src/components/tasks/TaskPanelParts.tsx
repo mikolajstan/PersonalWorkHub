@@ -167,6 +167,7 @@ export function FoldSection({
   title,
   open,
   onToggle,
+  summary,
   action,
   folded,
   children,
@@ -176,6 +177,8 @@ export function FoldSection({
   title: string;
   open: boolean;
   onToggle: () => void;
+  /** Shown right after the title, folded or not, e.g. the time tracked. */
+  summary?: ReactNode;
   /** Shown at the right of the title, e.g. Expand all. */
   action?: ReactNode;
   /** Shown under the title while the section is folded, e.g. a summary of its fields. */
@@ -186,22 +189,29 @@ export function FoldSection({
   const drag = useSectionDrag();
   return (
     <div data-section={section}>
-      <Group justify="space-between" wrap="nowrap" mb={open || folded ? "xs" : 0}>
-        <UnstyledButton
-          ref={drag?.ref}
-          {...drag?.listeners}
-          className={drag ? classes.handle : undefined}
-          onClick={onToggle}
-          aria-expanded={open}
-          data-fold-title
-        >
-          <Group gap={6} wrap="nowrap">
-            <IconChevronRight size={16} className={classes.chevron} data-open={open || undefined} />
-            <Text fw={700} size="md">
-              {title}
-            </Text>
-          </Group>
-        </UnstyledButton>
+      <Group justify="space-between" wrap="nowrap" gap="md" mb={open || folded ? "xs" : 0}>
+        <Group gap={6} style={{ minWidth: 0 }}>
+          <UnstyledButton
+            ref={drag?.ref}
+            {...drag?.listeners}
+            className={drag ? classes.handle : undefined}
+            onClick={onToggle}
+            aria-expanded={open}
+            data-fold-title
+          >
+            <Group gap={6} wrap="nowrap">
+              <IconChevronRight
+                size={16}
+                className={classes.chevron}
+                data-open={open || undefined}
+              />
+              <Text fw={700} size="md">
+                {title}
+              </Text>
+            </Group>
+          </UnstyledButton>
+          {summary}
+        </Group>
         {open && action}
       </Group>
       {open ? children : folded && <div className={classes.folded}>{folded}</div>}

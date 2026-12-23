@@ -56,7 +56,8 @@ import listClasses from "./TaskList.module.css";
 import { TaskNotes } from "./TaskNotes";
 import { SortableRows } from "./SortableRows";
 import { SortableSections } from "./SortableSections";
-import { TimeSummary, TimeTracking } from "./TimeTracking";
+import { TimerButton } from "./TimerButton";
+import { hasTimerButton, TimeTotals, TimeTracking } from "./TimeTracking";
 import { useOpenEntries } from "./useOpenEntries";
 import { useOpenTask } from "./useOpenTask";
 import { useSectionOrder, type SectionId } from "./useSectionOrder";
@@ -123,54 +124,54 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
   // The sections under Details, each dragged by its title into an order this task keeps.
   const contents: Record<SectionId, ReactNode> = {
     subtasks: task.parentId === null && (
-        <FoldSection
-          section="subtasks"
-          title={`Subtasks ${progress(subtasksLeft(task.subtaskProgress))}`}
-          open={folds.subtasks}
-          onToggle={() => toggle("subtasks")}
-        >
-          <Stack gap={6}>
-            {task.subtasks.length > 0 && (
-              <Paper
-                withBorder
-                radius="md"
-                className={listClasses.rows}
-                style={{ overflow: "hidden" }}
-              >
-                <SortableRows
-                  tasks={task.subtasks}
-                  rowProps={() => ({
-                    hideClient: true,
-                    hideProject: true,
-                    hideParent: true,
-                    openedFrom: task.id,
-                  })}
-                  onMove={moveSubtasks}
-                  subtasks
-                />
-              </Paper>
-            )}
-            {/* Opens the full New task panel; after "Add subtask" it comes back here. */}
-            <Button
-              variant="light"
-              size="xs"
-              w="fit-content"
-              leftSection={<IconPlus size={14} />}
-              onClick={() =>
-                openNewTask({
-                  parentId: task.id,
-                  clientId: task.clientId,
-                  projectId: task.projectId,
-                })
-              }
+      <FoldSection
+        section="subtasks"
+        title={`Subtasks ${progress(subtasksLeft(task.subtaskProgress))}`}
+        open={folds.subtasks}
+        onToggle={() => toggle("subtasks")}
+      >
+        <Stack gap={6}>
+          {task.subtasks.length > 0 && (
+            <Paper
+              withBorder
+              radius="md"
+              className={listClasses.rows}
+              style={{ overflow: "hidden" }}
             >
-              Add subtask
-            </Button>
-          </Stack>
-        </FoldSection>
+              <SortableRows
+                tasks={task.subtasks}
+                rowProps={() => ({
+                  hideClient: true,
+                  hideProject: true,
+                  hideParent: true,
+                  openedFrom: task.id,
+                })}
+                onMove={moveSubtasks}
+                subtasks
+              />
+            </Paper>
+          )}
+          {/* Opens the full New task panel; after "Add subtask" it comes back here. */}
+          <Button
+            variant="light"
+            size="xs"
+            w="fit-content"
+            leftSection={<IconPlus size={14} />}
+            onClick={() =>
+              openNewTask({
+                parentId: task.id,
+                clientId: task.clientId,
+                projectId: task.projectId,
+              })
+            }
+          >
+            Add subtask
+          </Button>
+        </Stack>
+      </FoldSection>
     ),
     checklist: (
-<FoldSection
+      <FoldSection
         section="checklist"
         title={`Checklist ${progress(task.checklistProgress)}`}
         open={folds.checklist}
@@ -180,7 +181,7 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
       </FoldSection>
     ),
     notes: (
-<FoldSection
+      <FoldSection
         section="notes"
         title={`Notes ${entryIds.length > 0 ? `(${entryIds.length})` : ""}`}
         open={folds.notes}
@@ -199,13 +200,14 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
       </FoldSection>
     ),
     time: (
-<FoldSection
+      <FoldSection
         section="time"
         title="Time"
         open={folds.time}
         onToggle={() => toggle("time")}
         action={<ExpandAllButton expanded={expandTime} onChange={setExpandTime} />}
-        folded={<TimeSummary task={task} />}
+        summary={<TimeTotals task={task} />}
+        folded={hasTimerButton(task) && <TimerButton task={task} large />}
       >
         <ExpandAllContext.Provider value={expandTime}>
           <TimeTracking task={task} />
@@ -213,7 +215,7 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
       </FoldSection>
     ),
     history: (
-<FoldSection
+      <FoldSection
         section="history"
         title="History"
         open={folds.history}
