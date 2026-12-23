@@ -19,6 +19,7 @@ import { useClient, useProject } from "../../api/clients";
 import { alertLabel, dueLabel, PRIORITY_COLORS } from "../../lib/format";
 import classes from "./TaskPanelParts.module.css";
 import { quickLinks } from "./quickLinks";
+import { useSectionDrag } from "./sectionDrag";
 
 /**
  * What the folded Details section shows under its title, standing for its eight fields (client,
@@ -181,10 +182,19 @@ export function FoldSection({
   folded?: ReactNode;
   children: ReactNode;
 }) {
+  // Set for a section that can be moved: its title is what it's dragged by.
+  const drag = useSectionDrag();
   return (
     <div data-section={section}>
       <Group justify="space-between" wrap="nowrap" mb={open || folded ? "xs" : 0}>
-        <UnstyledButton onClick={onToggle} aria-expanded={open} data-fold-title>
+        <UnstyledButton
+          ref={drag?.ref}
+          {...drag?.listeners}
+          className={drag ? classes.handle : undefined}
+          onClick={onToggle}
+          aria-expanded={open}
+          data-fold-title
+        >
           <Group gap={6} wrap="nowrap">
             <IconChevronRight size={16} className={classes.chevron} data-open={open || undefined} />
             <Text fw={700} size="md">

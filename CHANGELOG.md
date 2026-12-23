@@ -10,6 +10,17 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 1.13.0 (2026-12-23)
+
+### Added
+
+- **The task panel's sections can be dragged by their titles** into the order you like, kept for each task on its own.
+
+### Changed
+
+- **The sections start in a new order:** Checklist, Subtasks, Time, Notes, History.
+- **A note's drag grip is on its right.**
+
 ## 1.12.1 (2026-12-22)
 
 ### Changed

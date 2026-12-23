@@ -87,6 +87,7 @@ export function TaskNotes({ taskId, notes }: { taskId: number; notes: TaskNote[]
           updateNote.mutate({ id: note.id, position: droppedPosition(next.toReversed(), note) })
         }
         gripLabel={(note) => `Drag the note "${note.label}" to reorder it`}
+        gripRight
       >
         {(note) => <NoteCard note={note} />}
       </SortableList>

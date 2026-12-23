@@ -1210,3 +1210,43 @@ test("a client's cards fold, and start folded when there's room for one column o
   await expect(passport).toHaveAttribute("aria-expanded", "true");
   expect(errors).toEqual([]);
 });
+
+test("a task panel's sections are dragged by their titles, for that task alone", async ({
+  page,
+}) => {
+  const errors = watchForErrors(page);
+  const first = await addTask(page, "Smoke: sections moved");
+  const second = await addTask(page, "Smoke: sections as they start");
+  const panel = page.getByRole("dialog");
+  const titles = () =>
+    panel
+      .locator("[data-section] [data-fold-title]")
+      .evaluateAll((all) => all.map((title) => title.textContent?.trim().split(" ")[0]));
+  const atFirst = ["Details", "Checklist", "Subtasks", "Time", "Notes", "History"];
+
+  await page.goto(`/tasks?task=${first}`);
+  await expect.poll(titles).toEqual(atFirst);
+
+  // Dragging Notes up onto Checklist moves it there, and doesn't fold it.
+  const notes = panel.getByRole("button", { name: "Notes", exact: true });
+  const from = (await notes.boundingBox())!;
+  const to = (await panel.getByRole("button", { name: "Checklist" }).boundingBox())!;
+  await page.mouse.move(from.x + 20, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + 20, to.y + to.height / 2, { steps: 10 });
+  await page.mouse.up();
+  const moved = ["Details", "Notes", "Checklist", "Subtasks", "Time", "History"];
+  await expect.poll(titles).toEqual(moved);
+  await expect(notes).toHaveAttribute("aria-expanded", "true");
+
+  // A click still folds, and the order is this task's own. The drag library swallows clicks for
+  // 50 ms after a drop, which no hand is quick enough to notice.
+  await page.waitForTimeout(100);
+  await notes.click();
+  await expect(notes).toHaveAttribute("aria-expanded", "false");
+  await page.goto(`/tasks?task=${second}`);
+  await expect.poll(titles).toEqual(atFirst);
+  await page.goto(`/tasks?task=${first}`);
+  await expect.poll(titles).toEqual(moved);
+  expect(errors).toEqual([]);
+});

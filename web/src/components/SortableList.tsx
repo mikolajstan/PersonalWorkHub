@@ -38,6 +38,8 @@ interface SortableListProps<T extends { id: number }> {
    * first line and what sits there (the step's checkbox).
    */
   gripTop?: number;
+  /** Puts the grip after its row rather than before it. */
+  gripRight?: boolean;
 }
 
 /**
@@ -56,6 +58,7 @@ export function SortableList<T extends { id: number }>({
   gripLabel,
   gap = 6,
   gripTop,
+  gripRight,
 }: SortableListProps<T>) {
   // The order just dropped, kept with the order the items had then: once they come back in
   // another order (the saved one), the list follows them again.
@@ -100,6 +103,7 @@ export function SortableList<T extends { id: number }>({
               locked={locked?.(item) ?? false}
               label={gripLabel(item)}
               top={gripTop}
+              right={gripRight ?? false}
             >
               {children(item)}
             </SortableItem>
@@ -115,18 +119,39 @@ function SortableItem({
   locked,
   label,
   top,
+  right,
   children,
 }: {
   id: number;
   locked: boolean;
   label: string;
   top: number | undefined;
+  right: boolean;
   children: ReactNode;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id,
     disabled: locked,
   });
+  const grip = (
+    <ActionIcon
+      variant="subtle"
+      color="gray"
+      size="sm"
+      mt={top}
+      style={{
+        cursor: "grab",
+        touchAction: "none",
+        visibility: locked ? "hidden" : undefined,
+        flexShrink: 0,
+      }}
+      aria-label={label}
+      {...attributes}
+      {...listeners}
+    >
+      <IconGripVertical size={16} />
+    </ActionIcon>
+  );
   return (
     <div
       ref={setNodeRef}
@@ -139,24 +164,9 @@ function SortableItem({
       }}
     >
       <Group gap={4} wrap="nowrap" align={top === undefined ? "center" : "flex-start"}>
-        <ActionIcon
-          variant="subtle"
-          color="gray"
-          size="sm"
-          mt={top}
-          style={{
-            cursor: "grab",
-            touchAction: "none",
-            visibility: locked ? "hidden" : undefined,
-            flexShrink: 0,
-          }}
-          aria-label={label}
-          {...attributes}
-          {...listeners}
-        >
-          <IconGripVertical size={16} />
-        </ActionIcon>
+        {!right && grip}
         <Box style={{ flex: 1, minWidth: 0 }}>{children}</Box>
+        {right && grip}
       </Group>
     </div>
   );
