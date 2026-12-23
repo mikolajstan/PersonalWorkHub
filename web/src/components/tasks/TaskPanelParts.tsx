@@ -19,6 +19,7 @@ import { useClient, useProject } from "../../api/clients";
 import { alertLabel, dueLabel, PRIORITY_COLORS } from "../../lib/format";
 import classes from "./TaskPanelParts.module.css";
 import { quickLinks } from "./quickLinks";
+import { useSectionDrag } from "./sectionDrag";
 
 /**
  * What the folded Details section shows under its title, standing for its eight fields (client,
@@ -162,36 +163,63 @@ export function DetailsSummary({ task, onOpen }: { task: TaskDetail; onOpen: () 
 
 /** A section of the task panel whose content folds away under its title. */
 export function FoldSection({
+  section,
   title,
   open,
   onToggle,
+  summary,
   action,
   folded,
+  foldedFlush,
   children,
 }: {
+  /** Names the section for the shortcuts that fold it (shortcuts/foldKeys.ts). */
+  section: string;
   title: string;
   open: boolean;
   onToggle: () => void;
+  /** Shown right after the title, folded or not, e.g. the time tracked. */
+  summary?: ReactNode;
   /** Shown at the right of the title, e.g. Expand all. */
   action?: ReactNode;
   /** Shown under the title while the section is folded, e.g. a summary of its fields. */
   folded?: ReactNode;
+  /** Keeps `folded` at the section's edge rather than indented under the title's text. */
+  foldedFlush?: boolean;
   children: ReactNode;
 }) {
+  // Set for a section that can be moved: its title is what it's dragged by.
+  const drag = useSectionDrag();
   return (
-    <div>
-      <Group justify="space-between" wrap="nowrap" mb={open || folded ? "xs" : 0}>
-        <UnstyledButton onClick={onToggle} aria-expanded={open}>
-          <Group gap={6} wrap="nowrap">
-            <IconChevronRight size={16} className={classes.chevron} data-open={open || undefined} />
-            <Text fw={700} size="md">
-              {title}
-            </Text>
-          </Group>
-        </UnstyledButton>
+    <div data-section={section}>
+      <Group justify="space-between" wrap="nowrap" gap="md" mb={open || folded ? "xs" : 0}>
+        <Group gap={6} style={{ minWidth: 0 }}>
+          <UnstyledButton
+            ref={drag?.ref}
+            {...drag?.listeners}
+            className={drag ? classes.handle : undefined}
+            onClick={onToggle}
+            aria-expanded={open}
+            data-fold-title
+          >
+            <Group gap={6} wrap="nowrap">
+              <IconChevronRight
+                size={16}
+                className={classes.chevron}
+                data-open={open || undefined}
+              />
+              <Text fw={700} size="md">
+                {title}
+              </Text>
+            </Group>
+          </UnstyledButton>
+          {summary}
+        </Group>
         {open && action}
       </Group>
-      {open ? children : folded && <div className={classes.folded}>{folded}</div>}
+      {open
+        ? children
+        : folded && <div className={foldedFlush ? undefined : classes.folded}>{folded}</div>}
     </div>
   );
 }

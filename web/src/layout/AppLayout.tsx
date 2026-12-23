@@ -1,41 +1,27 @@
-import { AppShell, Box, Burger, Group, NavLink, Text, Title } from "@mantine/core";
-import { useDisclosure } from "@mantine/hooks";
+import { ActionIcon, AppShell, Box, Burger, Group, Text, Title, Tooltip } from "@mantine/core";
+import { useDisclosure, useMediaQuery } from "@mantine/hooks";
 import {
-  IconChartBar,
-  IconCalendarStats,
-  IconChecklist,
-  IconSettings,
-  IconSun,
-  IconUsers,
-  type Icon,
+  IconLayoutSidebarLeftCollapse,
+  IconLayoutSidebarLeftExpand,
+  IconSearch,
 } from "@tabler/icons-react";
-import { Link, Outlet, useLocation } from "react-router";
+import { Outlet, useLocation } from "react-router";
 import { AlertWatcher } from "../alerts/AlertWatcher";
 import { MorningSummary } from "../alerts/MorningSummary";
 import { DockedTaskPanel } from "../components/tasks/DockedTaskPanel";
 import { TaskDrawer } from "../components/tasks/TaskDrawer";
 import { useOpenTask } from "../components/tasks/useOpenTask";
-import { useTaskPanelDock } from "../components/tasks/useTaskPanelDock";
 import { ApiStatus } from "./ApiStatus";
 import { ColorSchemeToggle } from "./ColorSchemeToggle";
 import { TerminalButton } from "../terminal/TerminalButton";
 import { NotificationBell } from "./NotificationBell";
-
-interface NavItem {
-  to: string;
-  label: string;
-  icon: Icon;
-  /** Other pages that belong to this item, so it stays highlighted there. */
-  alsoActiveOn?: string[];
-}
-
-const NAV_ITEMS: NavItem[] = [
-  { to: "/my-day", label: "My day", icon: IconSun },
-  { to: "/tasks", label: "Tasks", icon: IconChecklist },
-  { to: "/clients", label: "Clients", icon: IconUsers, alsoActiveOn: ["/projects"] },
-  { to: "/dashboard", label: "Dashboard", icon: IconChartBar },
-  { to: "/review", label: "Review", icon: IconCalendarStats },
-];
+import { SideNavLink } from "./SideNavLink";
+import { useShellPanels } from "./useShellPanels";
+import { NAV_ITEMS, SETTINGS_ITEM, type NavItem } from "./navItems";
+import { AppShortcuts } from "../shortcuts/AppShortcuts";
+import { useBindings } from "../shortcuts/bindings";
+import { comboParts } from "../shortcuts/keys";
+import { setOverlay } from "../shortcuts/overlays";
 
 /** The widest a page's content gets, on every page. */
 const PAGE_MAX_WIDTH = 1200;
@@ -48,13 +34,26 @@ export function AppLayout() {
   const [navOpened, nav] = useDisclosure();
   const { pathname } = useLocation();
   const { openTaskId, isNewTask } = useOpenTask();
-  const panel = useTaskPanelDock();
+  const panel = useShellPanels();
+  // AppShell's "sm" breakpoint.
+  const isWide = useMediaQuery("(min-width: 48em)", true, { getInitialValueInEffect: false });
+  // The thin menu is for wide screens; on a phone the menu slides in whole.
+  const compact = isWide && panel.navbarCollapsed;
+  const menuLabel = panel.navbarCollapsed ? "Expand the side menu" : "Collapse the side menu";
+  const MenuIcon = panel.navbarCollapsed
+    ? IconLayoutSidebarLeftExpand
+    : IconLayoutSidebarLeftCollapse;
   const panelDocked = panel.docked && (openTaskId !== null || isNewTask);
+  const { commandBar } = useBindings();
 
   return (
     <AppShell
       header={{ height: 56 }}
-      navbar={{ width: 220, breakpoint: "sm", collapsed: { mobile: !navOpened } }}
+      navbar={{
+        width: panel.navbarWidth,
+        breakpoint: "sm",
+        collapsed: { mobile: !navOpened },
+      }}
       // The task panel beside the page, on wide windows. AppShell makes room for it.
       aside={{
         width: panel.width,
@@ -74,6 +73,18 @@ export function AppLayout() {
               size="sm"
               aria-label="Toggle navigation"
             />
+            {/* On a wide enough screen the menu is beside the page; this thins it for more room. */}
+            <Tooltip label={menuLabel} openDelay={400}>
+              <ActionIcon
+                variant="subtle"
+                color="gray"
+                visibleFrom="sm"
+                onClick={panel.toggleNavbar}
+                aria-label={menuLabel}
+              >
+                <MenuIcon size={20} stroke={1.6} />
+              </ActionIcon>
+            </Tooltip>
             <Title order={4}>Work Hub</Title>
           </Group>
           <Group gap="sm" wrap="nowrap">
@@ -81,6 +92,18 @@ export function AppLayout() {
             {/* On a phone the top bar keeps one line: the colour scheme switch moves into the menu,
                 and the terminal, which needs a keyboard, stays on larger screens. */}
             <Group gap="sm" wrap="nowrap" visibleFrom="sm">
+              <Tooltip
+                label={commandBar ? `Go to… (${comboParts(commandBar).join("+")})` : "Go to…"}
+              >
+                <ActionIcon
+                  variant="default"
+                  size="lg"
+                  onClick={() => setOverlay("commandBar")}
+                  aria-label="Go to a task, client or page"
+                >
+                  <IconSearch size={18} />
+                </ActionIcon>
+              </Tooltip>
               <ColorSchemeToggle />
               <TerminalButton />
             </Group>
@@ -92,24 +115,24 @@ export function AppLayout() {
       <AppShell.Navbar p="xs">
         <AppShell.Section grow>
           {NAV_ITEMS.map((item) => (
-            <NavLink
+            <SideNavLink
               key={item.to}
-              component={Link}
               to={item.to}
               label={item.label}
-              leftSection={<item.icon size={18} stroke={1.6} />}
+              icon={item.icon}
               active={isActive(item, pathname)}
+              compact={compact}
               onClick={nav.close}
             />
           ))}
         </AppShell.Section>
         <AppShell.Section>
-          <NavLink
-            component={Link}
-            to="/settings"
-            label="Settings"
-            leftSection={<IconSettings size={18} stroke={1.6} />}
-            active={pathname.startsWith("/settings")}
+          <SideNavLink
+            to={SETTINGS_ITEM.to}
+            label={SETTINGS_ITEM.label}
+            icon={SETTINGS_ITEM.icon}
+            active={pathname.startsWith(SETTINGS_ITEM.to)}
+            compact={compact}
             onClick={nav.close}
           />
           <Group hiddenFrom="sm" px="sm" py="xs" gap="sm">
@@ -130,6 +153,7 @@ export function AppLayout() {
           wide window, over it on a narrower one. */}
       <DockedTaskPanel docked={panel.docked} />
       {!panel.docked && <TaskDrawer />}
+      <AppShortcuts docked={panel.docked} />
       {/* Pops up alerts when their time comes, and puts the number of tasks due in the tab title. */}
       <AlertWatcher />
       {/* Once a day, the first time the app is opened: what is due, overdue, stuck or still timed. */}

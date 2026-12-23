@@ -10,6 +10,137 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 1.14.2 (2026-12-23)
+
+### Fixed
+
+- `Escape` closes the day picker in Safari too, where it did nothing or closed the whole task panel.
+
+## 1.14.1 (2026-12-23)
+
+### Fixed
+
+- `Escape` in the form that adds or corrects time now leaves the field (the hours or the note) and keeps the form open; _Cancel_ closes it.
+- `Escape` now closes the day picker.
+
+## 1.14.0 (2026-12-23)
+
+### Added
+
+- **One time entry's long note** can be unfolded on its own, and after _Show all_ a link goes back to the latest entries.
+- **More ways to close the task panel:** click the open task again in the list, or empty page beside the panel.
+- **Escape leaves any text field**, so the next one closes the panel. A half-written note entry stays.
+
+### Changed
+
+- **A time entry's note field grows** with its text, in the form that adds or corrects time.
+
+## 1.13.1 (2026-12-23)
+
+### Changed
+
+- **The time tracked is beside the _Time_ title**, and the timer's button stays in the same place whether the section is folded or not.
+
+## 1.13.0 (2026-12-23)
+
+### Added
+
+- **The task panel's sections can be dragged by their titles** into the order you like, kept for each task on its own.
+
+### Changed
+
+- **The sections start in a new order:** Checklist, Subtasks, Time, Notes, History.
+- **A note's drag grip is on its right.**
+
+## 1.12.1 (2026-12-22)
+
+### Changed
+
+- **The passport and projects boxes fold at any width**, and what you folded is remembered.
+- **The classic look's fields have the same room** between label, hint and box.
+
+## 1.12.0 (2026-12-22)
+
+### Added
+
+- **Client and project pages adapt to a narrow space**, such as with the task panel open: one column, with the passport and projects folded above the tasks.
+
+## 1.11.0 (2026-12-22)
+
+### Added
+
+- **Folded sections say more.** _Notes_ counts its entries, and a folded _Time_ still shows the timer and the total.
+
+## 1.10.1 (2026-12-22)
+
+### Changed
+
+- **The newest note is at the top** of a task, with _Add a note_ above the notes, and a note's entries are newest first again.
+- **The side menu collapses to a thin strip of icons** instead of going away.
+- **In the Liquid Glass look, every field has more room** between its label, hint and box, with the labels moved in from the rounded corners.
+
+## 1.10.0 (2026-12-22)
+
+### Added
+
+- **The side menu can be hidden and resized.** A button by the app's name hides it and brings it back, and its right edge can be dragged (180 to 360 px, a double-click goes back to the usual width). Both are remembered.
+- **Unfolded notes stay unfolded** when you look at another task and come back, and so does _Expand all_ on a task's time.
+- **Expand or collapse one note:** a note with two or more entries has its own button.
+
+### Changed
+
+- **A note's entries read from the oldest down**, with the box for a new one under them.
+- **_Expand all_ and _Collapse all_ are buttons**, no longer links in plain text.
+- **The fields of a new note have more room**, and the label says which names _Send to agent_ takes its prompt from.
+
+## 1.9.0 (2026-12-22)
+
+### Added
+
+- **Keys that fold and unfold the open task's sections.** Hold `Option+D` (`Alt+D` on Windows and Linux) and press `↓` to unfold Details, `↑` to fold it or `→` to switch it. `S`, `C`, `N`, `T` and `H` do the same for Subtasks, Checklist, Notes, Time and History. You can also let go first and press the arrow within a second. It's `Option` because macOS keeps `Ctrl` with the arrows; other keys can be given in Settings.
+
+## 1.8.1 (2026-12-22)
+
+### Changed
+
+- The search bar's four keys (tasks, clients, projects, pages) are `Ctrl+1` to `Ctrl+4` on a Mac too, since browsers keep `Cmd+1` to `Cmd+9` for their tabs, and can be changed in Settings.
+- The keys in Settings and in the list of shortcuts now all have the same size, font and spacing.
+
+## 1.8.0 (2026-12-22)
+
+After updating, run `npm install`: the search bar needs new packages (`@ui-sdk/core` and `@ui-sdk/react`).
+
+### Added
+
+- **A new search bar.** The Liquid Glass GlassSearch component: a glass field, with tasks, clients, projects and pages as droplets beside it. `Cmd+1` to `Cmd+4` (`Ctrl+1` to `Ctrl+4`) look in one of the four alone. Open tasks are listed before closed ones.
+- **Shortcuts that go to a page.** `Ctrl+Shift+T` goes to Tasks and `Ctrl+Shift+C` to Clients, from a text field too; it's the `Ctrl` key on a Mac as well. My day, Dashboard, Review and Settings can be given keys in Settings (they have none at first). They do nothing while the New task panel is open. Outside a Mac, browsers keep `Ctrl+Shift+T` for themselves, so give Tasks other keys there.
+
+### Changed
+
+- The search bar (the command bar until now) opens with `Cmd+/` (`Ctrl+/`) instead of `Cmd+K`.
+- What you opened lately now shows after picking a kind (`Cmd+1` for tasks, `Cmd+2` for clients, `Cmd+3` for projects), rather than at once.
+- `@mantine/spotlight` is no longer used.
+
+## 1.7.1 (2026-12-22)
+
+### Fixed
+
+- `Escape` now leaves the search box on the Tasks page and keeps its text, so shortcuts such as `Shift+T` work again without the mouse, and the down arrow goes from the search to the first task.
+
+## 1.7.0 (2026-12-22)
+
+After updating, run `npm install`: the command bar needs a new package (`@mantine/spotlight`).
+
+### Added
+
+- **A command bar.** `Cmd+K` (`Ctrl+K` on Windows and Linux), or the magnifying glass in the top bar, opens a box that goes to any task, client, project or page. It finds tasks the way the Tasks page's search does, done and cancelled ones included, and clients and projects by any part of their name, with or without Polish letters ("lodz" finds "Łódź"). Before you type, it lists what you opened lately, a few actions (new task, open the terminal, switch to light or dark) and the pages. With a text typed, it can also start a new task with that title, or show all matches on the Tasks page.
+- **Keyboard shortcuts.** `Shift+T` opens a new task, as the page's own button would. `/` goes to the search on the Tasks page. The up and down arrows highlight tasks in a list, and `Enter` opens the highlighted one; with a task open beside the list, the panel follows the arrows. On the highlighted task, or else the open one, `Shift+C` changes the status, `Shift+S` starts or stops the timer, and `Shift+M` puts it on My day or takes it off. `Shift+/` shows them all, and `Escape` closes a panel or pop-up. They do nothing while you type in a field or in the terminal, except for `Cmd` and `Ctrl` combinations, which work in fields too.
+- **Your own keys.** Settings (App tab, _Keyboard shortcuts_) changes the keys of each shortcut, or switches it off. They're kept in this browser, like the look, so each computer has its own.
+
+### Changed
+
+- A row picked up with the keyboard to reorder the list is picked up with `Space` only. `Enter` used to do it too, and now opens the task.
+
 ## 1.6.1 (2026-12-22)
 
 ### Fixed

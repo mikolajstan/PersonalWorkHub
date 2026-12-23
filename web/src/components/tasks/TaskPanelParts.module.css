@@ -29,3 +29,10 @@
   align-self: center;
   height: 14px;
 }
+
+/* A movable section's title: not selected as text while it's pressed and dragged. */
+.handle {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}

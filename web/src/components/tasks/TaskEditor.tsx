@@ -31,7 +31,7 @@ import {
 } from "@workhub/shared";
 import { useLocalStorage } from "@mantine/hooks";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { useTags } from "../../api/tags";
 import { useOrderTasks, useUpdateTask } from "../../api/tasks";
@@ -47,6 +47,7 @@ import { ChecklistEditor } from "./ChecklistEditor";
 import { ClientProjectPicker } from "./ClientProjectPicker";
 import { DeleteTaskButton } from "./DeleteTaskButton";
 import { DueDateField } from "./DueDateField";
+import { ExpandAllButton } from "./ExpandAllButton";
 import { MyDayButton } from "./MyDayButton";
 import { StatusMenu } from "./StatusMenu";
 import { TaskDates } from "./TaskDates";
@@ -54,8 +55,12 @@ import { TaskHistory } from "./TaskHistory";
 import listClasses from "./TaskList.module.css";
 import { TaskNotes } from "./TaskNotes";
 import { SortableRows } from "./SortableRows";
-import { TimeTracking } from "./TimeTracking";
+import { SortableSections } from "./SortableSections";
+import { TimerButton } from "./TimerButton";
+import { hasTimerButton, TimeTotals, TimeTracking } from "./TimeTracking";
+import { useOpenEntries } from "./useOpenEntries";
 import { useOpenTask } from "./useOpenTask";
+import { useSectionOrder, type SectionId } from "./useSectionOrder";
 import { ExpandAllContext } from "./expandAll";
 import { DetailsSummary, FoldSection, QuickLinks } from "./TaskPanelParts";
 import { useTaskStatus } from "./useTaskStatus";
@@ -75,6 +80,7 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
   const cancelled = task.statusCategory === "cancelled";
   const queryClient = useQueryClient();
   const orderTasks = useOrderTasks();
+  const sectionOrder = useSectionOrder(task.id);
   // Which parts of the panel are open, remembered in this browser for every task: the details
   // start folded under their summary line, the history too.
   const [storedFolds, setFolds] = useLocalStorage<Partial<Folds>>({
@@ -88,9 +94,21 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
       const now = { ...DEFAULT_FOLDS, ...current };
       return { ...now, [part]: !now[part] };
     });
-  // Notes and time entries start shortened; Expand all shows them in full, per section.
-  const [expandNotes, setExpandNotes] = useState(false);
-  const [expandTime, setExpandTime] = useState(false);
+  // Notes and time entries start shortened; Expand all shows them in full, per section. Both are
+  // remembered: the notes entry by entry, the time entries per task.
+  const openEntries = useOpenEntries();
+  const entryIds = task.notes.flatMap((note) => note.entries.map((entry) => entry.id));
+  const [expandedTimes, setExpandedTimes] = useLocalStorage<number[]>({
+    key: "workhub.taskPanel.expandedTime",
+    defaultValue: [],
+    getInitialValueInEffect: false,
+  });
+  const expandTime = expandedTimes.includes(task.id);
+  const setExpandTime = (expanded: boolean) =>
+    setExpandedTimes((current) => {
+      const others = current.filter((id) => id !== task.id);
+      return expanded ? [...others, task.id] : others;
+    });
 
   // Subtasks dragged to another place: shown in the new order at once, and saved.
   function moveSubtasks(_: unknown, ids: number[]) {
@@ -103,10 +121,117 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
     orderTasks.mutate(ids, { onError: () => void queryClient.invalidateQueries({ queryKey }) });
   }
 
+  // The sections under Details, each dragged by its title into an order this task keeps.
+  const contents: Record<SectionId, ReactNode> = {
+    subtasks: task.parentId === null && (
+      <FoldSection
+        section="subtasks"
+        title={`Subtasks ${progress(subtasksLeft(task.subtaskProgress))}`}
+        open={folds.subtasks}
+        onToggle={() => toggle("subtasks")}
+      >
+        <Stack gap={6}>
+          {task.subtasks.length > 0 && (
+            <Paper
+              withBorder
+              radius="md"
+              className={listClasses.rows}
+              style={{ overflow: "hidden" }}
+            >
+              <SortableRows
+                tasks={task.subtasks}
+                rowProps={() => ({
+                  hideClient: true,
+                  hideProject: true,
+                  hideParent: true,
+                  openedFrom: task.id,
+                })}
+                onMove={moveSubtasks}
+                subtasks
+              />
+            </Paper>
+          )}
+          {/* Opens the full New task panel; after "Add subtask" it comes back here. */}
+          <Button
+            variant="light"
+            size="xs"
+            w="fit-content"
+            leftSection={<IconPlus size={14} />}
+            onClick={() =>
+              openNewTask({
+                parentId: task.id,
+                clientId: task.clientId,
+                projectId: task.projectId,
+              })
+            }
+          >
+            Add subtask
+          </Button>
+        </Stack>
+      </FoldSection>
+    ),
+    checklist: (
+      <FoldSection
+        section="checklist"
+        title={`Checklist ${progress(task.checklistProgress)}`}
+        open={folds.checklist}
+        onToggle={() => toggle("checklist")}
+      >
+        <ChecklistEditor taskId={task.id} items={task.checklist} />
+      </FoldSection>
+    ),
+    notes: (
+      <FoldSection
+        section="notes"
+        title={`Notes ${entryIds.length > 0 ? `(${entryIds.length})` : ""}`}
+        open={folds.notes}
+        onToggle={() => toggle("notes")}
+        action={
+          entryIds.length > 0 && (
+            <ExpandAllButton
+              expanded={openEntries.allOpen(entryIds)}
+              onChange={(open) => openEntries.setOpen(entryIds, open)}
+              label="all notes"
+            />
+          )
+        }
+      >
+        <TaskNotes taskId={task.id} notes={task.notes} />
+      </FoldSection>
+    ),
+    time: (
+      <FoldSection
+        section="time"
+        title="Time"
+        open={folds.time}
+        onToggle={() => toggle("time")}
+        action={<ExpandAllButton expanded={expandTime} onChange={setExpandTime} />}
+        summary={<TimeTotals task={task} />}
+        folded={hasTimerButton(task) && <TimerButton task={task} large />}
+        foldedFlush
+      >
+        <ExpandAllContext.Provider value={expandTime}>
+          <TimeTracking task={task} />
+        </ExpandAllContext.Provider>
+      </FoldSection>
+    ),
+    history: (
+      <FoldSection
+        section="history"
+        title="History"
+        open={folds.history}
+        onToggle={() => toggle("history")}
+      >
+        <TaskHistory events={task.events} />
+      </FoldSection>
+    ),
+  };
+
   return (
     <Stack gap="lg">
       <QuickLinks task={task} />
       <FoldSection
+        section="details"
         title="Details"
         open={folds.details}
         onToggle={() => toggle("details")}
@@ -164,86 +289,12 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
         </Stack>
       </FoldSection>
 
-      {task.parentId === null && (
-        <FoldSection
-          title={`Subtasks ${progress(subtasksLeft(task.subtaskProgress))}`}
-          open={folds.subtasks}
-          onToggle={() => toggle("subtasks")}
-        >
-          <Stack gap={6}>
-            {task.subtasks.length > 0 && (
-              <Paper
-                withBorder
-                radius="md"
-                className={listClasses.rows}
-                style={{ overflow: "hidden" }}
-              >
-                <SortableRows
-                  tasks={task.subtasks}
-                  rowProps={() => ({
-                    hideClient: true,
-                    hideProject: true,
-                    hideParent: true,
-                    openedFrom: task.id,
-                  })}
-                  onMove={moveSubtasks}
-                  subtasks
-                />
-              </Paper>
-            )}
-            {/* Opens the full New task panel; after "Add subtask" it comes back here. */}
-            <Button
-              variant="light"
-              size="xs"
-              w="fit-content"
-              leftSection={<IconPlus size={14} />}
-              onClick={() =>
-                openNewTask({
-                  parentId: task.id,
-                  clientId: task.clientId,
-                  projectId: task.projectId,
-                })
-              }
-            >
-              Add subtask
-            </Button>
-          </Stack>
-        </FoldSection>
-      )}
-
-      <FoldSection
-        title={`Checklist ${progress(task.checklistProgress)}`}
-        open={folds.checklist}
-        onToggle={() => toggle("checklist")}
-      >
-        <ChecklistEditor taskId={task.id} items={task.checklist} />
-      </FoldSection>
-
-      <FoldSection
-        title="Notes"
-        open={folds.notes}
-        onToggle={() => toggle("notes")}
-        action={<ExpandAllButton expanded={expandNotes} onChange={setExpandNotes} />}
-      >
-        <ExpandAllContext.Provider value={expandNotes}>
-          <TaskNotes taskId={task.id} notes={task.notes} />
-        </ExpandAllContext.Provider>
-      </FoldSection>
-
-      <FoldSection
-        title="Time"
-        open={folds.time}
-        onToggle={() => toggle("time")}
-        action={<ExpandAllButton expanded={expandTime} onChange={setExpandTime} />}
-      >
-        <ExpandAllContext.Provider value={expandTime}>
-          <TimeTracking task={task} />
-        </ExpandAllContext.Provider>
-      </FoldSection>
-
-      <FoldSection title="History" open={folds.history} onToggle={() => toggle("history")}>
-        <TaskHistory events={task.events} />
-      </FoldSection>
+      <SortableSections
+        sections={sectionOrder.order
+          .filter((id) => contents[id])
+          .map((id) => ({ id, content: contents[id] }))}
+        onReorder={sectionOrder.setOrder}
+      />
 
       <Divider />
       {/* When it was created, started and ended, and how long it's been in its status: looked at
@@ -371,21 +422,6 @@ const DEFAULT_FOLDS: Folds = {
   time: true,
   history: false,
 };
-
-/** Shows a section's notes or time entries in full, or shortened again. */
-function ExpandAllButton({
-  expanded,
-  onChange,
-}: {
-  expanded: boolean;
-  onChange: (expanded: boolean) => void;
-}) {
-  return (
-    <Anchor component="button" size="xs" onClick={() => onChange(!expanded)}>
-      {expanded ? "Shorten" : "Expand all"}
-    </Anchor>
-  );
-}
 
 const progress = ({ done, total }: { done: number; total: number }) =>
   total > 0 ? `(${done}/${total})` : "";

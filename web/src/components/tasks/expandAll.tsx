@@ -21,24 +21,37 @@ export const useExpandAll = () => useContext(ExpandAllContext);
  * Text cut after about four lines, with a fade and a "Show more" button on a thin line under it
  * when there's more. "Expand all" in the panel shows every one in full. With `divider`, the thin
  * line is there even when nothing is cut (it parts a note's entries), without the button.
+ * With `open` and `onOpenChange`, the caller keeps whether it's unfolded (the task panel's notes
+ * remember it); without them, it's forgotten when the text goes.
  */
 export function Shortened({
   children,
   divider = false,
+  open: keptOpen,
+  onOpenChange,
 }: {
   children: ReactNode;
   divider?: boolean;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const expandAll = useExpandAll();
-  const [open, setOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const open = keptOpen ?? ownOpen;
+  const setOpen = onOpenChange ?? setOwnOpen;
   const [overflows, setOverflows] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const full = expandAll || open;
 
   useLayoutEffect(() => {
     const element = ref.current;
-    if (element && !full) setOverflows(element.scrollHeight > element.clientHeight + 1);
-  }, [children, full]);
+    if (!element || expandAll) return;
+    // Measured while cut, also for text that starts unfolded: it still needs "Show less".
+    const cut = element.classList.contains(classes.clamped!);
+    element.classList.add(classes.clamped!);
+    setOverflows(element.scrollHeight > element.clientHeight + 1);
+    if (!cut) element.classList.remove(classes.clamped!);
+  }, [children, full, expandAll]);
 
   return (
     <div>
@@ -60,7 +73,7 @@ export function Shortened({
               size="compact-xs"
               radius="xl"
               leftSection={open ? <IconChevronUp size={12} /> : <IconChevronDown size={12} />}
-              onClick={() => setOpen((value) => !value)}
+              onClick={() => setOpen(!open)}
             >
               {open ? "Show less" : "Show more"}
             </Button>

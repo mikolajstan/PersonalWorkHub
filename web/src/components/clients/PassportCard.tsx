@@ -9,13 +9,13 @@ import {
   Text,
   Textarea,
   TextInput,
-  Title,
 } from "@mantine/core";
 import { IconFolder, IconPencil, IconPlus, IconWorld } from "@tabler/icons-react";
 import type { PassportField } from "@workhub/shared";
 import { useState, type ReactNode } from "react";
 import { looksLikeUrl, toUrl } from "../../lib/format";
 import { Markdown } from "../Markdown";
+import { CardTitle } from "./CardTitle";
 import { SortableList } from "../SortableList";
 
 /** A passport detail in the form, with a temporary id for dragging. */
@@ -42,6 +42,8 @@ interface PassportCardProps {
   title?: string;
   /** Shown at the top right instead of the Edit button, e.g. a link. */
   headerRight?: ReactNode;
+  /** Folds the card under its title. Left out, it's always open. */
+  fold?: { open: boolean; toggle: () => void };
 }
 
 /** A client's or project's passport: domain, how to work with them, and any custom details. */
@@ -51,15 +53,18 @@ export function PassportCard({
   emptyHint,
   title = "Passport",
   headerRight,
+  fold,
 }: PassportCardProps) {
   const [editing, setEditing] = useState(false);
+  // A form being filled in stays open, whatever the page's width does.
+  const open = !fold || fold.open || editing;
 
   return (
     <Card withBorder padding="md">
-      <Group justify="space-between" mb="xs">
-        <Title order={4}>{title}</Title>
+      <Group justify="space-between" mb={open ? "xs" : 0}>
+        <CardTitle title={title} open={open} onToggle={fold?.toggle} />
         {headerRight}
-        {onSave && !editing && (
+        {open && onSave && !editing && (
           <Button
             variant="subtle"
             size="compact-sm"
@@ -70,7 +75,7 @@ export function PassportCard({
           </Button>
         )}
       </Group>
-      {editing && onSave ? (
+      {!open ? null : editing && onSave ? (
         <PassportForm
           passport={passport}
           onCancel={() => setEditing(false)}

@@ -23,6 +23,7 @@ export function TimerButton({ task, large = false }: { task: Task; large?: boole
 
   return large ? (
     <Button
+      data-shortcut="timer"
       variant="light"
       size="xs"
       leftSection={<IconPlayerPlayFilled size={14} />}
@@ -34,6 +35,7 @@ export function TimerButton({ task, large = false }: { task: Task; large?: boole
   ) : (
     <Tooltip label="Start the timer" openDelay={400}>
       <ActionIcon
+        data-shortcut="timer"
         variant="subtle"
         color="gray"
         size="sm"
@@ -79,6 +81,7 @@ function StopButton({ task, large }: { task: Task; large: boolean }) {
     >
       <Popover.Target>
         <Button
+          data-shortcut="timer"
           variant="light"
           color="green"
           size={large ? "xs" : "compact-xs"}

@@ -1,7 +1,7 @@
 import { Button, Group, InputBase, Popover, Stack } from "@mantine/core";
 import { IconCalendar } from "@tabler/icons-react";
 import dayjs from "dayjs";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import classes from "./DateReel.module.css";
 
 /** Height of one line of a reel, in pixels; the CSS uses the same. */
@@ -42,6 +42,18 @@ export function DateReel({
   const years = Array.from({ length: yearsBack + 1 }, (_, i) => thisYear - yearsBack + i);
   const days = Array.from({ length: date.daysInMonth() }, (_, i) => i + 1);
 
+  // Escape closes the reels and leaves the field, wherever in them the focus is. It's kept from
+  // the task panel, which only hears the next one.
+  const escape = {
+    "data-mantine-stop-propagation": true,
+    onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      setOpened(false);
+      (document.activeElement as HTMLElement | null)?.blur();
+    },
+  };
+
   /** Sets one part of the date, keeping the day within the month and the date within max. */
   function set(part: { year?: number; month?: number; day?: number }) {
     const year = part.year ?? date.year();
@@ -63,14 +75,20 @@ export function DateReel({
           label={label}
           w={w}
           leftSection={<IconCalendar size={14} />}
-          onClick={() => setOpened((now) => !now)}
+          onClick={(event) => {
+            // Safari doesn't focus a clicked button, and without the focus Escape isn't heard here.
+            event.currentTarget.focus();
+            setOpened((now) => !now);
+          }}
           aria-haspopup="dialog"
           aria-expanded={opened}
+          {...escape}
         >
           {date.format("DD-MM-YYYY")}
         </InputBase>
       </Popover.Target>
-      <Popover.Dropdown p="xs" className="workhub-solid-dropdown">
+      {/* It takes the focus from a click on its empty parts, which would otherwise leave it. */}
+      <Popover.Dropdown p="xs" className="workhub-solid-dropdown" tabIndex={-1} {...escape}>
         <Stack gap="xs">
           <div className={classes.reels}>
             <div className={classes.band} aria-hidden />
@@ -98,6 +116,7 @@ export function DateReel({
               size="compact-xs"
               variant="default"
               onClick={() => onChange(dayjs().subtract(1, "day").format("YYYY-MM-DD"))}
+              data-mantine-stop-propagation
             >
               Yesterday
             </Button>
@@ -105,10 +124,15 @@ export function DateReel({
               size="compact-xs"
               variant="default"
               onClick={() => onChange(dayjs().format("YYYY-MM-DD"))}
+              data-mantine-stop-propagation
             >
               Today
             </Button>
-            <Button size="compact-xs" onClick={() => setOpened(false)}>
+            <Button
+              data-mantine-stop-propagation
+              size="compact-xs"
+              onClick={() => setOpened(false)}
+            >
               Done
             </Button>
           </Group>
@@ -164,6 +188,7 @@ function Reel({
       role="listbox"
       aria-label={label}
       tabIndex={0}
+      data-mantine-stop-propagation
       onKeyDown={(event) => {
         if (event.key === "ArrowDown" && index < items.length - 1) {
           event.preventDefault();

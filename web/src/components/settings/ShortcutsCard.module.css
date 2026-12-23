@@ -1,0 +1,48 @@
+/* A row: what it does, its keys, and the two small buttons, in columns that line up. */
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 60px;
+  align-items: center;
+  column-gap: 4px;
+  min-height: 32px;
+}
+
+/* The keys, with the same space around them whether they can be changed or not. */
+.keys {
+  display: flex;
+  justify-self: end;
+  padding: 4px;
+  border-radius: 10px;
+}
+
+button.keys {
+  cursor: pointer;
+}
+
+/* Not while recording: the chip is the highlight then. */
+button.keys:hover:not(:has([data-state="recording"])) {
+  background: color-mix(in srgb, var(--mantine-color-text) 8%, transparent);
+}
+
+/* Switch off and back to the default, each always in its own place. */
+.actions {
+  display: grid;
+  grid-template-columns: repeat(2, 28px);
+  column-gap: 4px;
+}
+
+/* Quiet until the row is in use. */
+.actions button {
+  opacity: 0.45;
+}
+
+.row:hover .actions button,
+.row:focus-within .actions button {
+  opacity: 1;
+}
+
+/* Ends where the keys do. */
+.refused {
+  padding: 2px 68px 4px 0;
+  text-align: right;
+}

@@ -194,6 +194,11 @@
   --input-bd: var(--glass-line);
 }
 
+/* A field's label and hint move in from its rounded corner. */
+:root[data-theme="glass"] :is(.mantine-InputWrapper-label, .mantine-InputWrapper-description) {
+  padding-inline-start: 8px;
+}
+
 /* Switches like Open / Today / Done: a glass track with a raised, bright thumb. */
 :root[data-theme="glass"] .mantine-SegmentedControl-root {
   background-color: var(--glass-field);
