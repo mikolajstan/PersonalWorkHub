@@ -10,6 +10,12 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 1.14.2 (2026-12-23)
+
+### Fixed
+
+- `Escape` closes the day picker in Safari too, where it did nothing or closed the whole task panel.
+
 ## 1.14.1 (2026-12-23)
 
 ### Fixed

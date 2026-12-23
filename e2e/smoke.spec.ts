@@ -1372,6 +1372,14 @@ for (const [where, width] of [
         await stillOpen();
       }
 
+      // Safari doesn't focus a clicked button, so this click doesn't either.
+      await day.dispatchEvent("click");
+      const reel = page.getByRole("listbox", { name: "Month" });
+      await expect(reel).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(reel).toBeHidden();
+      await stillOpen();
+
       await page.keyboard.press("Escape");
       await expect(page).not.toHaveURL(/task=/);
       expect(errors).toEqual([]);

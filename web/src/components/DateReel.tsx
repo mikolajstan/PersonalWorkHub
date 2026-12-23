@@ -75,7 +75,11 @@ export function DateReel({
           label={label}
           w={w}
           leftSection={<IconCalendar size={14} />}
-          onClick={() => setOpened((now) => !now)}
+          onClick={(event) => {
+            // Safari doesn't focus a clicked button, and without the focus Escape isn't heard here.
+            event.currentTarget.focus();
+            setOpened((now) => !now);
+          }}
           aria-haspopup="dialog"
           aria-expanded={opened}
           {...escape}
@@ -83,7 +87,8 @@ export function DateReel({
           {date.format("DD-MM-YYYY")}
         </InputBase>
       </Popover.Target>
-      <Popover.Dropdown p="xs" className="workhub-solid-dropdown" {...escape}>
+      {/* It takes the focus from a click on its empty parts, which would otherwise leave it. */}
+      <Popover.Dropdown p="xs" className="workhub-solid-dropdown" tabIndex={-1} {...escape}>
         <Stack gap="xs">
           <div className={classes.reels}>
             <div className={classes.band} aria-hidden />
