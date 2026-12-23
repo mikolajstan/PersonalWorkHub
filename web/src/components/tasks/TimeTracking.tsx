@@ -347,7 +347,6 @@ function EntryForm({
       event.preventDefault(); // no line break in the note
       save();
     }
-    if (event.key === "Escape") onDone();
   };
   const field = { size: "xs" as const, onKeyDown: keys, ...KEEP_PANEL_ON_ESCAPE };
   /** 24-hour times; the clock button opens lists of hours and minutes (5 apart) to pick from. */

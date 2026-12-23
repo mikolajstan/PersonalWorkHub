@@ -20,7 +20,9 @@ function onKeyDown(event: KeyboardEvent) {
   // The task drawer closes on Escape unless the field says it keeps the key.
   field.setAttribute("data-mantine-stop-propagation", "true");
   // An open list of options or a picker closes with this Escape; the next one leaves the field.
-  if (layersOnScreen().some((layer) => !isTaskDrawer(layer))) return;
+  // A time field's list of hours doesn't listen for Escape: it closes when the field is left.
+  const isTime = field.classList.contains("mantine-TimePicker-field");
+  if (!isTime && layersOnScreen().some((layer) => !isTaskDrawer(layer))) return;
   // After the field's own handlers have run.
   setTimeout(() => {
     if (document.activeElement === field) field.blur();

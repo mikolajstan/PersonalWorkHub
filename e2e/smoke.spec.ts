@@ -1329,3 +1329,52 @@ test("a long time entry unfolds on its own, and Show all can be undone", async (
   await expect(panel.getByText("Day 1", { exact: true })).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+for (const [where, width] of [
+  ["beside the page", 1600],
+  ["over the page", 1100],
+] as const) {
+  test.describe(`a time entry's fields, with the panel ${where}`, () => {
+    test.use({ viewport: { width, height: 900 } });
+
+    test("Escape leaves each field and keeps the entry's form open", async ({ page }) => {
+      const errors = watchForErrors(page);
+      const id = await addTask(page, `Smoke: escape ${where}`);
+      await page.goto(`/tasks?task=${id}`);
+      await page.getByRole("button", { name: "Add time by hand" }).click();
+      const note = page.getByRole("textbox", { name: "What did you do?" });
+      const hour = page.locator("[data-autofocus]").first();
+      const day = page.getByRole("button", { name: "Day", exact: true });
+      const stillOpen = async () => {
+        await expect(note).toBeVisible();
+        await expect(page).toHaveURL(/task=/);
+      };
+
+      for (const field of [hour, note]) {
+        await field.click();
+        await expect(field).toBeFocused();
+        await page.keyboard.press("Escape");
+        await expect(field).not.toBeFocused();
+        // A time's list of hours goes with it.
+        await expect(page.locator(".mantine-TimePicker-dropdown:visible")).toHaveCount(0);
+        await stillOpen();
+      }
+
+      // The day's reels, from the field and from inside them.
+      for (const inside of [false, true]) {
+        await day.click();
+        const reel = page.getByRole("listbox", { name: "Month" });
+        await expect(reel).toBeVisible();
+        if (inside) await reel.focus();
+        await page.keyboard.press("Escape");
+        await expect(reel).toBeHidden();
+        await expect(day).not.toBeFocused();
+        await stillOpen();
+      }
+
+      await page.keyboard.press("Escape");
+      await expect(page).not.toHaveURL(/task=/);
+      expect(errors).toEqual([]);
+    });
+  });
+}

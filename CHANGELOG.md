@@ -10,6 +10,13 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 1.14.1 (2026-12-23)
+
+### Fixed
+
+- `Escape` in the form that adds or corrects time now leaves the field (the hours or the note) and keeps the form open; _Cancel_ closes it.
+- `Escape` now closes the day picker.
+
 ## 1.14.0 (2026-12-23)
 
 ### Added
