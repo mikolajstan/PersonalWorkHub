@@ -353,6 +353,9 @@ test("shortcuts open the New task form and the search, and leave typing alone", 
   await page.keyboard.press("Shift+T");
   await page.keyboard.press("/");
   await expect(title).toHaveValue("T/");
+  // The first Escape leaves the field, the second closes the panel.
+  await page.keyboard.press("Escape");
+  await expect(title).not.toBeFocused();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
@@ -437,6 +440,8 @@ test("shortcuts open the New task form and the search, and leave typing alone", 
   await page.keyboard.press("Shift+T");
   await expect(title).toBeFocused();
   await page.keyboard.press("Escape");
+  await expect(title).not.toBeFocused();
+  await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
   // Escape leaves the search box, which keeps its text, and the shortcuts work again.
@@ -452,6 +457,8 @@ test("shortcuts open the New task form and the search, and leave typing alone", 
   await page.keyboard.press("Shift+T");
   await expect(title).toBeFocused();
   await expect(title).toHaveValue("");
+  await page.keyboard.press("Escape");
+  await expect(title).not.toBeFocused();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
@@ -526,9 +533,10 @@ test("the arrows highlight tasks, and the shortcuts work on the highlighted one"
   const panel = page.getByRole("dialog");
   await expect(panel.getByText(`Task #${newer}`)).toBeVisible();
 
-  // In the drawer the shortcuts act on the open task, even with its Time section folded.
+  // In the drawer the shortcuts act on the open task, even with its Time section folded, which
+  // still shows the timer.
   await panel.getByRole("button", { name: "Time", exact: true }).click();
-  await expect(panel.getByRole("button", { name: "Start timer" })).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: "Start timer" })).toBeVisible();
   await page.keyboard.press("Shift+S");
   await expect.poll(async () => (await taskOf(page, newer)).timerStartedAt).not.toBeNull();
   await page.request.post(`/api/tasks/${newer}/timer/stop`, { data: {} });
@@ -1118,3 +1126,263 @@ test("the morning summary shows once a day", async ({ page }) => {
   await page.request.patch(`/api/tasks/${id}`, { data: { status: "cancelled" } });
   expect(errors).toEqual([]);
 });
+
+test("the side menu collapses to its icons, and stays as it was left", async ({ page }) => {
+  const errors = watchForErrors(page);
+  await page.goto("/tasks");
+  const menu = page.getByRole("navigation");
+  const width = async () => (await menu.boundingBox())!.width;
+  await expect.poll(width).toBeGreaterThan(150);
+
+  await page.getByRole("button", { name: "Collapse the side menu" }).click();
+  await expect.poll(width).toBeLessThan(80);
+  await page.reload();
+  await expect.poll(width).toBeLessThan(80);
+  // The icons still lead to their pages.
+  await menu.getByRole("link", { name: "Clients" }).click();
+  await expect(page).toHaveURL(/\/clients$/);
+
+  await page.getByRole("button", { name: "Expand the side menu" }).click();
+  await expect.poll(width).toBeGreaterThan(150);
+  expect(errors).toEqual([]);
+});
+
+test("a note's unfolded entries stay unfolded after looking at another task", async ({ page }) => {
+  const errors = watchForErrors(page);
+  const first = await addTask(page, "Smoke: task with notes");
+  const second = await addTask(page, "Smoke: another task");
+  const long = Array.from({ length: 12 }, (_, line) => `Line ${line + 1}`).join("\n\n");
+  const note = await page.request.post(`/api/tasks/${first}/notes`, {
+    data: { label: "Findings", body: long },
+  });
+  const { id } = (await note.json()) as { id: number };
+  await page.request.post(`/api/task-notes/${id}/entries`, { data: { body: "The later entry" } });
+
+  await page.goto(`/tasks?task=${first}`);
+  await page.getByRole("button", { name: "Expand all in Findings" }).click();
+  await expect(page.getByRole("button", { name: "Collapse all in Findings" })).toBeVisible();
+
+  await page.goto(`/tasks?task=${second}`);
+  await page.goto(`/tasks?task=${first}`);
+  await expect(page.getByRole("button", { name: "Collapse all in Findings" })).toBeVisible();
+  // Newest first: the entry added last, then the long one.
+  await expect(page.getByText("Line 1", { exact: true })).toBeVisible();
+  const older = await page.getByText("Line 1", { exact: true }).boundingBox();
+  const newer = await page.getByText("The later entry").boundingBox();
+  expect(newer!.y).toBeLessThan(older!.y);
+  expect(errors).toEqual([]);
+});
+
+test("folded Notes and Time still say what's in them", async ({ page }) => {
+  const errors = watchForErrors(page);
+  const id = await addTask(page, "Smoke: folded sections");
+  await page.request.post(`/api/tasks/${id}/notes`, {
+    data: { label: "Findings", body: "One" },
+  });
+
+  await page.goto(`/tasks?task=${id}`);
+  const panel = page.getByRole("dialog");
+  await panel.getByRole("button", { name: "Notes (1)" }).click();
+  await panel.getByRole("button", { name: "Time", exact: true }).click();
+  await expect(panel.getByRole("button", { name: "Notes (1)" })).toBeVisible();
+  await expect(panel.getByText("No time tracked yet")).toBeVisible();
+  await panel.getByRole("button", { name: "Start timer" }).click();
+  await expect(
+    panel.getByRole("button", { name: new RegExp(`Stop the timer of #${id}`) }),
+  ).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("a client's cards fold, and start folded when there's room for one column only", async ({
+  page,
+}) => {
+  const errors = watchForErrors(page);
+  const client = await page.request.post("/api/clients", { data: { name: "Smoke narrow" } });
+  const { id } = (await client.json()) as { id: number };
+  await page.setViewportSize({ width: 900, height: 800 });
+  await page.goto(`/clients/${id}`);
+
+  const passport = page.getByRole("button", { name: "Passport" });
+  await expect(passport).toHaveAttribute("aria-expanded", "false");
+  await passport.click();
+  await expect(page.getByRole("button", { name: "Edit" })).toBeVisible();
+
+  // With room for two columns they start open, fold too, and stay as left.
+  await page.setViewportSize({ width: 1300, height: 800 });
+  await expect(page.getByRole("button", { name: "Add project" })).toBeVisible();
+  const projects = page.getByRole("button", { name: "Projects" });
+  await projects.click();
+  await page.reload();
+  await expect(projects).toHaveAttribute("aria-expanded", "false");
+  await expect(passport).toHaveAttribute("aria-expanded", "true");
+  expect(errors).toEqual([]);
+});
+
+test("a task panel's sections are dragged by their titles, for that task alone", async ({
+  page,
+}) => {
+  const errors = watchForErrors(page);
+  const first = await addTask(page, "Smoke: sections moved");
+  const second = await addTask(page, "Smoke: sections as they start");
+  const panel = page.getByRole("dialog");
+  const titles = () =>
+    panel
+      .locator("[data-section] [data-fold-title]")
+      .evaluateAll((all) => all.map((title) => title.textContent?.trim().split(" ")[0]));
+  const atFirst = ["Details", "Checklist", "Subtasks", "Time", "Notes", "History"];
+
+  await page.goto(`/tasks?task=${first}`);
+  await expect.poll(titles).toEqual(atFirst);
+
+  // Dragging Notes up onto Checklist moves it there, and doesn't fold it.
+  const notes = panel.getByRole("button", { name: "Notes", exact: true });
+  const from = (await notes.boundingBox())!;
+  const to = (await panel.getByRole("button", { name: "Checklist" }).boundingBox())!;
+  await page.mouse.move(from.x + 20, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + 20, to.y + to.height / 2, { steps: 10 });
+  await page.mouse.up();
+  const moved = ["Details", "Notes", "Checklist", "Subtasks", "Time", "History"];
+  await expect.poll(titles).toEqual(moved);
+  await expect(notes).toHaveAttribute("aria-expanded", "true");
+
+  // A click still folds, and the order is this task's own. The drag library swallows clicks for
+  // 50 ms after a drop, which no hand is quick enough to notice.
+  await page.waitForTimeout(100);
+  await notes.click();
+  await expect(notes).toHaveAttribute("aria-expanded", "false");
+  await page.goto(`/tasks?task=${second}`);
+  await expect.poll(titles).toEqual(atFirst);
+  await page.goto(`/tasks?task=${first}`);
+  await expect.poll(titles).toEqual(moved);
+  expect(errors).toEqual([]);
+});
+
+test.describe("closing the task panel", () => {
+  test.use({ viewport: { width: 1600, height: 900 } });
+
+  test("Escape leaves a field first; a second click on the task or one beside it closes", async ({
+    page,
+  }) => {
+    const errors = watchForErrors(page);
+    const id = await addTask(page, "Smoke: close the panel");
+    await page.request.post(`/api/tasks/${id}/notes`, {
+      data: { label: "Findings", body: "One" },
+    });
+    await page.goto("/tasks");
+    const row = page.getByRole("button", { name: `#${id} – Smoke: close the panel` });
+    const panel = page.getByRole("complementary", { name: "Task panel" });
+    // The address changes before the panel has, so each step waits for the panel itself: a closed
+    // one is inert (and then has no role to be found by).
+    const aside = page.locator("aside[data-task-panel]");
+    const opened = () => expect(aside).not.toHaveAttribute("inert");
+    const closed = () => expect(aside).toHaveAttribute("inert");
+
+    await row.click();
+    await opened();
+    const entry = panel.getByRole("textbox", { name: "New entry in Findings" });
+    await entry.fill("Half written");
+    await entry.press("Escape");
+    await expect(entry).not.toBeFocused();
+    await expect(entry).toHaveValue("Half written");
+    await expect(page).toHaveURL(/task=/);
+    await page.keyboard.press("Escape");
+    await closed();
+    await expect(page).not.toHaveURL(/task=/);
+
+    await row.click();
+    await opened();
+    await row.click();
+    await closed();
+
+    await row.click();
+    await opened();
+    // The page's heading does nothing of its own.
+    await page.getByRole("heading", { name: "Tasks" }).click();
+    await closed();
+    await expect(page).not.toHaveURL(/task=/);
+    expect(errors).toEqual([]);
+  });
+});
+
+test("a long time entry unfolds on its own, and Show all can be undone", async ({ page }) => {
+  const errors = watchForErrors(page);
+  const id = await addTask(page, "Smoke: many time entries");
+  for (let day = 1; day <= 7; day++) {
+    await page.request.post(`/api/tasks/${id}/time-entries`, {
+      data: {
+        startedAt: `2026-01-0${day}T10:00:00.000Z`,
+        endedAt: `2026-01-0${day}T11:00:00.000Z`,
+        note: day === 7 ? "A long note about what was done. ".repeat(8) : `Day ${day}`,
+      },
+    });
+  }
+  await page.goto(`/tasks?task=${id}`);
+  const panel = page.getByRole("dialog");
+
+  await panel.getByRole("button", { name: "Show the whole note" }).click();
+  await panel.getByRole("button", { name: "Show less of this note" }).click();
+
+  await panel.getByRole("button", { name: "Show all, 2 older entries" }).click();
+  await expect(panel.getByText("Day 1", { exact: true })).toBeVisible();
+  await panel.getByRole("button", { name: "Show only the latest 5" }).click();
+  await expect(panel.getByText("Day 1", { exact: true })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+for (const [where, width] of [
+  ["beside the page", 1600],
+  ["over the page", 1100],
+] as const) {
+  test.describe(`a time entry's fields, with the panel ${where}`, () => {
+    test.use({ viewport: { width, height: 900 } });
+
+    test("Escape leaves each field and keeps the entry's form open", async ({ page }) => {
+      const errors = watchForErrors(page);
+      const id = await addTask(page, `Smoke: escape ${where}`);
+      await page.goto(`/tasks?task=${id}`);
+      await page.getByRole("button", { name: "Add time by hand" }).click();
+      const note = page.getByRole("textbox", { name: "What did you do?" });
+      const hour = page.locator("[data-autofocus]").first();
+      const day = page.getByRole("button", { name: "Day", exact: true });
+      const stillOpen = async () => {
+        await expect(note).toBeVisible();
+        await expect(page).toHaveURL(/task=/);
+      };
+
+      for (const field of [hour, note]) {
+        await field.click();
+        await expect(field).toBeFocused();
+        await page.keyboard.press("Escape");
+        await expect(field).not.toBeFocused();
+        // A time's list of hours goes with it.
+        await expect(page.locator(".mantine-TimePicker-dropdown:visible")).toHaveCount(0);
+        await stillOpen();
+      }
+
+      // The day's reels, from the field and from inside them.
+      for (const inside of [false, true]) {
+        await day.click();
+        const reel = page.getByRole("listbox", { name: "Month" });
+        await expect(reel).toBeVisible();
+        if (inside) await reel.focus();
+        await page.keyboard.press("Escape");
+        await expect(reel).toBeHidden();
+        await expect(day).not.toBeFocused();
+        await stillOpen();
+      }
+
+      // Safari doesn't focus a clicked button, so this click doesn't either.
+      await day.dispatchEvent("click");
+      const reel = page.getByRole("listbox", { name: "Month" });
+      await expect(reel).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(reel).toBeHidden();
+      await stillOpen();
+
+      await page.keyboard.press("Escape");
+      await expect(page).not.toHaveURL(/task=/);
+      expect(errors).toEqual([]);
+    });
+  });
+}

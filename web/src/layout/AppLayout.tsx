@@ -1,27 +1,22 @@
+import { ActionIcon, AppShell, Box, Burger, Group, Text, Title, Tooltip } from "@mantine/core";
+import { useDisclosure, useMediaQuery } from "@mantine/hooks";
 import {
-  ActionIcon,
-  AppShell,
-  Box,
-  Burger,
-  Group,
-  NavLink,
-  Text,
-  Title,
-  Tooltip,
-} from "@mantine/core";
-import { useDisclosure } from "@mantine/hooks";
-import { IconSearch } from "@tabler/icons-react";
-import { Link, Outlet, useLocation } from "react-router";
+  IconLayoutSidebarLeftCollapse,
+  IconLayoutSidebarLeftExpand,
+  IconSearch,
+} from "@tabler/icons-react";
+import { Outlet, useLocation } from "react-router";
 import { AlertWatcher } from "../alerts/AlertWatcher";
 import { MorningSummary } from "../alerts/MorningSummary";
 import { DockedTaskPanel } from "../components/tasks/DockedTaskPanel";
 import { TaskDrawer } from "../components/tasks/TaskDrawer";
 import { useOpenTask } from "../components/tasks/useOpenTask";
-import { useTaskPanelDock } from "../components/tasks/useTaskPanelDock";
 import { ApiStatus } from "./ApiStatus";
 import { ColorSchemeToggle } from "./ColorSchemeToggle";
 import { TerminalButton } from "../terminal/TerminalButton";
 import { NotificationBell } from "./NotificationBell";
+import { SideNavLink } from "./SideNavLink";
+import { useShellPanels } from "./useShellPanels";
 import { NAV_ITEMS, SETTINGS_ITEM, type NavItem } from "./navItems";
 import { AppShortcuts } from "../shortcuts/AppShortcuts";
 import { useBindings } from "../shortcuts/bindings";
@@ -39,14 +34,26 @@ export function AppLayout() {
   const [navOpened, nav] = useDisclosure();
   const { pathname } = useLocation();
   const { openTaskId, isNewTask } = useOpenTask();
-  const panel = useTaskPanelDock();
+  const panel = useShellPanels();
+  // AppShell's "sm" breakpoint.
+  const isWide = useMediaQuery("(min-width: 48em)", true, { getInitialValueInEffect: false });
+  // The thin menu is for wide screens; on a phone the menu slides in whole.
+  const compact = isWide && panel.navbarCollapsed;
+  const menuLabel = panel.navbarCollapsed ? "Expand the side menu" : "Collapse the side menu";
+  const MenuIcon = panel.navbarCollapsed
+    ? IconLayoutSidebarLeftExpand
+    : IconLayoutSidebarLeftCollapse;
   const panelDocked = panel.docked && (openTaskId !== null || isNewTask);
   const { commandBar } = useBindings();
 
   return (
     <AppShell
       header={{ height: 56 }}
-      navbar={{ width: 220, breakpoint: "sm", collapsed: { mobile: !navOpened } }}
+      navbar={{
+        width: panel.navbarWidth,
+        breakpoint: "sm",
+        collapsed: { mobile: !navOpened },
+      }}
       // The task panel beside the page, on wide windows. AppShell makes room for it.
       aside={{
         width: panel.width,
@@ -66,6 +73,18 @@ export function AppLayout() {
               size="sm"
               aria-label="Toggle navigation"
             />
+            {/* On a wide enough screen the menu is beside the page; this thins it for more room. */}
+            <Tooltip label={menuLabel} openDelay={400}>
+              <ActionIcon
+                variant="subtle"
+                color="gray"
+                visibleFrom="sm"
+                onClick={panel.toggleNavbar}
+                aria-label={menuLabel}
+              >
+                <MenuIcon size={20} stroke={1.6} />
+              </ActionIcon>
+            </Tooltip>
             <Title order={4}>Work Hub</Title>
           </Group>
           <Group gap="sm" wrap="nowrap">
@@ -96,24 +115,24 @@ export function AppLayout() {
       <AppShell.Navbar p="xs">
         <AppShell.Section grow>
           {NAV_ITEMS.map((item) => (
-            <NavLink
+            <SideNavLink
               key={item.to}
-              component={Link}
               to={item.to}
               label={item.label}
-              leftSection={<item.icon size={18} stroke={1.6} />}
+              icon={item.icon}
               active={isActive(item, pathname)}
+              compact={compact}
               onClick={nav.close}
             />
           ))}
         </AppShell.Section>
         <AppShell.Section>
-          <NavLink
-            component={Link}
+          <SideNavLink
             to={SETTINGS_ITEM.to}
             label={SETTINGS_ITEM.label}
-            leftSection={<SETTINGS_ITEM.icon size={18} stroke={1.6} />}
+            icon={SETTINGS_ITEM.icon}
             active={pathname.startsWith(SETTINGS_ITEM.to)}
+            compact={compact}
             onClick={nav.close}
           />
           <Group hiddenFrom="sm" px="sm" py="xs" gap="sm">

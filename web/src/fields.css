@@ -1,0 +1,8 @@
+/* In both looks, a field's label and hint get some air above the field. */
+.mantine-InputWrapper-label {
+  margin-bottom: 4px;
+}
+.mantine-InputWrapper-description {
+  margin-bottom: 8px;
+  line-height: 1.4;
+}

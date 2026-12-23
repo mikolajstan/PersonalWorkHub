@@ -11,7 +11,12 @@ import {
   Tooltip,
 } from "@mantine/core";
 import { IconPencil, IconPlus, IconTrash } from "@tabler/icons-react";
-import { entryLabel, type TaskNote, type TaskNoteEntry } from "@workhub/shared";
+import {
+  entryLabel,
+  STARTING_PROMPT_LABELS,
+  type TaskNote,
+  type TaskNoteEntry,
+} from "@workhub/shared";
 import { useState, type KeyboardEvent, type ReactNode } from "react";
 import {
   useAddNoteEntry,
@@ -25,12 +30,17 @@ import { undoDelete } from "../../api/notifications";
 import { formatDateTime, fromNow } from "../../lib/format";
 import { EditableText } from "../EditableText";
 import { droppedPosition, SortableList } from "../SortableList";
+import { ExpandAllButton } from "./ExpandAllButton";
 import { Shortened } from "./expandAll";
 import { Markdown } from "../Markdown";
 import { notifyDeleted } from "../notifyDeleted";
 import { KEEP_PANEL_ON_ESCAPE } from "./keepPanel";
+import { useOpenEntries } from "./useOpenEntries";
 
 const MARKDOWN_HINT = "Markdown works: **bold**, lists, links… Ctrl+Enter or ⌘+Enter saves.";
+
+// "Send to agent" takes its prompt from a note with one of these labels, so the field says so.
+const LABEL_HINT = `Call it ${STARTING_PROMPT_LABELS.map((label) => `"${label}"`).join(" or ")} and "Send to agent" carries its latest entry over as the prompt.`;
 
 /** Ctrl+Enter or ⌘+Enter saves; Escape cancels (and doesn't close the task panel). */
 function editKeys(save: () => void, cancel: () => void) {
@@ -44,26 +54,18 @@ function editKeys(save: () => void, cancel: () => void) {
 }
 
 /**
- * A task's notes. Each note has a label ("Findings", "What the client said") and its own entries,
- * newest first, each with the date it was written. "Add a note" asks for the label and the first
+ * A task's notes, newest at the top. Each note has a label ("Findings", "What the client said")
+ * and its own entries, newest first too, each with the date it was written. "Add a note" asks for the label and the first
  * entry together, like "Add a detail" in a passport.
  */
 export function TaskNotes({ taskId, notes }: { taskId: number; notes: TaskNote[] }) {
   const [adding, setAdding] = useState(false);
   const updateNote = useUpdateNote();
+  // The API lists notes in the order they were added.
+  const newestFirst = notes.toReversed();
 
   return (
     <Stack gap="sm">
-      <SortableList
-        items={notes}
-        gap="var(--mantine-spacing-sm)"
-        onReorder={(next, note) =>
-          updateNote.mutate({ id: note.id, position: droppedPosition(next, note) })
-        }
-        gripLabel={(note) => `Drag the note "${note.label}" to reorder it`}
-      >
-        {(note) => <NoteCard note={note} />}
-      </SortableList>
       {adding ? (
         <NewNoteForm taskId={taskId} onDone={() => setAdding(false)} />
       ) : (
@@ -77,6 +79,18 @@ export function TaskNotes({ taskId, notes }: { taskId: number; notes: TaskNote[]
           Add a note
         </Button>
       )}
+      <SortableList
+        items={newestFirst}
+        gap="var(--mantine-spacing-sm)"
+        // Positions count from the oldest note, so the dropped order is turned back round.
+        onReorder={(next, note) =>
+          updateNote.mutate({ id: note.id, position: droppedPosition(next.toReversed(), note) })
+        }
+        gripLabel={(note) => `Drag the note "${note.label}" to reorder it`}
+        gripRight
+      >
+        {(note) => <NoteCard note={note} />}
+      </SortableList>
     </Stack>
   );
 }
@@ -97,7 +111,7 @@ function NewNoteForm({ taskId, onDone }: { taskId: number; onDone: () => void })
 
   return (
     <Paper withBorder p="sm">
-      <Stack gap="xs">
+      <Stack gap="md">
         <NoteFields
           label={label}
           body={body}
@@ -155,6 +169,7 @@ export function NoteFields({
       <Group gap="xs" wrap="nowrap" align="flex-end">
         <TextInput
           label="Label"
+          description={LABEL_HINT}
           placeholder={labelPlaceholder}
           value={label}
           onChange={(event) => onChange({ label: event.currentTarget.value })}
@@ -187,6 +202,8 @@ function NoteCard({ note }: { note: TaskNote }) {
   const setDeleted = useSetNoteDeleted();
   const addEntry = useAddNoteEntry();
   const [draft, setDraft] = useState("");
+  const openEntries = useOpenEntries();
+  const entryIds = note.entries.map((entry) => entry.id);
 
   function add() {
     const body = draft.trim();
@@ -218,6 +235,14 @@ function NoteCard({ note }: { note: TaskNote }) {
             aria-label="Note label"
             {...KEEP_PANEL_ON_ESCAPE}
           />
+          {/* A single entry has its own "Show more", so this is for two or more. */}
+          {note.entries.length > 1 && (
+            <ExpandAllButton
+              expanded={openEntries.allOpen(entryIds)}
+              onChange={(open) => openEntries.setOpen(entryIds, open)}
+              label={note.label}
+            />
+          )}
           <Tooltip label="Delete note">
             <ActionIcon
               variant="subtle"
@@ -238,7 +263,7 @@ function NoteCard({ note }: { note: TaskNote }) {
           aria-label={`New entry in ${note.label}`}
           value={draft}
           onChange={(event) => setDraft(event.currentTarget.value)}
-          onKeyDown={editKeys(add, () => setDraft(""))}
+          onKeyDown={editKeys(add, () => {})}
           {...KEEP_PANEL_ON_ESCAPE}
         />
         {draft.trim() && (
@@ -269,6 +294,7 @@ function Entry({ entry, last }: { entry: TaskNoteEntry; last: boolean }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(entry.body);
   const edited = entry.updatedAt > entry.createdAt;
+  const openEntries = useOpenEntries();
 
   function startEditing() {
     setDraft(entry.body);
@@ -355,7 +381,11 @@ function Entry({ entry, last }: { entry: TaskNoteEntry; last: boolean }) {
           </Group>
         </Stack>
       ) : (
-        <Shortened divider={!last}>
+        <Shortened
+          divider={!last}
+          open={openEntries.isOpen(entry.id)}
+          onOpenChange={(open) => openEntries.setOpen([entry.id], open)}
+        >
           <Markdown>{entry.body}</Markdown>
         </Shortened>
       )}

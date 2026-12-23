@@ -1,19 +1,34 @@
 import {
   ActionIcon,
   Anchor,
+  Box,
   Button,
   Group,
   Paper,
   Stack,
   Text,
-  TextInput,
+  Textarea,
   Tooltip,
 } from "@mantine/core";
 import { TimePicker } from "@mantine/dates";
-import { IconPencil, IconPlus, IconRobot, IconTrash } from "@tabler/icons-react";
-import { formatDuration, secondsBetween, type TaskDetail, type TimeEntry } from "@workhub/shared";
+import {
+  IconChevronDown,
+  IconChevronUp,
+  IconPencil,
+  IconPlus,
+  IconRobot,
+  IconTrash,
+} from "@tabler/icons-react";
+import {
+  formatDuration,
+  isClosedCategory,
+  secondsBetween,
+  type TaskDetail,
+  type TimeEntry,
+} from "@workhub/shared";
+import { useElementSize, useMergedRef } from "@mantine/hooks";
 import dayjs from "dayjs";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { undoDelete } from "../../api/notifications";
 import { useAddTimeEntry, useDeleteTimeEntry, useUpdateTimeEntry } from "../../api/tasks";
 import { formatClock, todayDate } from "../../lib/format";
@@ -23,14 +38,15 @@ import { notifyDeleted } from "../notifyDeleted";
 import { KEEP_PANEL_ON_ESCAPE } from "./keepPanel";
 import { useExpandAll } from "./expandAll";
 import { TimerButton } from "./TimerButton";
+import { useOpenEntries } from "./useOpenEntries";
 
-/**
- * The time spent on a task (#86): the timer, the total, and each stretch of work with its note,
- * newest first. Time can be added by hand, and each entry corrected or deleted.
- */
-export function TimeTracking({ task }: { task: TaskDetail }) {
+/** Whether a task has a timer button: a closed task's timer can only be stopped. */
+export const hasTimerButton = (task: TaskDetail) =>
+  task.timerStartedAt !== null || !isClosedCategory(task.statusCategory);
+
+/** The time tracked in all, beside the Time section's title, so it shows folded or not. */
+export function TimeTotals({ task }: { task: TaskDetail }) {
   const now = useNow(task.timerStartedAt ? 1000 : 60_000);
-  const [adding, setAdding] = useState(false);
   const running = task.timerStartedAt ? secondsBetween(task.timerStartedAt, now.toISOString()) : 0;
   const subtasks = task.subtasks.reduce(
     (sum, subtask) =>
@@ -40,6 +56,30 @@ export function TimeTracking({ task }: { task: TaskDetail }) {
     0,
   );
   const total = task.trackedSeconds + running;
+  return (
+    <Group gap={6}>
+      <Text size="sm" c="dimmed" aria-hidden>
+        •
+      </Text>
+      <Text size="sm" c={total > 0 ? undefined : "dimmed"}>
+        {total > 0 ? `${formatDuration(total)} in all` : "No time tracked yet"}
+      </Text>
+      {subtasks > 0 && (
+        <Text size="sm" c="dimmed">
+          · {formatDuration(subtasks)} on subtasks, {formatDuration(total + subtasks)} with them
+        </Text>
+      )}
+    </Group>
+  );
+}
+
+/**
+ * The time spent on a task (#86): the timer, the total, and each stretch of work with its note,
+ * newest first. Time can be added by hand, and each entry corrected or deleted.
+ */
+export function TimeTracking({ task }: { task: TaskDetail }) {
+  const now = useNow(task.timerStartedAt ? 1000 : 60_000);
+  const [adding, setAdding] = useState(false);
   // The latest few entries, newest first, unless Show all or the panel's Expand all.
   const expandAll = useExpandAll();
   const [showAll, setShowAll] = useState(false);
@@ -49,17 +89,12 @@ export function TimeTracking({ task }: { task: TaskDetail }) {
 
   return (
     <Stack gap="xs">
-      <Group gap="sm">
-        <TimerButton task={task} large />
-        <Text size="sm" c={total > 0 ? undefined : "dimmed"}>
-          {total > 0 ? `${formatDuration(total)} in all` : "No time tracked yet"}
-        </Text>
-        {subtasks > 0 && (
-          <Text size="sm" c="dimmed">
-            · {formatDuration(subtasks)} on subtasks, {formatDuration(total + subtasks)} with them
-          </Text>
-        )}
-      </Group>
+      {/* The same place as while the section is folded. */}
+      {hasTimerButton(task) && (
+        <Box>
+          <TimerButton task={task} large />
+        </Box>
+      )}
 
       {task.timeEntries.length > 0 && (
         <Paper withBorder radius="md" p={0}>
@@ -73,6 +108,11 @@ export function TimeTracking({ task }: { task: TaskDetail }) {
       {hiddenEntries > 0 && (
         <Anchor component="button" size="xs" w="fit-content" onClick={() => setShowAll(true)}>
           Show all, {hiddenEntries} older {hiddenEntries === 1 ? "entry" : "entries"}
+        </Anchor>
+      )}
+      {showAll && !expandAll && task.timeEntries.length > ENTRIES_SHOWN_AT_FIRST + 1 && (
+        <Anchor component="button" size="xs" w="fit-content" onClick={() => setShowAll(false)}>
+          Show only the latest {ENTRIES_SHOWN_AT_FIRST}
         </Anchor>
       )}
 
@@ -97,7 +137,6 @@ export function TimeTracking({ task }: { task: TaskDetail }) {
 const ENTRIES_SHOWN_AT_FIRST = 5;
 
 function EntryLine({ entry, now, first }: { entry: TimeEntry; now: Date; first: boolean }) {
-  const expandAll = useExpandAll();
   const deleteEntry = useDeleteTimeEntry();
   const [editing, setEditing] = useState(false);
   const running = entry.endedAt === null;
@@ -146,17 +185,8 @@ function EntryLine({ entry, now, first }: { entry: TimeEntry; now: Date; first: 
         <Text size="sm" c="dimmed" style={{ flex: 1, minWidth: 0 }}>
           No note
         </Text>
-      ) : expandAll ? (
-        <Text size="sm" style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
-          {entry.note}
-        </Text>
       ) : (
-        // One line; the whole note on hover.
-        <Tooltip label={entry.note} multiline maw={360} openDelay={300} withArrow>
-          <Text size="sm" truncate style={{ flex: 1, minWidth: 0 }}>
-            {entry.note}
-          </Text>
-        </Tooltip>
+        <EntryNote id={entry.id} note={entry.note} />
       )}
       <Group gap={2} wrap="nowrap" style={{ flexShrink: 0 }}>
         {entry.agent && (
@@ -185,6 +215,52 @@ function EntryLine({ entry, now, first }: { entry: TimeEntry; now: Date; first: 
           <IconTrash size={14} />
         </ActionIcon>
       </Group>
+    </Group>
+  );
+}
+
+/**
+ * An entry's note: one line, with a button to read the whole of it when it doesn't fit. Which
+ * are unfolded is remembered, like the notes' entries; the section's Expand all shows every one.
+ */
+function EntryNote({ id, note }: { id: number; note: string }) {
+  const expandAll = useExpandAll();
+  const openNotes = useOpenEntries("workhub.taskPanel.openTimeEntries");
+  const open = openNotes.isOpen(id);
+  const full = expandAll || open;
+  const ref = useRef<HTMLParagraphElement>(null);
+  // The width changes with the panel's, and with it whether the note fits.
+  const { ref: sizeRef, width } = useElementSize();
+  const merged = useMergedRef(ref, sizeRef);
+  const [cut, setCut] = useState(false);
+
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (element && !full) setCut(element.scrollWidth > element.clientWidth);
+  }, [note, width, full]);
+
+  return (
+    <Group gap={4} wrap="nowrap" align="flex-start" style={{ flex: 1, minWidth: 0 }}>
+      <Text
+        ref={merged}
+        size="sm"
+        truncate={full ? undefined : true}
+        style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}
+      >
+        {note}
+      </Text>
+      {!expandAll && (open || cut) && (
+        <ActionIcon
+          variant="subtle"
+          color="gray"
+          size="sm"
+          onClick={() => openNotes.setOpen([id], !open)}
+          aria-expanded={open}
+          aria-label={open ? "Show less of this note" : "Show the whole note"}
+        >
+          {open ? <IconChevronUp size={14} /> : <IconChevronDown size={14} />}
+        </ActionIcon>
+      )}
     </Group>
   );
 }
@@ -267,8 +343,10 @@ function EntryForm({
   }
 
   const keys = (event: React.KeyboardEvent) => {
-    if (event.key === "Enter") save();
-    if (event.key === "Escape") onDone();
+    if (event.key === "Enter") {
+      event.preventDefault(); // no line break in the note
+      save();
+    }
   };
   const field = { size: "xs" as const, onKeyDown: keys, ...KEEP_PANEL_ON_ESCAPE };
   /** 24-hour times; the clock button opens lists of hours and minutes (5 apart) to pick from. */
@@ -288,13 +366,16 @@ function EntryForm({
         />
         {!running && <TimePicker {...field} {...time} label="To" value={to} onChange={setTo} />}
       </Group>
-      <TextInput
+      <Textarea
         {...field}
         label="What did you do?"
         placeholder="Optional"
         maxLength={500}
+        // One line that grows as the text needs more; Enter saves, so it takes no line breaks.
+        autosize
+        minRows={1}
         value={note}
-        onChange={(event) => setNote(event.currentTarget.value)}
+        onChange={(event) => setNote(event.currentTarget.value.replace(/\s*\n\s*/g, " "))}
       />
       <Group gap="xs">
         <Button size="xs" onClick={save} loading={addEntry.isPending || updateEntry.isPending}>

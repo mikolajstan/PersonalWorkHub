@@ -10,6 +10,89 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 1.14.2 (2026-12-23)
+
+### Fixed
+
+- `Escape` closes the day picker in Safari too, where it did nothing or closed the whole task panel.
+
+## 1.14.1 (2026-12-23)
+
+### Fixed
+
+- `Escape` in the form that adds or corrects time now leaves the field (the hours or the note) and keeps the form open; _Cancel_ closes it.
+- `Escape` now closes the day picker.
+
+## 1.14.0 (2026-12-23)
+
+### Added
+
+- **One time entry's long note** can be unfolded on its own, and after _Show all_ a link goes back to the latest entries.
+- **More ways to close the task panel:** click the open task again in the list, or empty page beside the panel.
+- **Escape leaves any text field**, so the next one closes the panel. A half-written note entry stays.
+
+### Changed
+
+- **A time entry's note field grows** with its text, in the form that adds or corrects time.
+
+## 1.13.1 (2026-12-23)
+
+### Changed
+
+- **The time tracked is beside the _Time_ title**, and the timer's button stays in the same place whether the section is folded or not.
+
+## 1.13.0 (2026-12-23)
+
+### Added
+
+- **The task panel's sections can be dragged by their titles** into the order you like, kept for each task on its own.
+
+### Changed
+
+- **The sections start in a new order:** Checklist, Subtasks, Time, Notes, History.
+- **A note's drag grip is on its right.**
+
+## 1.12.1 (2026-12-22)
+
+### Changed
+
+- **The passport and projects boxes fold at any width**, and what you folded is remembered.
+- **The classic look's fields have the same room** between label, hint and box.
+
+## 1.12.0 (2026-12-22)
+
+### Added
+
+- **Client and project pages adapt to a narrow space**, such as with the task panel open: one column, with the passport and projects folded above the tasks.
+
+## 1.11.0 (2026-12-22)
+
+### Added
+
+- **Folded sections say more.** _Notes_ counts its entries, and a folded _Time_ still shows the timer and the total.
+
+## 1.10.1 (2026-12-22)
+
+### Changed
+
+- **The newest note is at the top** of a task, with _Add a note_ above the notes, and a note's entries are newest first again.
+- **The side menu collapses to a thin strip of icons** instead of going away.
+- **In the Liquid Glass look, every field has more room** between its label, hint and box, with the labels moved in from the rounded corners.
+
+## 1.10.0 (2026-12-22)
+
+### Added
+
+- **The side menu can be hidden and resized.** A button by the app's name hides it and brings it back, and its right edge can be dragged (180 to 360 px, a double-click goes back to the usual width). Both are remembered.
+- **Unfolded notes stay unfolded** when you look at another task and come back, and so does _Expand all_ on a task's time.
+- **Expand or collapse one note:** a note with two or more entries has its own button.
+
+### Changed
+
+- **A note's entries read from the oldest down**, with the box for a new one under them.
+- **_Expand all_ and _Collapse all_ are buttons**, no longer links in plain text.
+- **The fields of a new note have more room**, and the label says which names _Send to agent_ takes its prompt from.
+
 ## 1.9.0 (2026-12-22)
 
 ### Added

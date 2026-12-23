@@ -16,6 +16,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { useClient, useProject, useSetProjectDeleted, useUpdateProject } from "../api/clients";
 import { PassportCard } from "../components/clients/PassportCard";
+import { useCardFold, useNarrowPage } from "../components/clients/useNarrowPage";
 import { DeletedNotice } from "../components/DeletedNotice";
 import { EditableText } from "../components/EditableText";
 import { NewTaskButton } from "../components/tasks/NewTask";
@@ -29,6 +30,9 @@ export function ProjectPage() {
   const updateProject = useUpdateProject();
   const setDeleted = useSetProjectDeleted();
   const [view, setView] = useState<TaskView>("open");
+  const page = useNarrowPage();
+  const passportFold = useCardFold("passport", page.narrow);
+  const clientPassportFold = useCardFold("clientPassport", page.narrow);
 
   if (project.isError) {
     return (
@@ -81,8 +85,9 @@ export function ProjectPage() {
         />
       )}
 
-      <Grid gap="lg">
-        <Grid.Col span={{ base: 12, md: 7 }}>
+      {/* A narrow page has one column, with the cards above the tasks, folded at first. */}
+      <Grid gap="lg" ref={page.ref}>
+        <Grid.Col span={page.narrow ? 12 : { base: 12, md: 7 }} order={page.narrow ? 2 : 1}>
           <Stack>
             <Group justify="space-between">
               <Group gap="sm">
@@ -104,9 +109,10 @@ export function ProjectPage() {
             <TaskList query={{ projectId: p.id, view }} hideClient hideProject />
           </Stack>
         </Grid.Col>
-        <Grid.Col span={{ base: 12, md: 5 }}>
+        <Grid.Col span={page.narrow ? 12 : { base: 12, md: 5 }} order={page.narrow ? 1 : 2}>
           <Stack>
             <PassportCard
+              fold={passportFold}
               passport={p}
               onSave={(passport) => updateProject.mutateAsync({ id: p.id, ...passport })}
               emptyHint="Nothing here yet. Add this project's domain, how to work on it, and details like hosting or the repository."
@@ -115,6 +121,7 @@ export function ProjectPage() {
             {client.data && (
               <PassportCard
                 title="Client passport"
+                fold={clientPassportFold}
                 passport={client.data}
                 headerRight={
                   <Anchor component={Link} to={`/clients/${client.data.id}`} size="sm">

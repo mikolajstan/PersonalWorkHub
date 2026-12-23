@@ -114,7 +114,7 @@ export function TaskRow({
   drag,
 }: TaskRowProps) {
   const { setStatus, dialog } = useTaskStatus(task);
-  const { openTask, openTaskId } = useOpenTask();
+  const { openTask, closeTask, openTaskId } = useOpenTask();
   const [expanded, setExpanded] = useState(false);
   const statuses = useStatuses();
   const closed = isClosedCategory(task.statusCategory);
@@ -292,7 +292,10 @@ export function TaskRow({
 
           <UnstyledButton
             data-task-title
-            onClick={() => openTask(task.id, { backTo: openedFrom })}
+            // A second click on the open task closes its panel.
+            onClick={() =>
+              openTaskId === task.id ? closeTask() : openTask(task.id, { backTo: openedFrom })
+            }
             style={{ flex: 1, minWidth: 0 }}
             pt={nested ? 0 : 2}
           >

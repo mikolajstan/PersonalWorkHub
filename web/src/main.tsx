@@ -2,6 +2,8 @@
 import "@mantine/core/styles.css";
 import "@mantine/dates/styles.css";
 import "@mantine/notifications/styles.css";
+// The space under field labels, in both looks.
+import "./fields.css";
 // The Liquid Glass look. Its rules only apply while <html data-theme="glass">.
 import "./glass.css";
 
@@ -13,9 +15,13 @@ import { createRoot } from "react-dom/client";
 import { RouterProvider } from "react-router";
 import { queryClient } from "./api/queryClient";
 import classes from "./layout/notifications.module.css";
+import { escapeLeavesFields } from "./lib/escapeLeavesFields";
 import { applyAppTheme, readAppTheme, useAppTheme } from "./lib/appTheme";
 import { router } from "./router";
 import { themeFor } from "./theme";
+
+// Before the app draws, so it hears Escape first.
+escapeLeavesFields();
 
 // Put the chosen look on the page before anything is drawn, so it never flashes the other one.
 applyAppTheme(readAppTheme());

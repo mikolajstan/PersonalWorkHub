@@ -2,6 +2,7 @@ import { AppShell, Box, CloseButton, Group } from "@mantine/core";
 import { useWindowEvent } from "@mantine/hooks";
 import { useEffect, useRef, useState } from "react";
 import { TaskPanelBody, TaskPanelTitle } from "./TaskDrawer";
+import { useCloseOnOutsideClick } from "./useCloseOnOutsideClick";
 import { useOpenTask } from "./useOpenTask";
 
 /** Escape in these is theirs (a field, a menu, a dialog), so it doesn't close the panel. */
@@ -18,9 +19,10 @@ const KEEPS_ESCAPE = [
 ].join(", ");
 
 /**
- * The task panel beside the page, on wide windows (see useTaskPanelDock). Unlike the drawer it
+ * The task panel beside the page, on wide windows (see useShellPanels). Unlike the drawer it
  * doesn't cover the page: the list stays usable, and clicking another task shows that one here.
- * The × or Escape closes it, and the page takes the whole width again.
+ * The ×, Escape, a click on the empty page or on the open
+ * task in the list closes it, and the page takes the whole width again.
  *
  * It's AppShell's aside, so AppShell makes room for it and gives it the edge to drag.
  */
@@ -40,6 +42,9 @@ export function DockedTaskPanel({ docked }: { docked: boolean }) {
     if (open && isNewTask)
       panelRef.current?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
   }, [open, isNewTask]);
+
+  // Not the New task form: what's typed there would be lost.
+  useCloseOnOutsideClick(open && !isNewTask, closeTask);
 
   useWindowEvent("keydown", (event) => {
     if (!open || event.key !== "Escape" || event.defaultPrevented) return;

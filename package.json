@@ -1,6 +1,6 @@
 {
   "name": "personal-work-hub",
-  "version": "1.9.0",
+  "version": "1.14.2",
   "private": true,
   "description": "A local personal dashboard for managing projects, clients and everyday tasks.",
   "type": "module",
