@@ -170,6 +170,7 @@ export function FoldSection({
   summary,
   action,
   folded,
+  foldedFlush,
   children,
 }: {
   /** Names the section for the shortcuts that fold it (shortcuts/foldKeys.ts). */
@@ -183,6 +184,8 @@ export function FoldSection({
   action?: ReactNode;
   /** Shown under the title while the section is folded, e.g. a summary of its fields. */
   folded?: ReactNode;
+  /** Keeps `folded` at the section's edge rather than indented under the title's text. */
+  foldedFlush?: boolean;
   children: ReactNode;
 }) {
   // Set for a section that can be moved: its title is what it's dragged by.
@@ -214,7 +217,9 @@ export function FoldSection({
         </Group>
         {open && action}
       </Group>
-      {open ? children : folded && <div className={classes.folded}>{folded}</div>}
+      {open
+        ? children
+        : folded && <div className={foldedFlush ? undefined : classes.folded}>{folded}</div>}
     </div>
   );
 }

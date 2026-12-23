@@ -208,6 +208,7 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
         action={<ExpandAllButton expanded={expandTime} onChange={setExpandTime} />}
         summary={<TimeTotals task={task} />}
         folded={hasTimerButton(task) && <TimerButton task={task} large />}
+        foldedFlush
       >
         <ExpandAllContext.Provider value={expandTime}>
           <TimeTracking task={task} />

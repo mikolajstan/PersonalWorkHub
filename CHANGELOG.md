@@ -10,6 +10,18 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 1.14.0 (2026-12-23)
+
+### Added
+
+- **One time entry's long note** can be unfolded on its own, and after _Show all_ a link goes back to the latest entries.
+- **More ways to close the task panel:** click the open task again in the list, or empty page beside the panel.
+- **Escape leaves any text field**, so the next one closes the panel. A half-written note entry stays.
+
+### Changed
+
+- **A time entry's note field grows** with its text, in the form that adds or corrects time.
+
 ## 1.13.1 (2026-12-23)
 
 ### Changed

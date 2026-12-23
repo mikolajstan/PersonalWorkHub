@@ -4,12 +4,12 @@ import { useLocalStorage } from "@mantine/hooks";
 const REMEMBERED = 2000;
 
 /**
- * Which note entries are shown in full, remembered in this browser, so they're still unfolded
+ * Which note entries (or, under another key, time entries) are shown in full, remembered in this browser, so they're still unfolded
  * after looking at another task.
  */
-export function useOpenEntries() {
+export function useOpenEntries(key = "workhub.taskPanel.openEntries") {
   const [ids, setIds] = useLocalStorage<number[]>({
-    key: "workhub.taskPanel.openEntries",
+    key,
     defaultValue: [],
     getInitialValueInEffect: false,
   });

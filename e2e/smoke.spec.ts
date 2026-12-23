@@ -353,6 +353,9 @@ test("shortcuts open the New task form and the search, and leave typing alone", 
   await page.keyboard.press("Shift+T");
   await page.keyboard.press("/");
   await expect(title).toHaveValue("T/");
+  // The first Escape leaves the field, the second closes the panel.
+  await page.keyboard.press("Escape");
+  await expect(title).not.toBeFocused();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
@@ -437,6 +440,8 @@ test("shortcuts open the New task form and the search, and leave typing alone", 
   await page.keyboard.press("Shift+T");
   await expect(title).toBeFocused();
   await page.keyboard.press("Escape");
+  await expect(title).not.toBeFocused();
+  await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
   // Escape leaves the search box, which keeps its text, and the shortcuts work again.
@@ -452,6 +457,8 @@ test("shortcuts open the New task form and the search, and leave typing alone", 
   await page.keyboard.press("Shift+T");
   await expect(title).toBeFocused();
   await expect(title).toHaveValue("");
+  await page.keyboard.press("Escape");
+  await expect(title).not.toBeFocused();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
@@ -1248,5 +1255,77 @@ test("a task panel's sections are dragged by their titles, for that task alone",
   await expect.poll(titles).toEqual(atFirst);
   await page.goto(`/tasks?task=${first}`);
   await expect.poll(titles).toEqual(moved);
+  expect(errors).toEqual([]);
+});
+
+test.describe("closing the task panel", () => {
+  test.use({ viewport: { width: 1600, height: 900 } });
+
+  test("Escape leaves a field first; a second click on the task or one beside it closes", async ({
+    page,
+  }) => {
+    const errors = watchForErrors(page);
+    const id = await addTask(page, "Smoke: close the panel");
+    await page.request.post(`/api/tasks/${id}/notes`, {
+      data: { label: "Findings", body: "One" },
+    });
+    await page.goto("/tasks");
+    const row = page.getByRole("button", { name: `#${id} – Smoke: close the panel` });
+    const panel = page.getByRole("complementary", { name: "Task panel" });
+    // The address changes before the panel has, so each step waits for the panel itself: a closed
+    // one is inert (and then has no role to be found by).
+    const aside = page.locator("aside[data-task-panel]");
+    const opened = () => expect(aside).not.toHaveAttribute("inert");
+    const closed = () => expect(aside).toHaveAttribute("inert");
+
+    await row.click();
+    await opened();
+    const entry = panel.getByRole("textbox", { name: "New entry in Findings" });
+    await entry.fill("Half written");
+    await entry.press("Escape");
+    await expect(entry).not.toBeFocused();
+    await expect(entry).toHaveValue("Half written");
+    await expect(page).toHaveURL(/task=/);
+    await page.keyboard.press("Escape");
+    await closed();
+    await expect(page).not.toHaveURL(/task=/);
+
+    await row.click();
+    await opened();
+    await row.click();
+    await closed();
+
+    await row.click();
+    await opened();
+    // The page's heading does nothing of its own.
+    await page.getByRole("heading", { name: "Tasks" }).click();
+    await closed();
+    await expect(page).not.toHaveURL(/task=/);
+    expect(errors).toEqual([]);
+  });
+});
+
+test("a long time entry unfolds on its own, and Show all can be undone", async ({ page }) => {
+  const errors = watchForErrors(page);
+  const id = await addTask(page, "Smoke: many time entries");
+  for (let day = 1; day <= 7; day++) {
+    await page.request.post(`/api/tasks/${id}/time-entries`, {
+      data: {
+        startedAt: `2026-01-0${day}T10:00:00.000Z`,
+        endedAt: `2026-01-0${day}T11:00:00.000Z`,
+        note: day === 7 ? "A long note about what was done. ".repeat(8) : `Day ${day}`,
+      },
+    });
+  }
+  await page.goto(`/tasks?task=${id}`);
+  const panel = page.getByRole("dialog");
+
+  await panel.getByRole("button", { name: "Show the whole note" }).click();
+  await panel.getByRole("button", { name: "Show less of this note" }).click();
+
+  await panel.getByRole("button", { name: "Show all, 2 older entries" }).click();
+  await expect(panel.getByText("Day 1", { exact: true })).toBeVisible();
+  await panel.getByRole("button", { name: "Show only the latest 5" }).click();
+  await expect(panel.getByText("Day 1", { exact: true })).toHaveCount(0);
   expect(errors).toEqual([]);
 });

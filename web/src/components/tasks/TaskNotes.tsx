@@ -263,7 +263,7 @@ function NoteCard({ note }: { note: TaskNote }) {
           aria-label={`New entry in ${note.label}`}
           value={draft}
           onChange={(event) => setDraft(event.currentTarget.value)}
-          onKeyDown={editKeys(add, () => setDraft(""))}
+          onKeyDown={editKeys(add, () => {})}
           {...KEEP_PANEL_ON_ESCAPE}
         />
         {draft.trim() && (
