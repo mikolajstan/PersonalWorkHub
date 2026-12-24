@@ -27,7 +27,7 @@ export type GroupableTask = Pick<
   | "status"
   | "statusCategory"
   | "effectivePriority"
-  | "dueDate"
+  | "effectiveDueDate"
   | "clientId"
   | "clientName"
   | "groupId"
@@ -125,7 +125,7 @@ export function groupTasks<T extends GroupableTask>(
         break;
       }
       case "due": {
-        const due = task.dueDate;
+        const due = task.effectiveDueDate;
         const closed = isClosedCategory(task.statusCategory);
         if (due === null) add(task, { key: "due:none", label: "No due date" }, [5]);
         else if (due < today && closed) add(task, { key: "due:earlier", label: "Earlier" }, [1]);

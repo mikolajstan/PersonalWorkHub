@@ -35,6 +35,10 @@ export interface OpenOptions {
   newChat?: boolean;
   /** For a task: the agent plans first and waits for approval, whatever the prompt note says. */
   plan?: boolean;
+  /** Several tasks for one new chat, in this order (in place of `taskId`). */
+  tasks?: { id: number; plan?: boolean }[];
+  /** The first of `tasks` has a "Shared instructions" note for all of them. */
+  sharedInstructions?: boolean;
 }
 
 interface View {
@@ -131,7 +135,18 @@ export function useTerminals(container: HTMLDivElement | null, { visible }: { vi
   }, []);
 
   const open = useCallback(
-    ({ resume, folder, addDirs, model, trust, taskId, newChat, plan }: OpenOptions = {}) => {
+    ({
+      resume,
+      folder,
+      addDirs,
+      model,
+      trust,
+      taskId,
+      newChat,
+      plan,
+      tasks,
+      sharedInstructions,
+    }: OpenOptions = {}) => {
       setError(null);
       send({
         type: "open",
@@ -142,6 +157,7 @@ export function useTerminals(container: HTMLDivElement | null, { visible }: { vi
         ...(model ? { model } : {}),
         ...(trust ? { trust } : {}),
         ...(taskId ? { taskId, ...(newChat ? { newChat } : {}), ...(plan ? { plan } : {}) } : {}),
+        ...(tasks ? { tasks, ...(sharedInstructions ? { sharedInstructions } : {}) } : {}),
       });
     },
     [send, size],

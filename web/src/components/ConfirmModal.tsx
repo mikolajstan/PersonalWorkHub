@@ -1,5 +1,6 @@
-import { Button, Group, Modal } from "@mantine/core";
+import { Button, Modal } from "@mantine/core";
 import type { ReactNode } from "react";
+import { FormActions } from "./Buttons";
 
 /** Asks before something is done, such as deleting: what happens, with Cancel and a red button. */
 export function ConfirmModal({
@@ -24,14 +25,14 @@ export function ConfirmModal({
   return (
     <Modal opened={opened} onClose={onClose} title={title} centered size={460}>
       {children}
-      <Group justify="flex-end" gap="xs" mt="lg">
+      <FormActions mt="md">
         <Button variant="default" onClick={onClose}>
           {cancelLabel}
         </Button>
         <Button color="red" onClick={onConfirm} loading={loading} data-autofocus>
           {confirmLabel}
         </Button>
-      </Group>
+      </FormActions>
     </Modal>
   );
 }

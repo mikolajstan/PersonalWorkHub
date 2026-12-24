@@ -254,6 +254,9 @@ function PurgeButton({ purgePath }: { purgePath: string }) {
   const [sure, setSure] = useState(false);
   return sure ? (
     <>
+      <Button size="compact-xs" variant="default" onClick={() => setSure(false)}>
+        Keep
+      </Button>
       <Button
         size="compact-xs"
         color="red"
@@ -261,9 +264,6 @@ function PurgeButton({ purgePath }: { purgePath: string }) {
         onClick={() => purge.mutate(purgePath)}
       >
         Delete for good
-      </Button>
-      <Button size="compact-xs" variant="subtle" color="gray" onClick={() => setSure(false)}>
-        Keep
       </Button>
     </>
   ) : (

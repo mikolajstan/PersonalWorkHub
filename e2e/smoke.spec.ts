@@ -290,7 +290,7 @@ test("a task is sent to an agent with a starting prompt", async ({ page }) => {
     "Fix the header on mobile, test it, and wait for my approval.",
   );
 
-  // A note called "Initial prompt" is the prompt as well: the pop-up shows it and adds to it.
+  // A note called "Initial prompt" is the prompt as well: the window shows it and changes it.
   const second = await page.request.post("/api/tasks", {
     data: {
       title: "Smoke: initial prompt",
@@ -299,6 +299,8 @@ test("a task is sent to an agent with a starting prompt", async ({ page }) => {
     },
   });
   const secondId = ((await second.json()) as { id: number }).id;
+  const noteId = ((await second.json()) as { notes: { id: number }[] }).notes[0]!.id;
+  await page.request.post(`/api/task-notes/${noteId}/entries`, { data: { body: "A correction" } });
   await page.goto(`/tasks?task=${secondId}`);
   await page.getByRole("dialog").getByRole("button", { name: "Send to agent" }).click();
   const again = page.getByRole("dialog", { name: `Send task #${secondId} to an agent` });
@@ -318,10 +320,183 @@ test("a task is sent to an agent with a starting prompt", async ({ page }) => {
     notes: { label: string; entries: { body: string }[] }[];
   };
   expect(other.notes.map((note) => note.label)).toEqual(["Initial prompt"]);
+  // Its first entry is the prompt, and is edited; the later one stays as it was.
   expect(other.notes[0]?.entries.map((entry) => entry.body)).toEqual([
+    "A correction",
     "Build the fix, then wait for me.",
-    "Make a plan, then wait for me.",
   ]);
+
+  // The window floats: dragged by its title, and what's typed stays when the task's panel closes.
+  await page.goto("/tasks");
+  await page.getByRole("button", { name: `#${id} – Smoke: send to agent` }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Send to agent" }).click();
+  await popup.getByLabel("Starting prompt").fill("Half a thought");
+  const before = (await popup.boundingBox())!;
+  await page.mouse.move(before.x + 100, before.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(before.x - 200, before.y + 60, { steps: 5 });
+  await page.mouse.up();
+  const after = (await popup.boundingBox())!;
+  expect(Math.round(after.x)).toBe(Math.round(before.x - 300));
+  // Resized from its corner.
+  await page.mouse.move(after.x + after.width - 6, after.y + after.height - 6);
+  await page.mouse.down();
+  await page.mouse.move(after.x + after.width - 106, after.y + after.height - 86, { steps: 5 });
+  await page.mouse.up();
+  const resized = (await popup.boundingBox())!;
+  expect(Math.round(after.width - resized.width)).toBe(100);
+  expect(Math.round(after.height - resized.height)).toBe(80);
+  await page.goBack();
+  await expect(popup.getByLabel("Starting prompt")).toHaveValue("Half a thought");
+  await popup.getByRole("button", { name: "Close" }).click();
+  await expect(popup).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test("several tasks are sent to one agent, in an order", async ({ page }) => {
+  const errors = watchForErrors(page);
+  const planned = await addTask(page, "Smoke: agents, planned");
+  const made = await page.request.post("/api/tasks", {
+    data: {
+      title: "Smoke: agents, with a prompt",
+      agentAllowed: true,
+      notes: [{ label: "Starting prompt", body: "Fix it." }],
+    },
+  });
+  const prompted = ((await made.json()) as { id: number }).id;
+  await page.route("**/api/terminal", (route) =>
+    route.fulfill({
+      json: {
+        enabled: true,
+        available: true,
+        unavailableReason: null,
+        running: 0,
+        folder: "/tmp/workhub",
+        command: "claude",
+        chats: true,
+      },
+    }),
+  );
+  const sent: Record<string, unknown>[] = [];
+  await page.routeWebSocket("**/api/terminal", (socket) => {
+    socket.onMessage((message) =>
+      sent.push(JSON.parse(String(message)) as Record<string, unknown>),
+    );
+    socket.send(JSON.stringify({ type: "sessions", sessions: [] }));
+  });
+
+  await page.goto("/tasks?q=agents");
+  await page.getByLabel(`Select #${planned}`).check();
+  await page.getByLabel(`Select #${prompted}`).check();
+  await page.getByRole("button", { name: "Send to agent…" }).click();
+  const popup = page.getByRole("dialog", { name: "Send 2 tasks to an agent" });
+  // In the order they were ticked. With no prompt a task is planned first, whatever is chosen.
+  await expect(popup.getByLabel(`Plan #${planned} first`)).toBeDisabled();
+  await popup.getByLabel(`Plan #${prompted} first`).check();
+  const row = popup.locator(`[data-batch-task="${prompted}"]`);
+  await expect(row.getByText("Fix it.")).toBeVisible();
+  await row.getByRole("button", { name: "Change the prompt" }).click();
+  await row.getByLabel(`Prompt for #${prompted}`).fill("Fix it well.");
+  await popup.getByLabel("Shared instructions").fill("One branch for both.");
+  // Moved to the top with the keyboard.
+  await popup.getByRole("button", { name: `Drag #${prompted} to reorder it` }).focus();
+  await page.keyboard.press("Space");
+  await page.waitForTimeout(150);
+  await page.keyboard.press("ArrowUp");
+  await page.waitForTimeout(150);
+  await page.keyboard.press("Space");
+  await expect(popup.locator("[data-batch-task]").first()).toContainText("with a prompt");
+  await popup.getByRole("button", { name: "Send 2 tasks" }).click();
+
+  await expect
+    .poll(() => sent.find((message) => message.type === "open"))
+    .toMatchObject({
+      tasks: [{ id: prompted, plan: true }, { id: planned }],
+      sharedInstructions: true,
+    });
+  const read = async (id: number) =>
+    (await (await page.request.get(`/api/tasks/${id}`)).json()) as {
+      agentAllowed: boolean;
+      notes: { label: string; entries: { body: string }[] }[];
+    };
+  expect((await read(planned)).agentAllowed).toBe(true);
+  expect(
+    (await read(prompted)).notes.map((note) => [note.label, note.entries.map((e) => e.body)]),
+  ).toEqual([
+    ["Starting prompt", ["Fix it well."]],
+    ["Shared instructions", ["One branch for both."]],
+  ]);
+  expect(errors).toEqual([]);
+});
+
+test("several tasks are selected and changed together", async ({ page }) => {
+  const errors = watchForErrors(page);
+  const ids = [
+    await addTask(page, "Smoke: batch one"),
+    await addTask(page, "Smoke: batch two"),
+    await addTask(page, "Smoke: batch three"),
+  ];
+  const read = async (id: number) =>
+    (await (await page.request.get(`/api/tasks/${id}`)).json()) as {
+      status: string;
+      agentAllowed: boolean;
+      parentId: number | null;
+      parentTitle: string | null;
+    };
+  await page.goto("/tasks?q=batch");
+  const bar = page.getByRole("toolbar", { name: "Selected tasks" });
+  await expect(page.getByLabel(`Select #${ids[0]}`)).toBeVisible();
+  await expect(bar).toHaveCount(0);
+
+  const first = page.locator(`[data-task-row="${ids[0]}"]`);
+  const before = (await first.boundingBox())!.y;
+  await page.getByLabel(`Select #${ids[0]}`).check();
+  await expect(bar.getByText("1 selected")).toBeVisible();
+  // The bar comes after the list: showing it moves no rows.
+  expect((await first.boundingBox())!.y).toBe(before);
+  await bar.getByRole("button", { name: "Select all" }).click();
+  await expect(bar.getByText("3 selected")).toBeVisible();
+  await bar.getByRole("button", { name: "An agent can do this" }).click();
+  await expect(bar.getByRole("button", { name: "Not for an agent" })).toBeVisible();
+  for (const id of ids) expect((await read(id)).agentAllowed).toBe(true);
+
+  // Two of them go under a new parent task, whose panel opens.
+  await page.getByLabel(`Select #${ids[2]}`).uncheck();
+  await bar.getByRole("button", { name: "Put under a task…" }).click();
+  await page.getByLabel("Parent task's title").fill("Smoke: batch parent");
+  await page.getByRole("button", { name: "Create and group" }).click();
+  const panel = page.getByRole("dialog");
+  await expect(panel.getByText("Subtasks (0/2)")).toBeVisible();
+  expect((await read(ids[0]!)).parentTitle).toBe("Smoke: batch parent");
+  const parentId = (await read(ids[0]!)).parentId!;
+  await panel.locator(".mantine-Drawer-close").click();
+  await expect(bar).toHaveCount(0);
+
+  // The third joins them, picked from the open tasks.
+  await page.getByLabel(`Select #${ids[2]}`).check();
+  await bar.getByRole("button", { name: "Put under a task…" }).click();
+  await page.getByText("Existing task").click();
+  await page.getByRole("button", { name: `Put under #${parentId}` }).click();
+  await expect(panel.getByText("Subtasks (0/3)")).toBeVisible();
+  await panel.locator(".mantine-Drawer-close").click();
+
+  // Done together with the parent, after asking about the subtasks.
+  await page.getByLabel(`Select #${parentId}`).check();
+  await bar.getByRole("button", { name: "Mark done" }).click();
+  await page.getByRole("button", { name: "Mark them done too" }).click();
+  await expect(bar).toHaveCount(0);
+  for (const id of [parentId, ...ids]) expect((await read(id)).status).toBe("done");
+  expect(errors).toEqual([]);
+});
+
+test("a task shows its earliest open subtask's due date", async ({ page }) => {
+  const errors = watchForErrors(page);
+  const parentId = await addTask(page, "Smoke: due parent");
+  await page.request.post("/api/tasks", {
+    data: { title: "Smoke: due part", parentId, dueDate: "2020-01-05" },
+  });
+  await page.goto("/tasks?q=due%20parent");
+  await expect(page.getByText(/Subtask: \d+ days overdue/i)).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -1156,7 +1331,9 @@ test("a note's unfolded entries stay unfolded after looking at another task", as
     data: { label: "Findings", body: long },
   });
   const { id } = (await note.json()) as { id: number };
-  await page.request.post(`/api/task-notes/${id}/entries`, { data: { body: "The later entry" } });
+  await page.request.post(`/api/task-notes/${id}/entries`, {
+    data: { body: `The later entry\n\n${long.replaceAll("Line", "Row")}` },
+  });
 
   await page.goto(`/tasks?task=${first}`);
   await page.getByRole("button", { name: "Expand all in Findings" }).click();
@@ -1320,6 +1497,8 @@ test("a long time entry unfolds on its own, and Show all can be undone", async (
   await page.goto(`/tasks?task=${id}`);
   const panel = page.getByRole("dialog");
 
+  // A single long note has its own button, and no Expand all.
+  await expect(panel.getByRole("button", { name: /^Expand all/ })).toHaveCount(0);
   await panel.getByRole("button", { name: "Show the whole note" }).click();
   await panel.getByRole("button", { name: "Show less of this note" }).click();
 
@@ -1327,6 +1506,22 @@ test("a long time entry unfolds on its own, and Show all can be undone", async (
   await expect(panel.getByText("Day 1", { exact: true })).toBeVisible();
   await panel.getByRole("button", { name: "Show only the latest 5" }).click();
   await expect(panel.getByText("Day 1", { exact: true })).toHaveCount(0);
+
+  // With two long ones there's Expand all, and after it each can still be folded on its own.
+  await page.request.post(`/api/tasks/${id}/time-entries`, {
+    data: {
+      startedAt: "2026-01-08T10:00:00.000Z",
+      endedAt: "2026-01-08T11:00:00.000Z",
+      note: "Another long note about what was done. ".repeat(8),
+    },
+  });
+  await page.reload();
+  await panel.getByRole("button", { name: /^Expand all/ }).click();
+  const less = panel.getByRole("button", { name: "Show less of this note" });
+  await expect(less).toHaveCount(2);
+  await less.first().click();
+  await expect(less).toHaveCount(1);
+  await expect(panel.getByRole("button", { name: /^Expand all/ })).toBeVisible();
   expect(errors).toEqual([]);
 });
 

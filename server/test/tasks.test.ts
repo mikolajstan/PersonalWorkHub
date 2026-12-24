@@ -276,6 +276,32 @@ describe("subtasks", () => {
     expect(list[1]).toMatchObject({ priority: "low", effectivePriority: "low" });
   });
 
+  it("make their parent as due as the earliest open one", async () => {
+    await createTask({ title: "Due on the 10th", dueDate: "2026-12-10" });
+    const parent = await createTask({ title: "Parent", dueDate: "2026-12-20" });
+    await createTask({ title: "Undated" });
+    const soon = await createTask({
+      title: "Due part",
+      parentId: parent.id,
+      dueDate: "2026-12-05",
+    });
+    await createTask({ title: "Undated part", parentId: parent.id });
+    const titles = (items: { title: string }[]) => items.map((t) => t.title);
+
+    for (const sort of ["smart", "due"]) {
+      const { items } = (await api().get(`/api/tasks?sort=${sort}`)).body;
+      expect(titles(items)).toEqual(["Parent", "Due on the 10th", "Undated"]);
+      expect(items[0]).toMatchObject({ dueDate: "2026-12-20", effectiveDueDate: "2026-12-05" });
+      expect(items[2]).toMatchObject({ dueDate: null, effectiveDueDate: null });
+    }
+
+    // Once that subtask is done, the parent goes back to its own due date.
+    await setStatus(soon.id, "done");
+    const { items } = (await api().get("/api/tasks")).body;
+    expect(titles(items)).toEqual(["Due on the 10th", "Parent", "Undated"]);
+    expect(items[1].effectiveDueDate).toBe("2026-12-20");
+  });
+
   it("stay open when their task closes, and are then listed on their own in Open", async () => {
     const parent = await createTask({ title: "Launch" });
     await createTask({ title: "Write copy", parentId: parent.id });

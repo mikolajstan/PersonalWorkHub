@@ -288,6 +288,25 @@ describe("MCP server", () => {
     expect(full.entries.map((e: { body: string }) => e.body[0])).toEqual(["d", "c", "b", "a"]);
   });
 
+  it("always gives the whole prompt note, whose first entry is the prompt", async () => {
+    const client = await connect();
+    const task = await createTask();
+    const prompt = await post(`/tasks/${task.id}/notes`, {
+      label: "Starting prompt",
+      body: "p".repeat(15_000),
+    });
+    await post(`/task-notes/${prompt.id}/entries`, { body: "A correction" });
+    for (const label of ["A", "B"]) {
+      const note = await post(`/tasks/${task.id}/notes`, { label, body: "x".repeat(15_000) });
+      await post(`/task-notes/${note.id}/entries`, { body: "y".repeat(15_000) });
+    }
+    const { notes } = (await call(client, "get_task", { id: task.id })).data;
+    const read = notes.find((note: { label: string }) => note.label === "Starting prompt");
+    expect(read).not.toHaveProperty("leftOut");
+    expect(read.entries.map((e: { body: string }) => e.body.length)).toEqual([12, 15_000]);
+    expect(notes.some((note: { leftOut?: string }) => note.leftOut)).toBe(true);
+  });
+
   it("leaves newest entries out too when there are many huge notes", async () => {
     const client = await connect();
     const task = await createTask();

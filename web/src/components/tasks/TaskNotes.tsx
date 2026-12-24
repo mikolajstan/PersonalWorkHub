@@ -1,5 +1,6 @@
 import {
   ActionIcon,
+  Box,
   Button,
   Divider,
   Group,
@@ -10,14 +11,14 @@ import {
   TextInput,
   Tooltip,
 } from "@mantine/core";
-import { IconPencil, IconPlus, IconTrash } from "@tabler/icons-react";
+import { IconPencil, IconTrash } from "@tabler/icons-react";
 import {
   entryLabel,
   STARTING_PROMPT_LABELS,
   type TaskNote,
   type TaskNoteEntry,
 } from "@workhub/shared";
-import { useState, type KeyboardEvent, type ReactNode } from "react";
+import { useContext, useState, type KeyboardEvent, type ReactNode } from "react";
 import {
   useAddNoteEntry,
   useCreateNote,
@@ -29,18 +30,19 @@ import {
 import { undoDelete } from "../../api/notifications";
 import { formatDateTime, fromNow } from "../../lib/format";
 import { EditableText } from "../EditableText";
-import { droppedPosition, SortableList } from "../SortableList";
+import { droppedPosition, GRIP_ROOM, SortableList } from "../SortableList";
 import { ExpandAllButton } from "./ExpandAllButton";
-import { Shortened } from "./expandAll";
+import { ExpandablesContext, Shortened } from "./expandAll";
 import { Markdown } from "../Markdown";
 import { notifyDeleted } from "../notifyDeleted";
 import { KEEP_PANEL_ON_ESCAPE } from "./keepPanel";
 import { useOpenEntries } from "./useOpenEntries";
+import { AddButton, FormActions } from "../Buttons";
 
 const MARKDOWN_HINT = "Markdown works: **bold**, lists, links… Ctrl+Enter or ⌘+Enter saves.";
 
 // "Send to agent" takes its prompt from a note with one of these labels, so the field says so.
-const LABEL_HINT = `Call it ${STARTING_PROMPT_LABELS.map((label) => `"${label}"`).join(" or ")} and "Send to agent" carries its latest entry over as the prompt.`;
+const LABEL_HINT = `Call it ${STARTING_PROMPT_LABELS.map((label) => `"${label}"`).join(" or ")} and "Send to agent" sends its first entry as the prompt; later entries correct it.`;
 
 /** Ctrl+Enter or ⌘+Enter saves; Escape cancels (and doesn't close the task panel). */
 function editKeys(save: () => void, cancel: () => void) {
@@ -69,15 +71,7 @@ export function TaskNotes({ taskId, notes }: { taskId: number; notes: TaskNote[]
       {adding ? (
         <NewNoteForm taskId={taskId} onDone={() => setAdding(false)} />
       ) : (
-        <Button
-          variant="light"
-          size="xs"
-          w="fit-content"
-          leftSection={<IconPlus size={14} />}
-          onClick={() => setAdding(true)}
-        >
-          Add a note
-        </Button>
+        <AddButton onClick={() => setAdding(true)}>Add a note</AddButton>
       )}
       <SortableList
         items={newestFirst}
@@ -110,7 +104,8 @@ function NewNoteForm({ taskId, onDone }: { taskId: number; onDone: () => void })
   }
 
   return (
-    <Paper withBorder p="sm">
+    // As wide as the notes under it, which have their grip beside them.
+    <Paper withBorder p="sm" mr={GRIP_ROOM}>
       <Stack gap="md">
         <NoteFields
           label={label}
@@ -123,14 +118,14 @@ function NewNoteForm({ taskId, onDone }: { taskId: number; onDone: () => void })
           autoFocus
           required
         />
-        <Group justify="flex-end" gap="xs">
+        <FormActions>
           <Button variant="default" size="xs" onClick={onDone}>
             Cancel
           </Button>
           <Button size="xs" onClick={save} disabled={!ready} loading={createNote.isPending}>
             Add note
           </Button>
-        </Group>
+        </FormActions>
       </Stack>
     </Paper>
   );
@@ -203,7 +198,9 @@ function NoteCard({ note }: { note: TaskNote }) {
   const addEntry = useAddNoteEntry();
   const [draft, setDraft] = useState("");
   const openEntries = useOpenEntries();
-  const entryIds = note.entries.map((entry) => entry.id);
+  const expandables = useContext(ExpandablesContext);
+  // The entries that are shortened; a single one has its own "Show more".
+  const longIds = note.entries.map((entry) => entry.id).filter((id) => expandables?.ids.has(id));
 
   function add() {
     const body = draft.trim();
@@ -235,22 +232,23 @@ function NoteCard({ note }: { note: TaskNote }) {
             aria-label="Note label"
             {...KEEP_PANEL_ON_ESCAPE}
           />
-          {/* A single entry has its own "Show more", so this is for two or more. */}
-          {note.entries.length > 1 && (
+          {longIds.length > 1 && (
             <ExpandAllButton
-              expanded={openEntries.allOpen(entryIds)}
-              onChange={(open) => openEntries.setOpen(entryIds, open)}
+              expanded={openEntries.allOpen(longIds)}
+              onChange={(open) => openEntries.setOpen(longIds, open)}
               label={note.label}
             />
           )}
           <Tooltip label="Delete note">
             <ActionIcon
+              size="sm"
+              mt={3}
               variant="subtle"
               color="gray"
               onClick={remove}
               aria-label={`Delete note ${note.label}`}
             >
-              <IconTrash size={16} />
+              <IconTrash size={14} />
             </ActionIcon>
           </Tooltip>
         </Group>
@@ -267,14 +265,22 @@ function NoteCard({ note }: { note: TaskNote }) {
           {...KEEP_PANEL_ON_ESCAPE}
         />
         {draft.trim() && (
-          <Group justify="space-between" gap="xs">
-            <Text size="xs" c="dimmed">
-              {MARKDOWN_HINT}
-            </Text>
-            <Button size="compact-xs" onClick={add} loading={addEntry.isPending}>
+          // The card's gap is smaller than the room a form's buttons need.
+          <FormActions
+            mt={6}
+            left={
+              <Text size="xs" c="dimmed">
+                {MARKDOWN_HINT}
+              </Text>
+            }
+          >
+            <Button variant="default" size="xs" onClick={() => setDraft("")}>
+              Cancel
+            </Button>
+            <Button size="xs" onClick={add} loading={addEntry.isPending}>
               Add entry
             </Button>
-          </Group>
+          </FormActions>
         )}
 
         <Stack gap="sm">
@@ -321,7 +327,8 @@ function Entry({ entry, last }: { entry: TaskNoteEntry; last: boolean }) {
 
   return (
     <Stack gap={2}>
-      <Group gap={4} justify="space-between" wrap="nowrap">
+      {/* The date and the entry line up with the text of the note's label. */}
+      <Group gap={4} justify="space-between" wrap="nowrap" pl={10} mb={6}>
         <Text size="xs" c="dimmed" title={fromNow(entry.createdAt)}>
           {formatDateTime(entry.createdAt)}
           {edited && (
@@ -355,7 +362,7 @@ function Entry({ entry, last }: { entry: TaskNoteEntry; last: boolean }) {
         )}
       </Group>
       {editing ? (
-        <Stack gap={4}>
+        <Stack gap="md">
           <Textarea
             autosize
             minRows={2}
@@ -366,27 +373,30 @@ function Entry({ entry, last }: { entry: TaskNoteEntry; last: boolean }) {
             onKeyDown={editKeys(save, () => setEditing(false))}
             {...KEEP_PANEL_ON_ESCAPE}
           />
-          <Group justify="flex-end" gap="xs">
-            <Button variant="default" size="compact-xs" onClick={() => setEditing(false)}>
+          <FormActions>
+            <Button variant="default" size="xs" onClick={() => setEditing(false)}>
               Cancel
             </Button>
             <Button
-              size="compact-xs"
+              size="xs"
               onClick={save}
               disabled={!draft.trim()}
               loading={updateEntry.isPending}
             >
               Save
             </Button>
-          </Group>
+          </FormActions>
         </Stack>
       ) : (
         <Shortened
+          id={entry.id}
           divider={!last}
           open={openEntries.isOpen(entry.id)}
           onOpenChange={(open) => openEntries.setOpen([entry.id], open)}
         >
-          <Markdown>{entry.body}</Markdown>
+          <Box pl={10}>
+            <Markdown>{entry.body}</Markdown>
+          </Box>
         </Shortened>
       )}
       {editing && !last && <Divider mt={6} />}

@@ -2,6 +2,7 @@ import { AppShell, Box, CloseButton, Group } from "@mantine/core";
 import { useWindowEvent } from "@mantine/hooks";
 import { useEffect, useRef, useState } from "react";
 import { TaskPanelBody, TaskPanelTitle } from "./TaskDrawer";
+import { SEND_WINDOW } from "./sendWindow";
 import { useCloseOnOutsideClick } from "./useCloseOnOutsideClick";
 import { useOpenTask } from "./useOpenTask";
 
@@ -51,7 +52,9 @@ export function DockedTaskPanel({ docked }: { docked: boolean }) {
     if (event.target instanceof Element && event.target.closest(KEEPS_ESCAPE)) return;
     // A menu, picker or dialog that's open closes first, with this same Escape. (Some stay in the
     // page while closed, hidden, so only the ones on screen count.)
-    const layers = document.querySelectorAll(".mantine-Popover-dropdown, [aria-modal='true']");
+    const layers = document.querySelectorAll(
+      `.mantine-Popover-dropdown, [aria-modal='true'], ${SEND_WINDOW}`,
+    );
     if (Array.from(layers).some((layer) => layer.getClientRects().length > 0)) return;
     closeTask();
   });

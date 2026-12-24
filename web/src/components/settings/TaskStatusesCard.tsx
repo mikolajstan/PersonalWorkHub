@@ -53,6 +53,7 @@ import { NameModal } from "../NameModal";
 import { notifyDeleted } from "../notifyDeleted";
 import { ListCard, ListRow } from "./ListCard";
 import classes from "./TaskStatusesCard.module.css";
+import { FormActions } from "../Buttons";
 
 const CATEGORY_OPTIONS = STATUS_CATEGORIES.map((value) => ({
   value,
@@ -508,7 +509,7 @@ function MoveTasksModal({
           onChange={setPicked}
           allowDeselect={false}
         />
-        <Group justify="flex-end" gap="xs">
+        <FormActions>
           <Button variant="default" onClick={onClose}>
             Back
           </Button>
@@ -522,7 +523,7 @@ function MoveTasksModal({
           >
             Move and delete
           </Button>
-        </Group>
+        </FormActions>
       </Stack>
     </Modal>
   );

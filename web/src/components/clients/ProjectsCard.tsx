@@ -1,10 +1,10 @@
-import { Anchor, Badge, Button, Card, Group, Stack, Switch, Text } from "@mantine/core";
-import { IconPlus } from "@tabler/icons-react";
+import { Anchor, Badge, Card, Group, Stack, Switch, Text } from "@mantine/core";
 import { useState } from "react";
 import { Link } from "react-router";
 import { useCreateProject, useProjects } from "../../api/clients";
 import { NameModal } from "../NameModal";
 import { CardTitle } from "./CardTitle";
+import { AddButton } from "../Buttons";
 
 /** A client's projects, with a button to add one. */
 export function ProjectsCard({
@@ -66,16 +66,9 @@ export function ProjectsCard({
           </Group>
         ))}
         {!disabled && (
-          <Button
-            mt={4}
-            size="xs"
-            variant="light"
-            w="fit-content"
-            leftSection={<IconPlus size={14} />}
-            onClick={() => setAdding(true)}
-          >
+          <AddButton mt={4} onClick={() => setAdding(true)}>
             Add project
-          </Button>
+          </AddButton>
         )}
       </Stack>
       <NameModal

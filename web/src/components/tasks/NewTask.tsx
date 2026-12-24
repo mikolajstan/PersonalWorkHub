@@ -39,6 +39,7 @@ import { ClientProjectPicker } from "./ClientProjectPicker";
 import { DueDateField } from "./DueDateField";
 import { NoteFields } from "./TaskNotes";
 import { getNewTaskDefaults, useOpenTask, type NewTaskDefaults } from "./useOpenTask";
+import { AddButton, FormActions } from "../Buttons";
 
 /**
  * "New task": a button that opens the task panel for a new task. On a phone it's a round +
@@ -308,11 +309,11 @@ export function NewTaskForm() {
             ? "Nothing is saved until you add the subtask. Then you're back in its parent task."
             : "Nothing is saved until you add the task. Subtasks can be added right after."}
         </Text>
-        <Group>
+        <FormActions boxed={false}>
           <Button type="submit" disabled={!draft.title.trim()} loading={createTask.isPending}>
             {parentId !== null ? "Add subtask" : "Add task"}
           </Button>
-        </Group>
+        </FormActions>
       </Stack>
     </form>
   );
@@ -370,15 +371,9 @@ function DraftNotes({
           </Stack>
         </Paper>
       ))}
-      <Button
-        variant="light"
-        size="xs"
-        w="fit-content"
-        leftSection={<IconPlus size={14} />}
-        onClick={() => onChange([...notes, { label: "", body: "" }])}
-      >
+      <AddButton onClick={() => onChange([...notes, { label: "", body: "" }])}>
         Add a note
-      </Button>
+      </AddButton>
     </Stack>
   );
 }

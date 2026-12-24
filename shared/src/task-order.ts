@@ -14,7 +14,7 @@ export interface OrderableTask {
   id: number;
   parentId: number | null;
   effectivePriority: TaskPriority;
-  dueDate: string | null;
+  effectiveDueDate: string | null;
 }
 
 export interface TaskMove<T> {
@@ -38,7 +38,8 @@ export function moveTask<T extends OrderableTask>(
 ): TaskMove<T> {
   const moved = tasks[from]!;
   const samePlace = (task: T) =>
-    task.effectivePriority === moved.effectivePriority && task.dueDate === moved.dueDate;
+    task.effectivePriority === moved.effectivePriority &&
+    task.effectiveDueDate === moved.effectiveDueDate;
   // The list is sorted, so the tasks of its place are next to each other.
   const first = tasks.findIndex(samePlace);
   const last = tasks.findLastIndex(samePlace);

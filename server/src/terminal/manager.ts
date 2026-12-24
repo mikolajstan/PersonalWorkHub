@@ -26,7 +26,7 @@ import {
   type HostSession,
   type StartOptions,
 } from "./protocol";
-import { agentPrompt } from "./agent-prompt";
+import { agentPrompt, batchPrompt } from "./agent-prompt";
 import { resolveFolder, shellArg } from "./folders";
 import { writeMcpConfig } from "./mcp-config";
 import { trustFolders } from "./trust";
@@ -65,7 +65,7 @@ export class TerminalManager {
   private readonly opening = new Map<string, WebSocket>();
   private changedTimer: NodeJS.Timeout | undefined;
   /** The task each terminal that opening was asked for with a task works on. */
-  private readonly forTask = new Map<string, number>();
+  private readonly forTask = new Map<string, number[]>();
   private tasks: AgentTaskSource | null = null;
   private mcpEnabled: () => boolean = () => false;
 
@@ -180,6 +180,8 @@ export class TerminalManager {
       taskId,
       newChat,
       plan,
+      tasks: batch,
+      sharedInstructions = false,
     }: Extract<TerminalClientMessage, { type: "open" }>,
   ): Promise<void> {
     const fail = (message: string) => this.tell(client, { type: "error", message });
@@ -187,14 +189,27 @@ export class TerminalManager {
     if (error) return fail(error);
 
     // Sending a task to an agent: where it starts and which chat it continues come from the task.
-    let task: AgentTask | null = null;
-    if (taskId !== undefined) {
-      if (!this.runsClaude) return fail("Send to agent needs the terminal to run claude.");
-      task = this.tasks?.find(taskId) ?? null;
-      if (!task) return fail(`Task #${taskId} doesn't exist.`);
-      if (!task.agentAllowed) {
-        return fail(`Task #${taskId} isn't marked "An agent can do this". Mark it first.`);
+    const tasks: AgentTask[] = [];
+    const ids = batch?.map((each) => each.id) ?? (taskId === undefined ? [] : [taskId]);
+    if (ids.length > 0 && !this.runsClaude) {
+      return fail("Send to agent needs the terminal to run claude.");
+    }
+    for (const id of ids) {
+      const found = this.tasks?.find(id) ?? null;
+      if (!found) return fail(`Task #${id} doesn't exist.`);
+      if (!found.agentAllowed) {
+        return fail(`Task #${id} isn't marked "An agent can do this". Mark it first.`);
       }
+      tasks.push(found);
+    }
+    const task = batch ? null : (tasks[0] ?? null);
+    if (batch) {
+      // Several tasks: a new chat, which reaches the work folder of each.
+      const workFolders = tasks.flatMap((each) => each.workFolder ?? []);
+      resume = undefined;
+      folder ??= workFolders[0];
+      addDirs = [...addDirs, ...workFolders];
+    } else if (task) {
       const earlier = newChat ? null : task.chat;
       resume = earlier?.chatId;
       folder = earlier?.folder ?? folder ?? task.workFolder ?? undefined;
@@ -245,10 +260,29 @@ export class TerminalManager {
       cwd: cwd.folder,
       addDirs: extra,
       ...(model ? { model } : {}),
-      ...(task ? { agent: { task, resumed: resume !== undefined, plan: plan === true } } : {}),
+      ...(batch
+        ? {
+            first: (tools: boolean) =>
+              batchPrompt({
+                tasks: batch.map((each) => ({ id: each.id, plan: each.plan === true })),
+                sharedInstructions,
+                tools,
+              }),
+          }
+        : task
+          ? {
+              first: (tools: boolean) =>
+                agentPrompt({
+                  taskId: task.id,
+                  resumed: resume !== undefined,
+                  plan: plan === true,
+                  tools,
+                }),
+            }
+          : {}),
     });
     this.opening.set(options.sessionId, client);
-    if (task) this.forTask.set(options.sessionId, task.id);
+    if (ids.length > 0) this.forTask.set(options.sessionId, ids);
     send(host, { type: "start", options });
   }
 
@@ -259,7 +293,7 @@ export class TerminalManager {
     cwd,
     addDirs,
     model,
-    agent,
+    first: firstMessage,
   }: {
     cols: number;
     rows: number;
@@ -268,8 +302,8 @@ export class TerminalManager {
     addDirs: string[];
     /** The model a new chat starts with; a resumed chat keeps the one it was last run with. */
     model?: AgentModel;
-    /** A task sent to an agent: what it is asked first. */
-    agent?: { task: AgentTask; resumed: boolean; plan: boolean };
+    /** Tasks sent to an agent: what it is asked first, with the Work Hub tools or without. */
+    first?: (tools: boolean) => string;
   }): StartOptions {
     const { command } = this.options.config;
     const windows = process.platform === "win32";
@@ -300,14 +334,7 @@ export class TerminalManager {
         : "";
     // A task's first message is given to claude as it starts, as its first argument. It comes before
     // the options: --add-dir takes every word after it as a folder, the message included.
-    const first = agent
-      ? agentPrompt({
-          taskId: agent.task.id,
-          resumed: agent.resumed,
-          plan: agent.plan,
-          tools: enabled && mcpFile !== null,
-        })
-      : "";
+    const first = firstMessage?.(enabled && mcpFile !== null) ?? "";
     const given = first && chatId ? ` ${shellArg(first, windows)}` : "";
     const typed = !chatId
       ? command
@@ -365,14 +392,14 @@ export class TerminalManager {
       case "started": {
         const session = this.withFolder(message.session);
         this.sessions.set(session.id, { ...session, output: "" });
-        const taskId = this.forTask.get(session.id);
+        const taskIds = this.forTask.get(session.id) ?? [];
         log(
           "terminal",
-          `Opened in ${session.folder}${session.chatId ? `, claude chat ${session.chatId}` : ""}${taskId === undefined ? "" : ` for task #${taskId}`}`,
+          `Opened in ${session.folder}${session.chatId ? `, claude chat ${session.chatId}` : ""}${taskIds.length === 0 ? "" : ` for ${taskIds.length === 1 ? "task" : "tasks"} ${taskIds.map((id) => `#${id}`).join(", ")}`}`,
         );
         // The task keeps its chat, so sending it again resumes it; the open pages show it.
-        if (taskId !== undefined && session.chatId) {
-          this.tasks?.remember(taskId, session.chatId, session.folder);
+        if (taskIds.length > 0 && session.chatId) {
+          for (const id of taskIds) this.tasks?.remember(id, session.chatId, session.folder);
           this.dataChanged();
         }
         this.broadcast({ type: "sessions", sessions: this.list() });

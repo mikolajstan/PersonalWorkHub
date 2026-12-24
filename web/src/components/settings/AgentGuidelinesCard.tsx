@@ -17,6 +17,7 @@ import { AGENT_GUIDELINES_MAX } from "@workhub/shared";
 import { useState } from "react";
 import { useSettings, useUpdateSettings } from "../../api/settings";
 import { Markdown } from "../Markdown";
+import { FormActions } from "../Buttons";
 
 /**
  * How agents (claude) work on a task, for every client: the work-hub-task skill in the repository
@@ -72,7 +73,7 @@ export function AgentGuidelinesCard() {
           <Markdown>{data.agentGuidelines}</Markdown>
         </ScrollArea.Autosize>
       ) : (
-        <Stack gap="sm">
+        <Stack gap="md">
           <Textarea
             aria-label="Agent guidelines"
             description="Markdown works. Saving an empty text goes back to the built-in one."
@@ -85,46 +86,52 @@ export function AgentGuidelinesCard() {
             styles={{ input: { fontFamily: "var(--mantine-font-family-monospace)" } }}
             data-autofocus
           />
-          <Group justify="space-between">
-            <Group gap="xs">
-              <Button loading={updateSettings.isPending} onClick={() => save(draft)}>
-                Save
-              </Button>
-              <Button variant="default" onClick={() => setDraft(null)}>
-                Cancel
-              </Button>
-            </Group>
-            {!data.agentGuidelinesDefault && (
-              <Popover opened={askingReset} onChange={setAskingReset} withArrow shadow="md">
-                <Popover.Target>
-                  <Button variant="subtle" color="red" onClick={() => setAskingReset((o) => !o)}>
-                    Use the built-in text
-                  </Button>
-                </Popover.Target>
-                <Popover.Dropdown>
-                  <Text size="sm" mb="xs" maw={260}>
-                    Replace your guidelines with the app&apos;s built-in text? Yours are gone after
-                    that.
-                  </Text>
-                  <Group gap="xs" justify="flex-end">
-                    <Button size="xs" variant="default" onClick={() => setAskingReset(false)}>
-                      Keep mine
-                    </Button>
+          <FormActions
+            left={
+              !data.agentGuidelinesDefault && (
+                <Popover opened={askingReset} onChange={setAskingReset} withArrow shadow="md">
+                  <Popover.Target>
                     <Button
                       size="xs"
+                      variant="subtle"
                       color="red"
-                      onClick={() => {
-                        setAskingReset(false);
-                        void save(null);
-                      }}
+                      onClick={() => setAskingReset((o) => !o)}
                     >
-                      Replace
+                      Use the built-in text
                     </Button>
-                  </Group>
-                </Popover.Dropdown>
-              </Popover>
-            )}
-          </Group>
+                  </Popover.Target>
+                  <Popover.Dropdown>
+                    <Text size="sm" mb="md" maw={260}>
+                      Replace your guidelines with the app&apos;s built-in text? Yours are gone
+                      after that.
+                    </Text>
+                    <FormActions>
+                      <Button size="xs" variant="default" onClick={() => setAskingReset(false)}>
+                        Keep mine
+                      </Button>
+                      <Button
+                        size="xs"
+                        color="red"
+                        onClick={() => {
+                          setAskingReset(false);
+                          void save(null);
+                        }}
+                      >
+                        Replace
+                      </Button>
+                    </FormActions>
+                  </Popover.Dropdown>
+                </Popover>
+              )
+            }
+          >
+            <Button size="xs" variant="default" onClick={() => setDraft(null)}>
+              Cancel
+            </Button>
+            <Button size="xs" loading={updateSettings.isPending} onClick={() => save(draft)}>
+              Save
+            </Button>
+          </FormActions>
         </Stack>
       )}
     </Card>

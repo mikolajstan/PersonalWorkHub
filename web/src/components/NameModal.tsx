@@ -1,5 +1,6 @@
-import { Button, Group, Modal, Stack, TextInput } from "@mantine/core";
+import { Button, Modal, Stack, TextInput } from "@mantine/core";
 import { useState, type ReactNode } from "react";
+import { FormActions } from "./Buttons";
 
 interface NameModalProps {
   opened: boolean;
@@ -64,11 +65,14 @@ export function NameModal({
             required
           />
           {children}
-          <Group justify="flex-end">
+          <FormActions>
+            <Button variant="default" onClick={close}>
+              Cancel
+            </Button>
             <Button type="submit" loading={saving} disabled={!name.trim()}>
               {submitLabel}
             </Button>
-          </Group>
+          </FormActions>
         </Stack>
       </form>
     </Modal>

@@ -38,7 +38,9 @@ export function MyDayButton({ task, large = false }: { task: Task; large?: boole
         variant="subtle"
         color={planned ? "yellow" : "gray"}
         size="sm"
-        className={planned ? undefined : classes.showOnHover}
+        // Orange adds it; dark takes it off.
+        data-glow={planned ? "dark" : "orange"}
+        className={`${classes.glow} ${planned ? "" : classes.showOnHover}`}
         loading={updateTask.isPending}
         onClick={toggle}
         aria-pressed={planned}
