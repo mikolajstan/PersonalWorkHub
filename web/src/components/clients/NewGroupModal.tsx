@@ -1,4 +1,4 @@
-import { Button, Group, Input, Modal, Stack, Text, TextInput } from "@mantine/core";
+import { Button, Input, Modal, Stack, Text, TextInput } from "@mantine/core";
 import {
   builtInClientName,
   nextGroupColor,
@@ -10,6 +10,7 @@ import { useCreateGroup, useGroups } from "../../api/groups";
 import { groupColorWarning } from "../../lib/colors";
 import { ColorChooser } from "../ColorChooser";
 import { useGroupsLookingLike } from "../dashboard/chartColors";
+import { FormActions } from "../Buttons";
 
 interface NewGroupModalProps {
   opened: boolean;
@@ -90,11 +91,14 @@ export function NewGroupModal({ opened, onClose, onCreated, stackId }: NewGroupM
               itself.
             </Text>
           )}
-          <Group justify="flex-end">
+          <FormActions>
+            <Button variant="default" onClick={close}>
+              Cancel
+            </Button>
             <Button type="submit" loading={createGroup.isPending} disabled={!trimmed}>
               Create group
             </Button>
-          </Group>
+          </FormActions>
         </Stack>
       </form>
     </Modal>

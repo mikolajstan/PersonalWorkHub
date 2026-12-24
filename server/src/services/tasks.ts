@@ -166,13 +166,18 @@ function toTasks(db: DbOrTx, rows: TaskRows, now = new Date()): Task[] {
       openRank: sql<
         number | null
       >`min(case when ${statusIn(OPEN_STATUS_CATEGORIES)} then ${priorityRank} end)`,
+      openDueDate: sql<
+        string | null
+      >`min(case when ${statusIn(OPEN_STATUS_CATEGORIES)} then ${tasks.dueDate} end)`,
     })
     .from(tasks)
     .where(inArray(tasks.parentId, ids))
     .groupBy(tasks.parentId)
     .all();
   const subtaskRankByTask = new Map<number, number>();
-  for (const { parentId, total, done, cancelled, openRank } of subtaskRows) {
+  const subtaskDueByTask = new Map<number, string>();
+  for (const { parentId, total, done, cancelled, openRank, openDueDate } of subtaskRows) {
+    if (openDueDate !== null) subtaskDueByTask.set(parentId!, openDueDate);
     subtasksByTask.set(parentId!, { done, cancelled, total });
     if (openRank !== null) subtaskRankByTask.set(parentId!, openRank);
   }
@@ -193,6 +198,7 @@ function toTasks(db: DbOrTx, rows: TaskRows, now = new Date()): Task[] {
           subtaskRankByTask.get(row.task.id) ?? 3,
         )
       ]!,
+    effectiveDueDate: earliest(row.task.dueDate, subtaskDueByTask.get(row.task.id) ?? null),
     clientName: row.clientName,
     groupId: row.groupId,
     projectName: row.projectName,
@@ -206,6 +212,10 @@ function toTasks(db: DbOrTx, rows: TaskRows, now = new Date()): Task[] {
     isStuck: row.statusCountsForStuck && row.task.statusChangedAt <= stuckBefore,
   }));
 }
+
+/** The earlier of two due dates; null is none. */
+const earliest = (a: string | null, b: string | null) =>
+  a === null || (b !== null && b < a) ? b : a;
 
 /** Priorities from most to least urgent: a priority's rank is its place here. */
 const PRIORITY_BY_RANK: readonly TaskPriority[] = ["high", "medium", "low", "none"];
@@ -241,7 +251,9 @@ const parentNotIn = (categories: readonly StatusCategory[]) =>
 const effectiveRank = sql.raw(
   `min(${rankOf(`"tasks"."priority"`)}, coalesce((select min(${rankOf("s.priority")}) from "tasks" s where s.parent_id = "tasks"."id" and ${statusInSql(OPEN_STATUS_CATEGORIES, "s.status")}), 3))`,
 );
-const noDueDateLast = sql`${tasks.dueDate} is null`;
+/** The same for the due date: its own, or its open subtasks' earliest when that is sooner. */
+const effectiveDue = `(select min(d) from (select "tasks"."due_date" as d union all select s.due_date from "tasks" s where s.parent_id = "tasks"."id" and ${statusInSql(OPEN_STATUS_CATEGORIES, "s.status")}))`;
+const byEffectiveDue = [sql.raw(`${effectiveDue} is null`), sql.raw(effectiveDue)];
 
 /**
  * How lists are sorted. `position` is the order set by dragging (orderTasks): in smart and due it
@@ -251,20 +263,13 @@ const noDueDateLast = sql`${tasks.dueDate} is null`;
 const SORTS: Record<TaskSort, SQL[]> = {
   smart: [
     effectiveRank,
-    noDueDateLast,
-    asc(tasks.dueDate),
+    ...byEffectiveDue,
     asc(tasks.position),
     desc(tasks.createdAt),
     desc(tasks.id),
   ],
   position: [asc(tasks.position), asc(tasks.createdAt), asc(tasks.id)],
-  due: [
-    noDueDateLast,
-    asc(tasks.dueDate),
-    effectiveRank,
-    asc(tasks.position),
-    desc(tasks.createdAt),
-  ],
+  due: [...byEffectiveDue, effectiveRank, asc(tasks.position), desc(tasks.createdAt)],
   created: [desc(tasks.createdAt), desc(tasks.id)],
   updated: [desc(tasks.updatedAt), desc(tasks.id)],
   ended: [sql`${tasks.endedAt} is null`, desc(tasks.endedAt), desc(tasks.id)],

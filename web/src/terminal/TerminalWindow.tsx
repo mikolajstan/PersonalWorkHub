@@ -37,6 +37,7 @@ import { openPopout } from "./popout";
 import classes from "./terminal.module.css";
 import type { TerminalRequest } from "./terminalRequest";
 import { useTerminals } from "./useTerminals";
+import { FormActions } from "../components/Buttons";
 
 interface Props {
   opened: boolean;
@@ -408,6 +409,13 @@ export default function TerminalWindow({
                   <Group gap="xs">
                     <Button
                       size="xs"
+                      variant="default"
+                      onClick={() => terminals.close(activeSession.id)}
+                    >
+                      Close
+                    </Button>
+                    <Button
+                      size="xs"
                       variant="light"
                       onClick={() =>
                         terminals.open({
@@ -417,13 +425,6 @@ export default function TerminalWindow({
                       }
                     >
                       {activeSession.chatId ? "Resume this chat" : "Open a new one"}
-                    </Button>
-                    <Button
-                      size="xs"
-                      variant="default"
-                      onClick={() => terminals.close(activeSession.id)}
-                    >
-                      Close
                     </Button>
                   </Group>
                 </Group>
@@ -513,10 +514,10 @@ function CloseButton({ running, onClose }: { running: boolean; onClose: () => vo
     <Popover opened={asking} onChange={setAsking} position="right" withArrow shadow="md">
       <Popover.Target>{button}</Popover.Target>
       <Popover.Dropdown>
-        <Text size="sm" mb="xs" maw={220}>
+        <Text size="sm" mb="md" maw={220}>
           Close this terminal? What runs in it stops. A claude chat can be resumed later.
         </Text>
-        <Group gap="xs" justify="flex-end">
+        <FormActions>
           <Button size="xs" variant="default" onClick={() => setAsking(false)}>
             Keep it
           </Button>
@@ -530,7 +531,7 @@ function CloseButton({ running, onClose }: { running: boolean; onClose: () => vo
           >
             Close
           </Button>
-        </Group>
+        </FormActions>
       </Popover.Dropdown>
     </Popover>
   );

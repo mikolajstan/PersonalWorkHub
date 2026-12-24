@@ -9,6 +9,7 @@ import { Outlet, useLocation } from "react-router";
 import { AlertWatcher } from "../alerts/AlertWatcher";
 import { MorningSummary } from "../alerts/MorningSummary";
 import { DockedTaskPanel } from "../components/tasks/DockedTaskPanel";
+import { SendToAgentWindow } from "../components/tasks/SendToAgent";
 import { TaskDrawer } from "../components/tasks/TaskDrawer";
 import { useOpenTask } from "../components/tasks/useOpenTask";
 import { ApiStatus } from "./ApiStatus";
@@ -153,6 +154,7 @@ export function AppLayout() {
           wide window, over it on a narrower one. */}
       <DockedTaskPanel docked={panel.docked} />
       {!panel.docked && <TaskDrawer />}
+      <SendToAgentWindow />
       <AppShortcuts docked={panel.docked} />
       {/* Pops up alerts when their time comes, and puts the number of tasks due in the tab title. */}
       <AlertWatcher />

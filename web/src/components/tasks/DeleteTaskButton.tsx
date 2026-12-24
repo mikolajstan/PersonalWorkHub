@@ -1,10 +1,11 @@
-import { Button, Group, Modal, Text } from "@mantine/core";
+import { Button, Modal, Text } from "@mantine/core";
 import { IconTrash } from "@tabler/icons-react";
 import type { TaskDetail } from "@workhub/shared";
 import { useState } from "react";
 import { queryClient } from "../../api/queryClient";
 import { useDeleteTaskPermanently } from "../../api/tasks";
 import { useOpenTask } from "./useOpenTask";
+import { FormActions } from "../Buttons";
 
 /**
  * "Delete permanently", next to Reopen on a cancelled task (#76): for a task that should never
@@ -41,7 +42,8 @@ export function DeleteTaskButton({ task }: { task: TaskDetail }) {
       <Button
         variant="subtle"
         color="red"
-        leftSection={<IconTrash size={16} />}
+        size="xs"
+        leftSection={<IconTrash size={14} />}
         onClick={() => setAsking(true)}
       >
         Delete permanently
@@ -60,14 +62,14 @@ export function DeleteTaskButton({ task }: { task: TaskDetail }) {
           {subtasks > 0 ? `, and its ${subtasks === 1 ? "subtask" : `${subtasks} subtasks`}` : ""}.
           This can't be undone.
         </Text>
-        <Group justify="flex-end" gap="xs" mt="lg">
+        <FormActions mt="md">
           <Button variant="default" onClick={() => setAsking(false)}>
             Keep it
           </Button>
           <Button color="red" onClick={remove} loading={deleteTask.isPending}>
             Delete permanently
           </Button>
-        </Group>
+        </FormActions>
       </Modal>
     </>
   );

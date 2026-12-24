@@ -1,4 +1,12 @@
-import { keepPreviousData, queryOptions, useMutation, useQuery } from "@tanstack/react-query";
+import { notifications } from "@mantine/notifications";
+import {
+  keepPreviousData,
+  queryOptions,
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import type {
   ChecklistItem,
   ChecklistItemUpdate,
@@ -44,6 +52,20 @@ export function useTask(id: number | null, options: { enabled?: boolean } = {}) 
   });
 }
 
+/** Several tasks in full, once all of them are loaded. */
+export function useTaskDetails(ids: number[]) {
+  return useQueries({
+    queries: ids.map((id) => ({
+      queryKey: ["task", id],
+      queryFn: () => api.get<TaskDetail>(`/tasks/${id}`),
+    })),
+    combine: (results) => ({
+      tasks: results.every((result) => result.data) ? results.map((result) => result.data!) : null,
+      error: results.find((result) => result.error)?.error ?? null,
+    }),
+  });
+}
+
 /**
  * The latest changes to all tasks, newest first, 50 at a time: fetchNextPage loads the 50 before
  * the last one shown.
@@ -65,6 +87,35 @@ export const useUpdateTask = () =>
   useApiMutation(({ id, ...body }: TaskUpdate & { id: number }) =>
     api.patch<TaskDetail>(`/tasks/${id}`, body),
   );
+
+/**
+ * Changes several tasks, one after another, and reloads the screen once. One that's refused doesn't
+ * stop the others: a notification says which ones weren't changed, and why.
+ */
+export function useUpdateTasks() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (changes: (TaskUpdate & { id: number })[]) => {
+      const refused: string[] = [];
+      for (const { id, ...body } of changes) {
+        try {
+          await api.patch<TaskDetail>(`/tasks/${id}`, body);
+        } catch (error) {
+          refused.push(`#${id}: ${error instanceof Error ? error.message : String(error)}`);
+        }
+      }
+      if (refused.length > 0) {
+        notifications.show({
+          color: "red",
+          title: `${refused.length} of ${changes.length} not changed`,
+          message: refused.join("\n"),
+          style: { whiteSpace: "pre-line" },
+        });
+      }
+    },
+    onSettled: () => queryClient.invalidateQueries(),
+  });
+}
 
 /** The order set by dragging: these top-level tasks in this order among themselves. */
 export const useOrderTasks = () =>

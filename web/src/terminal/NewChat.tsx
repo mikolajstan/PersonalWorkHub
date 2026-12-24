@@ -21,6 +21,7 @@ import { AgentModelSelect } from "./AgentModelSelect";
 import { loadFolders } from "./folders";
 import classes from "./terminal.module.css";
 import type { OpenOptions } from "./useTerminals";
+import { FormActions } from "../components/Buttons";
 
 interface Props {
   status: TerminalStatus;
@@ -98,16 +99,16 @@ export function NewChat({ status, openChatIds, onOpen, onCancel }: Props) {
             onChange={(event) => setTrust(event.currentTarget.checked)}
           />
         )}
-        <Group gap="xs">
-          <Button type="submit" leftSection={<IconPlus size={16} />}>
-            {status.chats ? "Start a new chat" : "Open a terminal"}
-          </Button>
+        <FormActions boxed={false}>
           {onCancel && (
             <Button variant="default" onClick={onCancel}>
               Cancel
             </Button>
           )}
-        </Group>
+          <Button type="submit" leftSection={<IconPlus size={16} />}>
+            {status.chats ? "Start a new chat" : "Open a terminal"}
+          </Button>
+        </FormActions>
 
         {status.chats && (
           <>

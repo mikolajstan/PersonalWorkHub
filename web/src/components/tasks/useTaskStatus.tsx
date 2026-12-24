@@ -1,8 +1,9 @@
-import { Button, Group, Modal, Text } from "@mantine/core";
+import { Button, Modal, Text } from "@mantine/core";
 import { isClosedCategory, type Task, type TaskStatus } from "@workhub/shared";
 import { useState } from "react";
 import { useUpdateTask } from "../../api/tasks";
 import { useStatuses } from "../../api/taskStatuses";
+import { FormActions } from "../Buttons";
 
 /**
  * Changes a task's status. Closing a task that still has open subtasks first asks whether to
@@ -44,8 +45,8 @@ export function useTaskStatus(task: Pick<Task, "id" | "title" | "subtaskProgress
         “{task.title}” still has {openSubtasks} open {subtasks}. Left open, they show in the Open
         list on their own.
       </Text>
-      <Group justify="flex-end" gap="xs" mt="lg">
-        <Button variant="subtle" color="gray" onClick={() => setAsking(null)}>
+      <FormActions mt="md">
+        <Button variant="default" onClick={() => setAsking(null)}>
           Back
         </Button>
         <Button variant="default" onClick={() => answer(false)}>
@@ -55,7 +56,7 @@ export function useTaskStatus(task: Pick<Task, "id" | "title" | "subtaskProgress
           {cancelling ? "Cancel" : "Mark"} {openSubtasks === 1 ? "it" : "them"}
           {cancelling ? " too" : " done too"}
         </Button>
-      </Group>
+      </FormActions>
     </Modal>
   );
 

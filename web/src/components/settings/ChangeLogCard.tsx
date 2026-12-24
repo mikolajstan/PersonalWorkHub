@@ -20,8 +20,9 @@ export function ChangeLogCard() {
         <Button
           component={Link}
           to="/settings/changes"
+          size="xs"
           variant="default"
-          leftSection={<IconHistory size={16} />}
+          leftSection={<IconHistory size={14} />}
         >
           Open the change log
         </Button>

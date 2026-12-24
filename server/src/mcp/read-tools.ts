@@ -2,6 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import {
   describeTaskEvent,
+  isPromptLabel,
   TASK_VIEWS,
   type TaskDetail,
   type TaskNote,
@@ -257,19 +258,28 @@ function clientView(db: Db, clientId: number) {
 }
 
 /**
- * A task's notes within the budget: the newest entry of each note, most recently written first, up
- * to their own limit, then older ones, newest first across the notes, while they fit.
+ * A task's notes within the budget: the newest entry of each note and the whole prompt note (its
+ * first entry is the prompt, the later ones correct it), up to their own limit, then older ones,
+ * newest first across the notes, while they fit.
  */
 function notesView(notes: TaskNote[]) {
   const newestFirst = (a: TaskNoteEntry, b: TaskNoteEntry) =>
     b.createdAt.localeCompare(a.createdAt) || b.id - a.id;
   const kept = new Set<number>();
   let used = 0;
-  for (const entry of notes.flatMap((note) => note.entries.slice(0, 1)).sort(newestFirst)) {
+  // The prompt first, so nothing else takes its room.
+  const first = [
+    ...notes.flatMap((note) => (isPromptLabel(note.label) ? note.entries.toReversed() : [])),
+    ...notes
+      .flatMap((note) => (isPromptLabel(note.label) ? [] : note.entries.slice(0, 1)))
+      .sort(newestFirst),
+  ];
+  for (const entry of first) {
     used += entry.body.length;
     if (used <= NEWEST_LIMIT) kept.add(entry.id);
   }
-  for (const entry of notes.flatMap((note) => note.entries.slice(1)).sort(newestFirst)) {
+  const older = notes.flatMap((note) => (isPromptLabel(note.label) ? [] : note.entries.slice(1)));
+  for (const entry of older.sort(newestFirst)) {
     used += entry.body.length;
     if (used > NOTE_BUDGET) break;
     kept.add(entry.id);

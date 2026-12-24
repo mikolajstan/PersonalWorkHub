@@ -6,7 +6,7 @@ const task = (
   effectivePriority: OrderableTask["effectivePriority"] = "none",
   dueDate: string | null = null,
   parentId: number | null = null,
-): OrderableTask => ({ id, effectivePriority, dueDate, parentId });
+): OrderableTask => ({ id, effectivePriority, effectiveDueDate: dueDate, parentId });
 
 const ids = (tasks: OrderableTask[]) => tasks.map((t) => t.id);
 

@@ -1,62 +1,39 @@
 /*
- * Text that can be edited in place (EditableText, a checklist step): a Mantine input in its
- * "unstyled" variant, which would look like plain text. So that it reads as a field, it has a thin,
- * light, slightly rounded border all the time, which gets a little darker when the pointer is over
- * it (no fill, the pencil at its end already says it can be edited), and an outline in the app's
- * colour while you type in it.
+ * Text that can be edited in place (EditableText: a title, a name, a note's label, a checklist
+ * step): a Mantine input in its "unstyled" variant, which would look like plain text. What says it
+ * can be edited is a soft glow under its rounded shape, which grows and brightens when the pointer
+ * is over it, and stays that way while you type. There's no border or icon.
  *
  * Put the class on the input's wrapper (classNames={{ wrapper: classes.inline }}). Mantine sets
- * these variables on the same element, hence the longer selectors that win over its own.
+ * the variables on the same element, hence the longer selectors that win over its own.
  */
 
 .inline.inline[data-variant="unstyled"] {
-  /* Room between the border and the text. The border lines up with the fields around it. */
-  --input-padding-inline-start: 6px;
-  --input-padding-inline-end: 6px;
+  --input-padding-inline-start: 10px;
+  --input-padding-inline-end: 10px;
+  --input-bd: transparent;
+  --input-bd-focus: transparent;
+  /* Room for the glow. */
+  margin-bottom: 10px;
 }
 
-/* With the pencil at the end, the text keeps clear of it, also when it wraps onto more lines. */
-.inline.inline[data-variant="unstyled"][data-with-right-section] {
-  --input-padding-inline-end: calc(var(--input-right-section-size) + 4px);
+/* A light glow shows on dark, not on white: there it's a shadow in the app's colour. */
+[data-mantine-color-scheme="dark"] .inline {
+  --inline-glow: rgb(255 255 255 / 0.52);
+}
+
+[data-mantine-color-scheme="light"] .inline {
+  --inline-glow: color-mix(in srgb, var(--mantine-primary-color-filled) 55%, transparent);
 }
 
 .inline.inline[data-variant="unstyled"] :is(input, textarea) {
-  border-radius: var(--mantine-radius-sm);
+  border-radius: var(--mantine-radius-lg);
+  box-shadow: 0 5px 16px -10px var(--inline-glow);
   cursor: text;
-  transition:
-    border-color 100ms ease,
-    background-color 100ms ease;
+  transition: box-shadow 150ms ease;
 }
 
-[data-mantine-color-scheme="light"] .inline.inline[data-variant="unstyled"] {
-  --input-bd: var(--mantine-color-gray-3);
-}
-
-[data-mantine-color-scheme="dark"] .inline.inline[data-variant="unstyled"] {
-  --input-bd: var(--mantine-color-dark-4);
-}
-
-[data-mantine-color-scheme] .inline.inline[data-variant="unstyled"] {
-  --input-bd-focus: var(--mantine-primary-color-filled);
-}
-
-[data-mantine-color-scheme="light"] .inline.inline[data-variant="unstyled"]:hover {
-  --input-bd: var(--mantine-color-gray-5);
-}
-
-[data-mantine-color-scheme="dark"] .inline.inline[data-variant="unstyled"]:hover {
-  --input-bd: var(--mantine-color-dark-2);
-}
-
-/* The pencil at the end of the field: says "editable" at a glance without shouting. */
-.pencil {
-  color: var(--mantine-color-dimmed);
-  opacity: 0.45;
-  transition: opacity 100ms ease;
-}
-.inline:hover .pencil {
-  opacity: 0.9;
-}
-.inline:focus-within .pencil {
-  opacity: 0;
+.inline.inline[data-variant="unstyled"]:hover :is(input, textarea),
+.inline.inline[data-variant="unstyled"] :is(input, textarea):focus {
+  box-shadow: 0 7px 22px -9px var(--workhub-highlight);
 }

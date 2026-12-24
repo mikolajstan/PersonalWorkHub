@@ -15,7 +15,6 @@ import {
   IconChevronDown,
   IconChevronUp,
   IconPencil,
-  IconPlus,
   IconRobot,
   IconTrash,
 } from "@tabler/icons-react";
@@ -36,9 +35,10 @@ import { useNow } from "../../lib/useNow";
 import { DateReel } from "../DateReel";
 import { notifyDeleted } from "../notifyDeleted";
 import { KEEP_PANEL_ON_ESCAPE } from "./keepPanel";
-import { useExpandAll } from "./expandAll";
+import { useReportExpandable } from "./expandAll";
 import { TimerButton } from "./TimerButton";
-import { useOpenEntries } from "./useOpenEntries";
+import { OPEN_TIME_ENTRIES, useOpenEntries } from "./useOpenEntries";
+import { AddButton, FormActions } from "../Buttons";
 
 /** Whether a task has a timer button: a closed task's timer can only be stopped. */
 export const hasTimerButton = (task: TaskDetail) =>
@@ -80,21 +80,25 @@ export function TimeTotals({ task }: { task: TaskDetail }) {
 export function TimeTracking({ task }: { task: TaskDetail }) {
   const now = useNow(task.timerStartedAt ? 1000 : 60_000);
   const [adding, setAdding] = useState(false);
-  // The latest few entries, newest first, unless Show all or the panel's Expand all.
-  const expandAll = useExpandAll();
+  // The latest few entries, newest first, unless Show all.
   const [showAll, setShowAll] = useState(false);
-  const all = expandAll || showAll || task.timeEntries.length <= ENTRIES_SHOWN_AT_FIRST + 1;
+  const all = showAll || task.timeEntries.length <= ENTRIES_SHOWN_AT_FIRST + 1;
   const shownEntries = all ? task.timeEntries : task.timeEntries.slice(0, ENTRIES_SHOWN_AT_FIRST);
   const hiddenEntries = task.timeEntries.length - shownEntries.length;
 
   return (
     <Stack gap="xs">
       {/* The same place as while the section is folded. */}
-      {hasTimerButton(task) && (
-        <Box>
-          <TimerButton task={task} large />
-        </Box>
-      )}
+      <Group justify="space-between" gap="xs">
+        {hasTimerButton(task) && <TimerButton task={task} large />}
+        {!adding && (
+          <Box ml="auto">
+            <AddButton onClick={() => setAdding(true)}>Add time by hand</AddButton>
+          </Box>
+        )}
+      </Group>
+
+      {adding && <EntryForm taskId={task.id} onDone={() => setAdding(false)} />}
 
       {task.timeEntries.length > 0 && (
         <Paper withBorder radius="md" p={0}>
@@ -110,24 +114,10 @@ export function TimeTracking({ task }: { task: TaskDetail }) {
           Show all, {hiddenEntries} older {hiddenEntries === 1 ? "entry" : "entries"}
         </Anchor>
       )}
-      {showAll && !expandAll && task.timeEntries.length > ENTRIES_SHOWN_AT_FIRST + 1 && (
+      {showAll && task.timeEntries.length > ENTRIES_SHOWN_AT_FIRST + 1 && (
         <Anchor component="button" size="xs" w="fit-content" onClick={() => setShowAll(false)}>
           Show only the latest {ENTRIES_SHOWN_AT_FIRST}
         </Anchor>
-      )}
-
-      {adding ? (
-        <EntryForm taskId={task.id} onDone={() => setAdding(false)} />
-      ) : (
-        <Button
-          variant="subtle"
-          size="xs"
-          w="fit-content"
-          leftSection={<IconPlus size={14} />}
-          onClick={() => setAdding(true)}
-        >
-          Add time by hand
-        </Button>
       )}
     </Stack>
   );
@@ -221,13 +211,11 @@ function EntryLine({ entry, now, first }: { entry: TimeEntry; now: Date; first: 
 
 /**
  * An entry's note: one line, with a button to read the whole of it when it doesn't fit. Which
- * are unfolded is remembered, like the notes' entries; the section's Expand all shows every one.
+ * are unfolded is remembered, like the notes' entries; the section's Expand all unfolds them all.
  */
 function EntryNote({ id, note }: { id: number; note: string }) {
-  const expandAll = useExpandAll();
-  const openNotes = useOpenEntries("workhub.taskPanel.openTimeEntries");
+  const openNotes = useOpenEntries(OPEN_TIME_ENTRIES);
   const open = openNotes.isOpen(id);
-  const full = expandAll || open;
   const ref = useRef<HTMLParagraphElement>(null);
   // The width changes with the panel's, and with it whether the note fits.
   const { ref: sizeRef, width } = useElementSize();
@@ -236,20 +224,28 @@ function EntryNote({ id, note }: { id: number; note: string }) {
 
   useLayoutEffect(() => {
     const element = ref.current;
-    if (element && !full) setCut(element.scrollWidth > element.clientWidth);
-  }, [note, width, full]);
+    if (!element) return;
+    // Measured on one line, also when it starts unfolded: it still needs its button.
+    const { overflow, whiteSpace } = element.style;
+    element.style.overflow = "hidden";
+    element.style.whiteSpace = "nowrap";
+    setCut(element.scrollWidth > element.clientWidth);
+    element.style.overflow = overflow;
+    element.style.whiteSpace = whiteSpace;
+  }, [note, width, open]);
+  useReportExpandable(id, cut);
 
   return (
     <Group gap={4} wrap="nowrap" align="flex-start" style={{ flex: 1, minWidth: 0 }}>
       <Text
         ref={merged}
         size="sm"
-        truncate={full ? undefined : true}
+        truncate={open ? undefined : true}
         style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}
       >
         {note}
       </Text>
-      {!expandAll && (open || cut) && (
+      {cut && (
         <ActionIcon
           variant="subtle"
           color="gray"
@@ -377,20 +373,26 @@ function EntryForm({
         value={note}
         onChange={(event) => setNote(event.currentTarget.value.replace(/\s*\n\s*/g, " "))}
       />
-      <Group gap="xs">
-        <Button size="xs" onClick={save} loading={addEntry.isPending || updateEntry.isPending}>
-          {entry ? "Save" : "Add"}
-        </Button>
+      <FormActions
+        // A new one is on its own in the section; one that's corrected is in the entries' box.
+        boxed={entry !== undefined}
+        mt={10}
+        left={
+          <Text size="xs" c={error ? "red" : "dimmed"}>
+            {error ??
+              (running
+                ? "The timer is still running."
+                : length && `${length}${nextDay ? ", ending the next day" : ""}`)}
+          </Text>
+        }
+      >
         <Button size="xs" variant="default" onClick={onDone}>
           Cancel
         </Button>
-        <Text size="xs" c={error ? "red" : "dimmed"}>
-          {error ??
-            (running
-              ? "The timer is still running."
-              : length && `${length}${nextDay ? ", ending the next day" : ""}`)}
-        </Text>
-      </Group>
+        <Button size="xs" onClick={save} loading={addEntry.isPending || updateEntry.isPending}>
+          {entry ? "Save" : "Add time"}
+        </Button>
+      </FormActions>
     </Stack>
   );
 }

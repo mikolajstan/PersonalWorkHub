@@ -15,6 +15,7 @@ import { IconPencil } from "@tabler/icons-react";
 import { REVIEW_SUMMARY_PROMPT_MAX } from "@workhub/shared";
 import { useState } from "react";
 import { useSettings, useUpdateSettings } from "../../api/settings";
+import { FormActions } from "../Buttons";
 
 const monospace = { fontFamily: "var(--mantine-font-family-monospace)" };
 
@@ -72,7 +73,7 @@ export function ReviewSummaryCard() {
           </Text>
         </ScrollArea.Autosize>
       ) : (
-        <Stack gap="sm">
+        <Stack gap="md">
           <Textarea
             aria-label="Review summary request"
             description="Plain text. Saving an empty text goes back to the built-in one."
@@ -85,46 +86,52 @@ export function ReviewSummaryCard() {
             styles={{ input: monospace }}
             data-autofocus
           />
-          <Group justify="space-between">
-            <Group gap="xs">
-              <Button loading={updateSettings.isPending} onClick={() => save(draft)}>
-                Save
-              </Button>
-              <Button variant="default" onClick={() => setDraft(null)}>
-                Cancel
-              </Button>
-            </Group>
-            {!data.reviewSummaryPromptDefault && (
-              <Popover opened={askingReset} onChange={setAskingReset} withArrow shadow="md">
-                <Popover.Target>
-                  <Button variant="subtle" color="red" onClick={() => setAskingReset((o) => !o)}>
-                    Use the built-in text
-                  </Button>
-                </Popover.Target>
-                <Popover.Dropdown>
-                  <Text size="sm" mb="xs" maw={260}>
-                    Replace your request with the app&apos;s built-in text? Yours is gone after
-                    that.
-                  </Text>
-                  <Group gap="xs" justify="flex-end">
-                    <Button size="xs" variant="default" onClick={() => setAskingReset(false)}>
-                      Keep mine
-                    </Button>
+          <FormActions
+            left={
+              !data.reviewSummaryPromptDefault && (
+                <Popover opened={askingReset} onChange={setAskingReset} withArrow shadow="md">
+                  <Popover.Target>
                     <Button
                       size="xs"
+                      variant="subtle"
                       color="red"
-                      onClick={() => {
-                        setAskingReset(false);
-                        void save(null);
-                      }}
+                      onClick={() => setAskingReset((o) => !o)}
                     >
-                      Replace
+                      Use the built-in text
                     </Button>
-                  </Group>
-                </Popover.Dropdown>
-              </Popover>
-            )}
-          </Group>
+                  </Popover.Target>
+                  <Popover.Dropdown>
+                    <Text size="sm" mb="md" maw={260}>
+                      Replace your request with the app&apos;s built-in text? Yours is gone after
+                      that.
+                    </Text>
+                    <FormActions>
+                      <Button size="xs" variant="default" onClick={() => setAskingReset(false)}>
+                        Keep mine
+                      </Button>
+                      <Button
+                        size="xs"
+                        color="red"
+                        onClick={() => {
+                          setAskingReset(false);
+                          void save(null);
+                        }}
+                      >
+                        Replace
+                      </Button>
+                    </FormActions>
+                  </Popover.Dropdown>
+                </Popover>
+              )
+            }
+          >
+            <Button size="xs" variant="default" onClick={() => setDraft(null)}>
+              Cancel
+            </Button>
+            <Button size="xs" loading={updateSettings.isPending} onClick={() => save(draft)}>
+              Save
+            </Button>
+          </FormActions>
         </Stack>
       )}
     </Card>

@@ -4,6 +4,7 @@ import { useTask } from "../../api/tasks";
 import { useOverlay } from "../../shortcuts/overlays";
 import { NewTaskForm } from "./NewTask";
 import { TaskEditor, TaskHeader } from "./TaskEditor";
+import { sendWindowRef, useSendTasks } from "./sendWindow";
 import { getNewTaskDefaults, useOpenTask } from "./useOpenTask";
 
 /**
@@ -18,6 +19,7 @@ export function TaskDrawer() {
   const { openTaskId, isNewTask, closeTask } = useOpenTask();
   const isPhone = useMediaQuery("(max-width: 48em)");
   const overlay = useOverlay();
+  const sending = useSendTasks() !== null;
 
   return (
     <Drawer.Root
@@ -26,8 +28,10 @@ export function TaskDrawer() {
       position="right"
       size={isPhone ? "100%" : 600}
       padding="lg"
-      // Escape in the command bar or the list of shortcuts closes just that.
-      closeOnEscape={overlay === null}
+      // Escape in the command bar, the list of shortcuts or the Send to agent window closes just that.
+      closeOnEscape={overlay === null && !sending}
+      // That window is over the drawer but not in it, and has to scroll.
+      removeScrollProps={{ shards: [sendWindowRef] }}
     >
       <Drawer.Overlay />
       <Drawer.Content data-task-panel>

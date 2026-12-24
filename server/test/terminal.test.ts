@@ -22,7 +22,7 @@ import { APP_CLIENT_HEADER, type TerminalServerMessage } from "@workhub/shared";
 import { createApp, createTerminalManager } from "../src/app";
 import { loadConfig } from "../src/config";
 import { openDatabase } from "../src/db";
-import { agentPrompt } from "../src/terminal/agent-prompt";
+import { agentPrompt, batchPrompt } from "../src/terminal/agent-prompt";
 import { claudeChatsDir, listClaudeChats } from "../src/terminal/chats";
 import { resolveFolder, shellArg } from "../src/terminal/folders";
 import { writeMcpConfig } from "../src/terminal/mcp-config";
@@ -173,6 +173,32 @@ describe("the first message of a task sent to an agent", () => {
       }
     }
     expect(prompt()).not.toContain("MCP");
+  });
+
+  it("reads the prompt note from its first entry, with the later ones as corrections", () => {
+    for (const text of [prompt(), prompt(true), prompt(false, true)]) {
+      expect(text).toContain("its first entry, the oldest one, is the prompt");
+      expect(text).toContain("the later ones correct it or add to it");
+    }
+  });
+
+  it("lists several tasks in their order, with those to plan first", () => {
+    const batch = (sharedInstructions: boolean, tools = true) =>
+      batchPrompt({
+        tasks: [
+          { id: 7, plan: false },
+          { id: 3, plan: true },
+          { id: 5, plan: false },
+        ],
+        sharedInstructions,
+        tools,
+      });
+    expect(batch(false)).toContain("in this order: #7, #3 (plan first), #5.");
+    expect(batch(false)).toContain("get_task");
+    expect(batch(false)).not.toContain("Shared instructions");
+    expect(batch(true)).toContain('the note labelled "Shared instructions" on task #7');
+    expect(batch(true, false)).toContain("$WORKHUB_API_URL/tasks/<id>");
+    expect(batch(true)).not.toMatch(/[\r\n]/);
   });
 
   it("is one line, so it can be typed into a shell", () => {
@@ -645,6 +671,34 @@ describe.skipIf(process.platform === "win32")("terminals over the WebSocket", ()
     expect(now.folder).toBe(projectFolder);
     expect(now.chatId).not.toBe(chatId.chatId);
     page.ws.send(JSON.stringify({ type: "close", sessionId: third.sessionId }));
+    await vi.waitFor(() => expect(server.terminal.status(true).running).toBe(0), {
+      timeout: 5_000,
+    });
+
+    // Several tasks go to one new chat, which each of them keeps. It reaches every work folder.
+    const other = (
+      await api.post("/api/tasks").send({ title: "Next", clientId: client.id, agentAllowed: true })
+    ).body;
+    page.messages.length = 0;
+    open({ tasks: [{ id: other.id, plan: true }, { id: task.id }] });
+    const fourth = await page.waitFor(
+      (m): m is Extract<TerminalServerMessage, { type: "opened" }> => m.type === "opened",
+    );
+    await vi.waitFor(
+      () => {
+        const text = output(page.messages, fourth.sessionId);
+        expect(text).toContain(`in:${clientFolder}`);
+        expect(text).toContain(`in this order: #${other.id} (plan first), #${task.id}.`);
+        expect(text).toContain(`--add-dir ${projectFolder}`);
+      },
+      { timeout: 10_000 },
+    );
+    const chats = [];
+    for (const id of [other.id, task.id])
+      chats.push((await api.get(`/api/tasks/${id}`)).body.agentChat.chatId);
+    expect(chats[0]).toBe(chats[1]);
+    expect(chats[0]).not.toBe(now.chatId);
+    page.ws.send(JSON.stringify({ type: "close", sessionId: fourth.sessionId }));
     await vi.waitFor(() => expect(server.terminal.status(true).running).toBe(0), {
       timeout: 5_000,
     });

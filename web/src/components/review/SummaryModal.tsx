@@ -4,6 +4,7 @@ import { IconCopy, IconRefresh } from "@tabler/icons-react";
 import type { ReviewSummary } from "@workhub/shared";
 import { ApiRequestError } from "../../api/client";
 import { Markdown } from "../Markdown";
+import { FormActions } from "../Buttons";
 
 interface Props {
   opened: boolean;
@@ -66,36 +67,35 @@ export function SummaryModal({
             <Markdown>{summary.summary}</Markdown>
           </div>
         )}
-        <Group justify="space-between" wrap="wrap">
-          <Text size="xs" c="dimmed">
-            {summary && !loading
-              ? `Written by ${summary.model} from ${summary.entries} time ${summary.entries === 1 ? "entry" : "entries"} and ${summary.notes} ${summary.notes === 1 ? "note" : "notes"}. Not saved.`
-              : "Not saved."}
-          </Text>
-          <Group gap="xs">
-            <Button
-              variant="default"
-              size="xs"
-              leftSection={<IconCopy size={14} />}
-              onClick={copy}
-              disabled={!summary || loading}
-            >
-              Copy as Markdown
-            </Button>
-            <Button
-              variant="default"
-              size="xs"
-              leftSection={<IconRefresh size={14} />}
-              onClick={onRetry}
-              disabled={loading}
-            >
-              {error && !summary ? "Try again" : "Write it again"}
-            </Button>
-            <Button size="xs" onClick={onClose}>
-              Close
-            </Button>
-          </Group>
-        </Group>
+        <FormActions
+          left={
+            <Text size="xs" c="dimmed">
+              {summary && !loading
+                ? `Written by ${summary.model} from ${summary.entries} time ${summary.entries === 1 ? "entry" : "entries"} and ${summary.notes} ${summary.notes === 1 ? "note" : "notes"}. Not saved.`
+                : "Not saved."}
+            </Text>
+          }
+        >
+          <Button
+            variant="default"
+
+            leftSection={<IconCopy size={16} />}
+            onClick={copy}
+            disabled={!summary || loading}
+          >
+            Copy as Markdown
+          </Button>
+          <Button
+            variant="default"
+
+            leftSection={<IconRefresh size={16} />}
+            onClick={onRetry}
+            disabled={loading}
+          >
+            {error && !summary ? "Try again" : "Write it again"}
+          </Button>
+          <Button onClick={onClose}>Close</Button>
+        </FormActions>
       </Stack>
     </Modal>
   );
