@@ -3,9 +3,11 @@ import {
   Badge,
   Box,
   Center,
+  Checkbox,
   ColorSwatch,
   Group,
   Loader,
+  Stack,
   Text,
   Tooltip,
   UnstyledButton,
@@ -35,6 +37,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import dayjs from "dayjs";
 import {
+  useEffect,
   useState,
   type HTMLAttributes,
   type KeyboardEvent,
@@ -62,6 +65,7 @@ import { StatusMenu } from "./StatusMenu";
 import { TimerButton } from "./TimerButton";
 import classes from "./TaskList.module.css";
 import { useOpenTask } from "./useOpenTask";
+import { useTaskSelection } from "./selection";
 import { useTaskStatus } from "./useTaskStatus";
 
 /** How far a subtask under its parent is indented. */
@@ -100,7 +104,8 @@ interface TaskRowProps {
 
 /**
  * One task in a list, on two lines: the title, then where it belongs and when it's due. Clicking
- * it opens the task panel. A task with subtasks has an arrow that shows them under it.
+ * it opens the task panel. A task with subtasks has an arrow that shows them under it. In a list
+ * whose tasks can be selected (SelectableTasks) it starts with a checkbox.
  */
 export function TaskRow({
   task,
@@ -125,6 +130,14 @@ export function TaskRow({
   const hasSubtasks = !nested && task.subtaskProgress.total > 0;
   // A parent that sorts higher because of one of its subtasks says so.
   const urgentSubtask = task.effectivePriority !== task.priority;
+  // The same for the due date: the earliest of its open subtasks', when that's sooner.
+  const subtaskDue =
+    task.effectiveDueDate !== null && task.effectiveDueDate !== task.dueDate && !closed
+      ? dueLabel(task.effectiveDueDate)
+      : null;
+  const selection = useTaskSelection();
+  const refreshSelected = selection?.refresh;
+  useEffect(() => refreshSelected?.(task), [refreshSelected, task]);
 
   const where = [
     hideClient || nested ? null : task.clientName,
@@ -167,6 +180,18 @@ export function TaskRow({
           {due.label}
         </Badge>
       )),
+    subtaskDue && (
+      <Tooltip key="subtask-due" label="The earliest due date of its open subtasks. Sorted by it.">
+        <Badge
+          size="xs"
+          variant="light"
+          color={subtaskDue.color}
+          leftSection={<IconCalendar size={10} />}
+        >
+          Subtask: {subtaskDue.label}
+        </Badge>
+      </Tooltip>
+    ),
     alertAhead && (
       <Tooltip key="alert" label={`Alert at ${formatDateTime(task.remindAt!)}`}>
         <Group gap={4} c="dimmed" wrap="nowrap">
@@ -271,24 +296,17 @@ export function TaskRow({
             </Box>
           )}
 
-          <Tooltip label={closed ? "Reopen" : "Mark as done"} openDelay={400}>
-            <ActionIcon
-              variant="subtle"
-              color={task.statusCategory === "done" ? "green" : "gray"}
-              radius="xl"
-              size={nested ? "sm" : "md"}
-              onClick={() => setStatus(statuses.defaultKey(closed ? "todo" : "done"))}
-              aria-label={closed ? "Reopen task" : "Mark task as done"}
-            >
-              {task.statusCategory === "done" ? (
-                <IconCircleCheckFilled size={nested ? 16 : 20} />
-              ) : task.statusCategory === "cancelled" ? (
-                <IconCircleXFilled size={nested ? 16 : 20} />
-              ) : (
-                <IconCircle size={nested ? 16 : 20} />
-              )}
-            </ActionIcon>
-          </Tooltip>
+          {selection && (
+            <Checkbox
+              size="xs"
+              // In line with the title's first line.
+              pt={nested ? 3 : 5}
+              pr={6}
+              checked={selection.has(task.id)}
+              onChange={(event) => selection.toggle(task, event.currentTarget.checked)}
+              aria-label={`Select #${task.id}`}
+            />
+          )}
 
           <UnstyledButton
             data-task-title
@@ -357,12 +375,39 @@ export function TaskRow({
             )}
           </UnstyledButton>
 
-          <Group gap={6} wrap="nowrap" pt={nested ? 0 : 2} style={{ flexShrink: 0 }}>
-            <MyDayButton task={task} />
-            <SendToAgentButton task={task} />
-            <TimerButton task={task} />
-            <StatusMenu status={task.status} onChange={setStatus} />
-          </Group>
+          {/* The status and the circle that marks it done, and the quick buttons under them. All
+              at the right edge, so a longer status or a running timer doesn't move the others from
+              row to row. */}
+          <Stack gap={0} align="flex-end" style={{ flexShrink: 0 }}>
+            <Group gap={6} wrap="nowrap">
+              <StatusMenu status={task.status} onChange={setStatus} />
+              <Tooltip label={closed ? "Reopen" : "Mark as done"} openDelay={400}>
+                <ActionIcon
+                  variant="subtle"
+                  color={task.statusCategory === "done" ? "green" : "gray"}
+                  radius="xl"
+                  size={nested ? "sm" : "md"}
+                  // As wide under a parent, where it's smaller, so the statuses line up.
+                  w={28}
+                  onClick={() => setStatus(statuses.defaultKey(closed ? "todo" : "done"))}
+                  aria-label={closed ? "Reopen task" : "Mark task as done"}
+                >
+                  {task.statusCategory === "done" ? (
+                    <IconCircleCheckFilled size={nested ? 16 : 20} />
+                  ) : task.statusCategory === "cancelled" ? (
+                    <IconCircleXFilled size={nested ? 16 : 20} />
+                  ) : (
+                    <IconCircle size={nested ? 16 : 20} />
+                  )}
+                </ActionIcon>
+              </Tooltip>
+            </Group>
+            <Group gap={6} wrap="nowrap" justify="flex-end">
+              <TimerButton task={task} />
+              <MyDayButton task={task} />
+              <SendToAgentButton task={task} />
+            </Group>
+          </Stack>
         </Group>
       </Box>
 

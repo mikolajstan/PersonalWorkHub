@@ -275,7 +275,7 @@ function NotificationsCard() {
           When a task's alert time comes, a message shows inside the app. Turn on notifications to
           get them outside the browser too, even when the app's tab is behind other windows.
         </Text>
-        <Button w="fit-content" leftSection={<IconBell size={16} />} onClick={request}>
+        <Button size="xs" w="fit-content" leftSection={<IconBell size={14} />} onClick={request}>
           Turn on notifications
         </Button>
       </>

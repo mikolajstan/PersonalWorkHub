@@ -5,7 +5,7 @@ const base: GroupableTask = {
   status: "todo",
   statusCategory: "todo",
   effectivePriority: "none",
-  dueDate: null,
+  effectiveDueDate: null,
   clientId: null,
   clientName: null,
   groupId: null,
@@ -38,12 +38,16 @@ describe("grouping a task list", () => {
 
   it("by due date, with past done tasks under Earlier instead of Overdue", () => {
     const tasks = [
-      task("Later", { dueDate: "2026-12-30" }),
+      task("Later", { effectiveDueDate: "2026-12-30" }),
       task("Undated"),
-      task("Late", { dueDate: "2026-12-01" }),
-      task("Finished late", { dueDate: "2026-12-01", status: "done", statusCategory: "done" }),
-      task("Now", { dueDate: today }),
-      task("Soon", { dueDate: "2026-12-14" }),
+      task("Late", { effectiveDueDate: "2026-12-01" }),
+      task("Finished late", {
+        effectiveDueDate: "2026-12-01",
+        status: "done",
+        statusCategory: "done",
+      }),
+      task("Now", { effectiveDueDate: today }),
+      task("Soon", { effectiveDueDate: "2026-12-14" }),
     ];
     const sections = groupTasks(tasks, "due", { today });
     expect(labels(sections)).toEqual([

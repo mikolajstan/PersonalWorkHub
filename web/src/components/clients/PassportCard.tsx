@@ -10,13 +10,14 @@ import {
   Textarea,
   TextInput,
 } from "@mantine/core";
-import { IconFolder, IconPencil, IconPlus, IconWorld } from "@tabler/icons-react";
+import { IconFolder, IconPencil, IconWorld } from "@tabler/icons-react";
 import type { PassportField } from "@workhub/shared";
 import { useState, type ReactNode } from "react";
 import { looksLikeUrl, toUrl } from "../../lib/format";
 import { Markdown } from "../Markdown";
 import { CardTitle } from "./CardTitle";
 import { SortableList } from "../SortableList";
+import { AddButton, FormActions } from "../Buttons";
 
 /** A passport detail in the form, with a temporary id for dragging. */
 type FormField = PassportField & { id: number };
@@ -232,23 +233,20 @@ function PassportForm({
             </Group>
           )}
         </SortableList>
-        <Button
-          variant="light"
-          size="xs"
-          w="fit-content"
-          leftSection={<IconPlus size={14} />}
+        <AddButton
           onClick={() =>
             setFields((current) => [...current, { label: "", value: "", id: nextFieldId++ }])
           }
         >
           Add a detail
-        </Button>
+        </AddButton>
       </Stack>
-      <Group justify="flex-end">
-        <Button variant="default" onClick={onCancel}>
+      <FormActions mt={4}>
+        <Button size="xs" variant="default" onClick={onCancel}>
           Cancel
         </Button>
         <Button
+          size="xs"
           onClick={() =>
             onSave({
               domain: domain.trim() || null,
@@ -263,7 +261,7 @@ function PassportForm({
         >
           Save
         </Button>
-      </Group>
+      </FormActions>
     </Stack>
   );
 }

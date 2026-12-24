@@ -1,6 +1,7 @@
-import { Button, Textarea } from "@mantine/core";
-import { IconPlus } from "@tabler/icons-react";
+import { Textarea } from "@mantine/core";
 import { useState } from "react";
+import { AddButton } from "../Buttons";
+import inlineClasses from "../inline-edit.module.css";
 
 /**
  * "Add step" for a checklist: a button, like every other "Add …" in the app. Clicked, it turns
@@ -21,22 +22,19 @@ export function AddStepButton({ onAdd }: { onAdd: (text: string) => void }) {
 
   if (!open) {
     return (
-      <Button
-        mt={4}
-        size="xs"
-        variant="light"
-        w="fit-content"
-        leftSection={<IconPlus size={14} />}
-        onClick={() => setOpen(true)}
-      >
+      <AddButton mt={4} onClick={() => setOpen(true)}>
         Add step
-      </Button>
+      </AddButton>
     );
   }
 
   return (
     <Textarea
-      size="xs"
+      // Like the steps above it, which are edited in place.
+      variant="unstyled"
+      classNames={{ wrapper: inlineClasses.inline }}
+      styles={{ input: { lineHeight: 1.3, minHeight: 0, paddingBlock: 4 } }}
+      size="sm"
       mt={4}
       autosize
       minRows={1}

@@ -12,13 +12,14 @@ import {
   Title,
   Tooltip,
 } from "@mantine/core";
-import { IconArrowBackUp, IconPlus, IconTrash } from "@tabler/icons-react";
+import { IconArrowBackUp, IconTrash } from "@tabler/icons-react";
 import type { Color } from "@workhub/shared";
 import type { ReactNode } from "react";
 import { colorCss } from "../../lib/colors";
 import { ColorMenu } from "../ColorMenu";
 import { EditableText } from "../EditableText";
 import { HelpTip } from "../HelpTip";
+import { AddButton } from "../Buttons";
 
 // The building blocks of Settings' list cards (groups, tags, task statuses).
 
@@ -72,16 +73,9 @@ export function ListCard(props: ListCardProps) {
           </Text>
         )}
         {props.notice}
-        <Button
-          mt={4}
-          size="xs"
-          variant="light"
-          w="fit-content"
-          leftSection={<IconPlus size={14} />}
-          onClick={props.onAddClick}
-        >
+        <AddButton mt={4} onClick={props.onAddClick}>
           {props.addLabel}
-        </Button>
+        </AddButton>
       </Stack>
     </Card>
   );
@@ -136,7 +130,8 @@ export function ListRow({ name, color, deleted, children, wrap, ...actions }: Li
         <EditableText
           value={name}
           onSave={actions.onRename}
-          style={{ flex: 1, minWidth: 0 }}
+          // Without the room under it, so it's level with the colour and the buttons beside it.
+          style={{ flex: 1, minWidth: 0, marginBottom: -10 }}
           aria-label={`Rename ${name}`}
         />
       </Group>

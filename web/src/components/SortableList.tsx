@@ -20,6 +20,9 @@ import { CSS } from "@dnd-kit/utilities";
 import { IconGripVertical } from "@tabler/icons-react";
 import { useState, type ReactNode } from "react";
 
+/** The room a row's grip takes beside it, for a box above or under the list to be as wide. */
+export const GRIP_ROOM = 26;
+
 interface SortableListProps<T extends { id: number }> {
   items: T[];
   /** The items in their new order, after one (`moved`) was dropped somewhere else. */

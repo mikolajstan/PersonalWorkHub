@@ -16,8 +16,9 @@ export function ApiDocsCard() {
           component="a"
           href="/api/docs"
           target="_blank"
+          size="xs"
           variant="default"
-          leftSection={<IconApi size={16} />}
+          leftSection={<IconApi size={14} />}
           rightSection={<IconExternalLink size={14} />}
         >
           Open the API docs

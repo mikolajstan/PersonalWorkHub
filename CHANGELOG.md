@@ -10,6 +10,29 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 1.15.0 (2026-12-24)
+
+### Added
+
+- **Batch actions:** tick several tasks in a list and change them together, in a box at the bottom of the window: status, priority, My day or _An agent can do this_.
+- **Send several tasks to one agent:** it does them one after another in one chat, in the order you set. Each task's prompt can be changed there or planned first, and shared instructions count for all of them.
+- **Group tasks under a parent:** _Put under a task…_ makes the selected tasks subtasks of a new or an existing task, and _Take out of their task_ undoes it.
+- **A subtask's due date on its parent:** a task shows its earliest open subtask's due date and is sorted by it. The API has it as `effectiveDueDate`.
+
+### Changed
+
+- **Task rows:** a checkbox at the start, the circle that marks a task done at the end, and the timer, My day and agent buttons at the right edge under them, lined up whatever the status's length. The buttons glow under the pointer.
+- **Send to agent** opens a window that can be moved and resized, and leaves the page sharp and usable.
+- **The first entry of a _Starting prompt_ note is the prompt.** _Send to agent_ shows and edits that entry instead of adding one, and the agent reads the later entries as corrections. Before, the newest entry was the prompt.
+- **Buttons look the same everywhere:** the ones that end a form are at the right edge of its box, or at the left when it has none, with the same room above them and the same size. Every pop-up that adds something has a Cancel button. The rules are in [docs/buttons.md](docs/buttons.md).
+- **Text edited in place** has a soft glow instead of a border and a pencil.
+
+### Fixed
+
+- _Expand all_ only shows when two or more entries are shortened, and a time entry can still be folded on its own after it.
+- The box of a new note is as wide as the notes under it, and a new checklist step looks like the others.
+- A note entry lines up with its note's label, and its date has some space under it.
+
 ## 1.14.2 (2026-12-23)
 
 ### Fixed

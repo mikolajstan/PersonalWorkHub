@@ -1,3 +1,13 @@
+/* The highlight under the pointer: the glow of text edited in place, of a task row's quick buttons
+   and of the batch actions. Change it here to change it everywhere. */
+:root {
+  --workhub-highlight: rgb(173 216 230);
+}
+/* On white that pale blue can't be seen: a deeper one of the same hue. */
+:root[data-mantine-color-scheme="light"] {
+  --workhub-highlight: rgb(84 172 204);
+}
+
 /* In both looks, a field's label and hint get some air above the field. */
 .mantine-InputWrapper-label {
   margin-bottom: 4px;

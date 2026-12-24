@@ -20,6 +20,7 @@ import { useState } from "react";
 import { useMyDay, useOrderMyDay } from "../api/myDay";
 import { useTasks, useUpdateTask } from "../api/tasks";
 import { NewTaskButton } from "../components/tasks/NewTask";
+import { SelectableTasks } from "../components/tasks/SelectableTasks";
 import { SortableRows } from "../components/tasks/SortableRows";
 import { TaskRow } from "../components/tasks/TaskRow";
 import listClasses from "../components/tasks/TaskList.module.css";
@@ -115,7 +116,7 @@ export function MyDayPage() {
           Nothing planned for today. Put a task here with the sun button on it, or use Add tasks.
         </Text>
       ) : (
-        <>
+        <SelectableTasks tasks={items}>
           <Text size="sm" c="dimmed">
             {finished.length} of {items.length} finished
             {open.length > 0 && " · drag a task to put your day in order"}
@@ -149,7 +150,7 @@ export function MyDayPage() {
               </Paper>
             </Stack>
           )}
-        </>
+        </SelectableTasks>
       )}
 
       <AddTasksModal opened={adding} onClose={adder.close} />

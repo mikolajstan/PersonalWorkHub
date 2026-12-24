@@ -104,6 +104,67 @@
   }
 }
 
+/* What to do with the selected tasks (BatchActions): after the list, a little narrower than it, and
+   at the bottom of the window while the list is longer than that. Being last, it moves no rows. */
+.batchBar {
+  position: sticky;
+  bottom: 16px;
+  z-index: 5;
+  margin-inline: 12px;
+}
+
+/* A blue of its own, so it stands out from the rows behind it, which it blurs. */
+:global(:root) .batchBar.batchBar.batchBar {
+  background-color: rgb(17 70 120 / 0.4);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+}
+
+:global(:root[data-mantine-color-scheme="light"]) .batchBar.batchBar.batchBar {
+  background-color: rgb(17 70 120 / 0.18);
+}
+
+/* Above the round New task button. */
+@media (max-width: 47.99em) {
+  .batchBar {
+    bottom: 88px;
+  }
+}
+
+/* A row highlighted with the arrows stays clear of it. */
+:has(> .batchBar) .row {
+  scroll-margin-bottom: 150px;
+}
+
+/* A button that glows under the pointer rather than getting a flat background: the colour is
+   strongest behind it and fades out around it. In the app's highlight colour (fields.css), unless
+   data-glow says otherwise. */
+.glow {
+  --glow: var(--workhub-highlight);
+}
+
+.glow[data-glow="orange"] {
+  --glow: var(--mantine-color-orange-5);
+}
+
+.glow[data-glow="dark"] {
+  --glow: #000;
+}
+
+.glow.glow.glow {
+  transition:
+    background-color 150ms ease,
+    box-shadow 150ms ease,
+    opacity 100ms ease;
+}
+
+@media (hover: hover) {
+  :global(:root) .glow.glow.glow.glow:hover {
+    background-color: color-mix(in srgb, var(--glow) 35%, transparent);
+    box-shadow: 0 0 10px 3px color-mix(in srgb, var(--glow) 35%, transparent);
+  }
+}
+
 /* A tag in a row links to the list filtered by it: show that it can be clicked. */
 .tagLink {
   cursor: pointer;

@@ -18,7 +18,6 @@ import {
   IconArrowLeft,
   IconArrowBackUp,
   IconExternalLink,
-  IconPlus,
   IconX,
 } from "@tabler/icons-react";
 import {
@@ -58,12 +57,13 @@ import { SortableRows } from "./SortableRows";
 import { SortableSections } from "./SortableSections";
 import { TimerButton } from "./TimerButton";
 import { hasTimerButton, TimeTotals, TimeTracking } from "./TimeTracking";
-import { useOpenEntries } from "./useOpenEntries";
+import { OPEN_TIME_ENTRIES, useOpenEntries } from "./useOpenEntries";
 import { useOpenTask } from "./useOpenTask";
 import { useSectionOrder, type SectionId } from "./useSectionOrder";
-import { ExpandAllContext } from "./expandAll";
+import { ExpandablesContext, useExpandables } from "./expandAll";
 import { DetailsSummary, FoldSection, QuickLinks } from "./TaskPanelParts";
 import { useTaskStatus } from "./useTaskStatus";
+import { AddButton } from "../Buttons";
 
 /**
  * Everything about one task, editable in place. Each change is saved as soon as you make it
@@ -94,21 +94,25 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
       const now = { ...DEFAULT_FOLDS, ...current };
       return { ...now, [part]: !now[part] };
     });
-  // Notes and time entries start shortened; Expand all shows them in full, per section. Both are
-  // remembered: the notes entry by entry, the time entries per task.
+  // Notes and time entries start shortened, and which are open is remembered entry by entry. A
+  // section's Expand all opens those with more to show, and is there for two or more of them.
+  const entryCount = task.notes.reduce((sum, note) => sum + note.entries.length, 0);
   const openEntries = useOpenEntries();
-  const entryIds = task.notes.flatMap((note) => note.entries.map((entry) => entry.id));
-  const [expandedTimes, setExpandedTimes] = useLocalStorage<number[]>({
-    key: "workhub.taskPanel.expandedTime",
-    defaultValue: [],
-    getInitialValueInEffect: false,
-  });
-  const expandTime = expandedTimes.includes(task.id);
-  const setExpandTime = (expanded: boolean) =>
-    setExpandedTimes((current) => {
-      const others = current.filter((id) => id !== task.id);
-      return expanded ? [...others, task.id] : others;
-    });
+  const longEntries = useExpandables();
+  const openTimes = useOpenEntries(OPEN_TIME_ENTRIES);
+  const longTimes = useExpandables();
+  const expandAll = (long: typeof longEntries, open: typeof openEntries, label: string) => {
+    const ids = [...long.ids];
+    return (
+      ids.length > 1 && (
+        <ExpandAllButton
+          expanded={open.allOpen(ids)}
+          onChange={(expanded) => open.setOpen(ids, expanded)}
+          label={label}
+        />
+      )
+    );
+  };
 
   // Subtasks dragged to another place: shown in the new order at once, and saved.
   function moveSubtasks(_: unknown, ids: number[]) {
@@ -130,7 +134,7 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
         open={folds.subtasks}
         onToggle={() => toggle("subtasks")}
       >
-        <Stack gap={6}>
+        <Stack gap="sm">
           {task.subtasks.length > 0 && (
             <Paper
               withBorder
@@ -152,11 +156,7 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
             </Paper>
           )}
           {/* Opens the full New task panel; after "Add subtask" it comes back here. */}
-          <Button
-            variant="light"
-            size="xs"
-            w="fit-content"
-            leftSection={<IconPlus size={14} />}
+          <AddButton
             onClick={() =>
               openNewTask({
                 parentId: task.id,
@@ -166,7 +166,7 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
             }
           >
             Add subtask
-          </Button>
+          </AddButton>
         </Stack>
       </FoldSection>
     ),
@@ -183,20 +183,14 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
     notes: (
       <FoldSection
         section="notes"
-        title={`Notes ${entryIds.length > 0 ? `(${entryIds.length})` : ""}`}
+        title={`Notes ${entryCount > 0 ? `(${entryCount})` : ""}`}
         open={folds.notes}
         onToggle={() => toggle("notes")}
-        action={
-          entryIds.length > 0 && (
-            <ExpandAllButton
-              expanded={openEntries.allOpen(entryIds)}
-              onChange={(open) => openEntries.setOpen(entryIds, open)}
-              label="all notes"
-            />
-          )
-        }
+        action={expandAll(longEntries, openEntries, "all notes")}
       >
-        <TaskNotes taskId={task.id} notes={task.notes} />
+        <ExpandablesContext.Provider value={longEntries}>
+          <TaskNotes taskId={task.id} notes={task.notes} />
+        </ExpandablesContext.Provider>
       </FoldSection>
     ),
     time: (
@@ -205,14 +199,14 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
         title="Time"
         open={folds.time}
         onToggle={() => toggle("time")}
-        action={<ExpandAllButton expanded={expandTime} onChange={setExpandTime} />}
+        action={expandAll(longTimes, openTimes, "all time entries")}
         summary={<TimeTotals task={task} />}
         folded={hasTimerButton(task) && <TimerButton task={task} large />}
         foldedFlush
       >
-        <ExpandAllContext.Provider value={expandTime}>
+        <ExpandablesContext.Provider value={longTimes}>
           <TimeTracking task={task} />
-        </ExpandAllContext.Provider>
+        </ExpandablesContext.Provider>
       </FoldSection>
     ),
     history: (
@@ -310,8 +304,9 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
           <Group gap="xs">
             {cancelled && <DeleteTaskButton task={task} />}
             <Button
+              size="xs"
               variant="default"
-              leftSection={<IconArrowBackUp size={16} />}
+              leftSection={<IconArrowBackUp size={14} />}
               onClick={() => save({ status: statuses.defaultKey("todo") })}
             >
               Reopen
@@ -319,9 +314,10 @@ export function TaskEditor({ task }: { task: TaskDetail }) {
           </Group>
         ) : (
           <Button
+            size="xs"
             variant="default"
             color="red"
-            leftSection={<IconX size={16} />}
+            leftSection={<IconX size={14} />}
             onClick={() => setStatus(statuses.defaultKey("cancelled"))}
           >
             Cancel task

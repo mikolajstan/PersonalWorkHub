@@ -3,9 +3,12 @@ import { useLocalStorage } from "@mantine/hooks";
 /** The most entries remembered as unfolded; the ones unfolded longest ago are dropped first. */
 const REMEMBERED = 2000;
 
+/** Where the open time entries are remembered. */
+export const OPEN_TIME_ENTRIES = "workhub.taskPanel.openTimeEntries";
+
 /**
- * Which note entries (or, under another key, time entries) are shown in full, remembered in this browser, so they're still unfolded
- * after looking at another task.
+ * Which note entries (or, under another key, time entries) are shown in full, remembered in this
+ * browser, so they're still unfolded after looking at another task.
  */
 export function useOpenEntries(key = "workhub.taskPanel.openEntries") {
   const [ids, setIds] = useLocalStorage<number[]>({

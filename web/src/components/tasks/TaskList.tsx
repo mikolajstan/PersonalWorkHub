@@ -27,6 +27,7 @@ import { useStatuses } from "../../api/taskStatuses";
 import { PRIORITY_COLORS, todayDate } from "../../lib/format";
 import classes from "./TaskList.module.css";
 import { SortableRows } from "./SortableRows";
+import { SelectableTasks } from "./SelectableTasks";
 import { TaskRow } from "./TaskRow";
 
 interface TaskListProps {
@@ -116,39 +117,49 @@ export function TaskList({
       current.includes(key) ? current.filter((k) => k !== key) : [...current, key],
     );
 
+  const isUnfolded = (section: TaskSection<Task>) =>
+    groupBy === "none" || !folded.includes(section.key);
+
   return (
     <Stack gap="md" style={{ opacity: tasks.isPlaceholderData ? 0.6 : 1 }}>
-      {sections.map((section) => {
-        const open = groupBy === "none" || !folded.includes(section.key);
-        return (
-          <Stack key={section.key} gap={6}>
-            {groupBy !== "none" && (
-              <SectionHeader
-                section={section}
-                open={open}
-                onToggle={() => toggle(section.key)}
-                dot={sectionColor(section, groupColors, statuses.color)}
-              />
-            )}
-            {open && (
-              <Paper withBorder radius="md" className={classes.rows} style={{ overflow: "hidden" }}>
-                {sortable ? (
-                  <SortableRows tasks={section.tasks} rowProps={rowProps} onMove={move} />
-                ) : (
-                  section.tasks.map((task) => (
-                    <TaskRow key={task.id} task={task} {...rowProps(task)} />
-                  ))
-                )}
-              </Paper>
-            )}
-          </Stack>
-        );
-      })}
-      {tasks.data.total > tasks.data.items.length && (
-        <Text size="xs" c="dimmed">
-          Showing {tasks.data.items.length} of {tasks.data.total}.
-        </Text>
-      )}
+      <SelectableTasks tasks={sections.filter(isUnfolded).flatMap((section) => section.tasks)}>
+        {sections.map((section) => {
+          const open = isUnfolded(section);
+          return (
+            <Stack key={section.key} gap={6}>
+              {groupBy !== "none" && (
+                <SectionHeader
+                  section={section}
+                  open={open}
+                  onToggle={() => toggle(section.key)}
+                  dot={sectionColor(section, groupColors, statuses.color)}
+                />
+              )}
+              {open && (
+                <Paper
+                  withBorder
+                  radius="md"
+                  className={classes.rows}
+                  style={{ overflow: "hidden" }}
+                >
+                  {sortable ? (
+                    <SortableRows tasks={section.tasks} rowProps={rowProps} onMove={move} />
+                  ) : (
+                    section.tasks.map((task) => (
+                      <TaskRow key={task.id} task={task} {...rowProps(task)} />
+                    ))
+                  )}
+                </Paper>
+              )}
+            </Stack>
+          );
+        })}
+        {tasks.data.total > tasks.data.items.length && (
+          <Text size="xs" c="dimmed">
+            Showing {tasks.data.items.length} of {tasks.data.total}.
+          </Text>
+        )}
+      </SelectableTasks>
     </Stack>
   );
 }

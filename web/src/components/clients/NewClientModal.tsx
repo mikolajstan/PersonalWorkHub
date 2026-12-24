@@ -1,9 +1,10 @@
-import { Button, Group, Modal, Select, Stack, TextInput } from "@mantine/core";
+import { Button, Modal, Select, Stack, TextInput } from "@mantine/core";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { useCreateClient } from "../../api/clients";
 import { useGroups } from "../../api/groups";
 import { NewGroupModal } from "./NewGroupModal";
+import { FormActions } from "../Buttons";
 
 /** The last option of the group dropdown, which opens the New group form. */
 const NEW_GROUP = "new-group";
@@ -67,11 +68,14 @@ export function NewClientModal({ opened, onClose }: { opened: boolean; onClose: 
               }}
               clearable
             />
-            <Group justify="flex-end">
+            <FormActions>
+              <Button variant="default" onClick={onClose}>
+                Cancel
+              </Button>
               <Button type="submit" loading={createClient.isPending} disabled={!name.trim()}>
                 Create client
               </Button>
-            </Group>
+            </FormActions>
           </Stack>
         </form>
       </Modal>

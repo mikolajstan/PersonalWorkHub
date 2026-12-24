@@ -94,6 +94,16 @@ const folderPath = z.string().trim().min(1).max(4096);
  */
 export const STARTING_PROMPT_LABELS = ["Starting prompt", "Initial prompt"] as const;
 export const STARTING_PROMPT_LABEL = STARTING_PROMPT_LABELS[0];
+/** Whether a note's label is one of the prompt's (the case and the spaces around it don't count). */
+export const isPromptLabel = (label: string) =>
+  STARTING_PROMPT_LABELS.some((prompt) => prompt.toLowerCase() === label.trim().toLowerCase());
+/**
+ * The label of the note, on the first of several tasks sent to an agent together, with what counts
+ * for all of them. Its newest entry is the latest batch's.
+ */
+export const SHARED_INSTRUCTIONS_LABEL = "Shared instructions";
+/** The most tasks sent to one agent together. */
+export const AGENT_BATCH_MAX = 20;
 /** The label of the note an agent writes its plan in, when the task has no prompt. */
 export const PLAN_LABEL = "Plan";
 
@@ -135,6 +145,19 @@ export const TerminalClientMessageSchema = z.discriminatedUnion("type", [
     taskId: IdSchema.optional(),
     newChat: z.boolean().optional(),
     plan: z.boolean().optional(),
+    /**
+     * Send several tasks to one agent, in place of `taskId`: always a new chat, which does them in
+     * this order, each as its own prompt note says. Those with `plan` are planned first. It starts
+     * in the first task's work folder (or `folder`), and reaches the others' work folders too.
+     */
+    tasks: z
+      .array(z.object({ id: IdSchema, plan: z.boolean().optional() }))
+      .min(1)
+      .max(AGENT_BATCH_MAX)
+      .refine((tasks) => new Set(tasks.map((task) => task.id)).size === tasks.length)
+      .optional(),
+    /** The first of `tasks` has a note labelled "Shared instructions" for all of them. */
+    sharedInstructions: z.boolean().optional(),
   }),
   /** Keys you typed or text you pasted. */
   z.object({ type: z.literal("input"), sessionId, data: z.string().max(1_000_000) }),

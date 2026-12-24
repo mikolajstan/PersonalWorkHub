@@ -82,6 +82,10 @@ export const TaskSchema = z
       .meta({ description: "The parent task's title, for a subtask." }),
 
     dueDate: DateSchema.nullable(),
+    effectiveDueDate: DateSchema.nullable().meta({
+      description:
+        "The earliest of the task's own due date and the due dates of its open subtasks. Lists sort by it. Read-only.",
+    }),
     remindAt: TimestampSchema.nullable().meta({ description: "When to show an alert." }),
     externalId: z.string().nullable().meta({ description: "Id of this task in another system." }),
     externalUrl: z
@@ -466,7 +470,7 @@ export const TaskListQuerySchema = z.object({
   }),
   sort: z.enum(TASK_SORTS).optional().meta({
     description:
-      "smart (default): priority, then due date, then newest; a task counts as urgent as its most urgent open subtask (effectivePriority). position: the order subtasks have in the task panel. due: due date first. created, updated, ended: newest first. alert: earliest alert first. status_changed: longest without a status change first. The done, cancelled and closed views sort by end time unless set.",
+      "smart (default): priority, then due date, then newest; a task counts as urgent as its most urgent open subtask (effectivePriority), and as due as its earliest open subtask (effectiveDueDate). position: the order subtasks have in the task panel. due: due date first. created, updated, ended: newest first. alert: earliest alert first. status_changed: longest without a status change first. The done, cancelled and closed views sort by end time unless set.",
   }),
   limit: z.coerce.number().int().min(1).max(1000).optional().meta({ description: "Default 500." }),
   offset: z.coerce.number().int().min(0).optional(),
