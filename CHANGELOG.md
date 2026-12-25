@@ -10,6 +10,18 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 1.15.4 (2026-12-25)
+
+### Added
+
+- **A prompt for a new chat in the terminal.** The New chat page has a field for the first message, which claude gets as it starts.
+
+### Fixed
+
+- **Folder suggestions in Send to agent.** _Folder_ and _Also give it access to_ suggest the terminal's usual folder and the ones used before, as the New chat page does.
+- **Send to agent no longer opens another tab** while the terminal is in a window of its own, as it did in an app wrapper.
+- **One send starts one chat.** With two terminal pages open, or a second request while the chat was still starting, a task could get two chats working on it in the same folder.
+
 ## 1.15.3 (2026-12-25)
 
 ### Fixed

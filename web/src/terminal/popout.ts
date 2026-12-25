@@ -20,8 +20,14 @@ export type PopoutMessage =
   | { type: "dock" }
   /** From an app tab, when it loads: is a popup open? */
   | { type: "ask" }
-  /** From an app tab to the popup: open this, e.g. a task sent to an agent. */
-  | { type: "request"; request: TerminalRequest };
+  /** From an app tab: is a popup there to take something? Each one that is answers "ready". */
+  | { type: "offer"; offerId: string }
+  | { type: "ready"; offerId: string; pageId: string }
+  /**
+   * From an app tab to one popup, the first that answered: open this, e.g. a task sent to an
+   * agent. Only one gets it, as two would start it twice.
+   */
+  | { type: "request"; pageId: string; request: TerminalRequest };
 
 export function popoutChannel(onMessage: (message: PopoutMessage) => void) {
   const channel = new BroadcastChannel(CHANNEL_NAME);
@@ -38,6 +44,46 @@ export interface PopoutPlace {
   y: number;
   w: number;
   h: number;
+}
+
+/** The popup this page opened or found, to bring to the front without opening another. */
+let opened: Window | null = null;
+
+/**
+ * Brings the popup to the front, when this page has hold of it. It never opens a window: asking
+ * for one by name opens a new tab in some browsers and app wrappers, when they don't find it.
+ */
+export function raisePopout(): boolean {
+  if (!opened || opened.closed) return false;
+  opened.focus();
+  return true;
+}
+
+/**
+ * For a popup known to be open: brings it to the front, finding it by name if this page doesn't
+ * have hold of it (after a reload, say). Returns false when it can't be reached from here; the
+ * empty window the search made is closed again.
+ */
+export function findPopout(): boolean {
+  if (raisePopout()) return true;
+  const found = window.open("", WINDOW_NAME, "popup,width=980,height=580");
+  if (!found) return false;
+  if (isBlank(found)) {
+    found.close();
+    return false;
+  }
+  opened = found;
+  found.focus();
+  return true;
+}
+
+/** A window that was just made, with nothing loaded in it. */
+function isBlank(popup: Window): boolean {
+  try {
+    return popup.location.href === "about:blank";
+  } catch {
+    return false; // A page that can't be read isn't a new one.
+  }
 }
 
 /**
@@ -65,6 +111,7 @@ export function openPopout(place?: PopoutPlace): boolean {
     // Not this app's page (it can't be read): load the terminal in it.
     popup.location.replace(POPOUT_PATH);
   }
+  opened = popup;
   popup.focus();
   return true;
 }

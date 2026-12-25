@@ -356,6 +356,72 @@ test("a task is sent to an agent with a starting prompt", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test("the terminal's own window takes a task once, and a new chat takes a prompt", async ({
+  page,
+  context,
+}) => {
+  const errors = watchForErrors(page);
+  const id = await addTask(page, "Smoke: popped out terminal");
+
+  // No real terminal, on every page: each page's socket messages are collected apart.
+  await context.route("**/api/terminal", (route) =>
+    route.fulfill({
+      json: {
+        enabled: true,
+        available: true,
+        unavailableReason: null,
+        running: 0,
+        folder: "/tmp/workhub",
+        command: "claude",
+        chats: true,
+      },
+    }),
+  );
+  const sent: Record<string, unknown>[] = [];
+  await context.routeWebSocket("**/api/terminal", (socket) => {
+    socket.onMessage((message) =>
+      sent.push(JSON.parse(String(message)) as Record<string, unknown>),
+    );
+    socket.send(JSON.stringify({ type: "sessions", sessions: [] }));
+  });
+  const opens = () => sent.filter((message) => message.type === "open");
+
+  // The top bar's terminal: a prompt for the new chat.
+  await page.goto("/tasks");
+  await page.getByRole("button", { name: "Open the terminal", exact: true }).click();
+  const terminal = page.getByRole("dialog", { name: "Terminal" });
+  await terminal.getByLabel("Prompt").fill("Look at the header\nthen tell me");
+  await terminal.getByLabel("Prompt").press("Control+Enter");
+  await expect.poll(() => opens().length).toBe(1);
+  expect(opens()[0]).toMatchObject({ prompt: "Look at the header\nthen tell me" });
+  await terminal.getByRole("button", { name: "Hide the terminal" }).click();
+
+  // Two terminal pages, neither opened by this one, as after a reload or in an app wrapper.
+  const windows = [await context.newPage(), await context.newPage()];
+  for (const each of windows) await each.goto("/terminal");
+  await expect(page.getByRole("button", { name: "Show the terminal's window" })).toBeVisible();
+
+  await page.goto(`/tasks?task=${id}`);
+  await expect(page.getByRole("button", { name: "Show the terminal's window" })).toBeVisible();
+  await page.getByRole("dialog").getByRole("button", { name: "Send to agent" }).click();
+  const popup = page.getByRole("dialog", { name: `Send task #${id} to an agent` });
+  // The folders used before are suggested.
+  await popup.getByLabel("Also give it access to").click();
+  await expect(page.getByRole("option", { name: "/tmp/workhub" })).toBeVisible();
+  await popup.getByLabel("Also give it access to").press("Escape");
+  await popup.getByRole("button", { name: "Mark it and send" }).click();
+
+  await expect(page.getByText("Sent to the terminal, in its own window.")).toBeVisible();
+  await expect.poll(() => opens().length).toBe(2);
+  // Only one of the two pages opened it, and no third page appeared.
+  await page.waitForTimeout(500);
+  expect(opens()).toHaveLength(2);
+  expect(opens()[1]).toMatchObject({ taskId: id });
+  expect(context.pages()).toHaveLength(3);
+  for (const each of windows) await each.close();
+  expect(errors).toEqual([]);
+});
+
 test("several tasks are sent to one agent, in an order", async ({ page }) => {
   const errors = watchForErrors(page);
   const planned = await addTask(page, "Smoke: agents, planned");

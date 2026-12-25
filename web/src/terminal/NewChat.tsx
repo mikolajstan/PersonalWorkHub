@@ -8,17 +8,22 @@ import {
   Stack,
   TagsInput,
   Text,
+  Textarea,
   Title,
-  type OptionsFilter,
 } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import { IconPlayerPlay, IconPlus } from "@tabler/icons-react";
-import type { AgentModel, TerminalChat, TerminalStatus } from "@workhub/shared";
-import { useState, type FormEvent } from "react";
+import {
+  TERMINAL_PROMPT_MAX,
+  type AgentModel,
+  type TerminalChat,
+  type TerminalStatus,
+} from "@workhub/shared";
+import { useState, type FormEvent, type KeyboardEvent } from "react";
 import { useTerminalChats } from "../api/terminal";
 import { fromNow } from "../lib/format";
 import { AgentModelSelect } from "./AgentModelSelect";
-import { loadFolders } from "./folders";
+import { allWhenChosen, folderSuggestions } from "./folders";
 import classes from "./terminal.module.css";
 import type { OpenOptions } from "./useTerminals";
 import { FormActions } from "../components/Buttons";
@@ -38,7 +43,8 @@ interface Props {
  * instead. It's there when the window opens with no terminal, and behind the New chat button.
  */
 export function NewChat({ status, openChatIds, onOpen, onCancel }: Props) {
-  const [recent] = useState(loadFolders);
+  const [suggestions] = useState(() => folderSuggestions(status.folder));
+  const [prompt, setPrompt] = useState("");
   const [folder, setFolder] = useState(status.folder);
   const [addDirs, setAddDirs] = useState<string[]>([]);
   const [model, setModel] = useState<AgentModel | undefined>();
@@ -46,7 +52,6 @@ export function NewChat({ status, openChatIds, onOpen, onCancel }: Props) {
   const [chatsFolder] = useDebouncedValue(folder.trim() || status.folder, 400);
   const chats = useTerminalChats(status.chats, chatsFolder);
   const earlier = (chats.data?.items ?? []).filter((chat) => !openChatIds.has(chat.id));
-  const suggestions = [...new Set([status.folder, ...recent])];
 
   function start(event?: FormEvent) {
     event?.preventDefault();
@@ -54,9 +59,17 @@ export function NewChat({ status, openChatIds, onOpen, onCancel }: Props) {
     onOpen({
       folder: chosen,
       addDirs: status.chats ? addDirs : [],
+      ...(status.chats && prompt.trim() ? { prompt: prompt.trim() } : {}),
       ...(status.chats && model ? { model } : {}),
       ...(status.chats && trust ? { trust } : {}),
     });
+  }
+
+  function keys(event: KeyboardEvent) {
+    if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      start();
+    }
   }
 
   function resume(chat: TerminalChat) {
@@ -67,6 +80,20 @@ export function NewChat({ status, openChatIds, onOpen, onCancel }: Props) {
     <div className={classes.start}>
       <Stack component="form" onSubmit={start} gap="md" maw={560} mx="auto">
         <Title order={4}>{status.chats ? "New claude chat" : "New terminal"}</Title>
+        {status.chats && (
+          <Textarea
+            label="Prompt"
+            description="The first message of the new chat. Leave it empty to write it in the terminal. Ctrl+Enter or ⌘+Enter starts."
+            autosize
+            minRows={3}
+            maxRows={10}
+            maxLength={TERMINAL_PROMPT_MAX}
+            value={prompt}
+            onChange={(event) => setPrompt(event.currentTarget.value)}
+            onKeyDown={keys}
+            data-autofocus
+          />
+        )}
         <Autocomplete
           label="Folder"
           description="Where it starts: this app's folder, or a project's, like ~/work/website."
@@ -76,7 +103,6 @@ export function NewChat({ status, openChatIds, onOpen, onCancel }: Props) {
           filter={allWhenChosen(suggestions)}
           spellCheck={false}
           autoComplete="off"
-          data-autofocus
         />
         {status.chats && (
           <TagsInput
@@ -153,14 +179,3 @@ export function NewChat({ status, openChatIds, onOpen, onCancel }: Props) {
     </div>
   );
 }
-
-/** Filters by what you typed, but shows every folder while the field holds one of them. */
-const allWhenChosen =
-  (folders: string[]): OptionsFilter =>
-  ({ options, search }) => {
-    const typed = search.trim().toLowerCase();
-    if (folders.some((folder) => folder.toLowerCase() === typed)) return options;
-    return options.filter(
-      (option) => "value" in option && option.value.toLowerCase().includes(typed),
-    );
-  };
