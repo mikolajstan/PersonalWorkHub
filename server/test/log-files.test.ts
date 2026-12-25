@@ -92,4 +92,32 @@ describe("log files", () => {
       /^earlier\n\[.*\] INFO  Server   Started again\n$/,
     );
   });
+
+  it("of the dev database have their own name, and DEV on each line", async () => {
+    writeFileSync(file(today), "live\n");
+    startLogFiles(dir, 14, "dev");
+    log("server", "Started");
+    await stopLogFiles();
+
+    expect(readFileSync(path.join(dir, `workhub-dev-${today}.log`), "utf8")).toMatch(
+      /^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\] DEV INFO  Server   Started\n$/,
+    );
+    expect(readFileSync(file(today), "utf8")).toBe("live\n");
+  });
+
+  it.each(["live", "dev"] as const)("of the %s database only clear out their own", async (own) => {
+    const old = {
+      live: file("2020-01-01"),
+      dev: path.join(dir, "workhub-dev-2020-01-01.log"),
+    };
+    writeFileSync(old.live, "old\n");
+    writeFileSync(old.dev, "old\n");
+
+    startLogFiles(dir, 2, own);
+    log("server", "Started");
+    await stopLogFiles();
+
+    expect(existsSync(old.live)).toBe(own !== "live");
+    expect(existsSync(old.dev)).toBe(own !== "dev");
+  });
 });

@@ -235,7 +235,7 @@ Nothing is ever really deleted:
 
 ### Server log
 
-The server writes its log to the terminal and to one file per day (`data/logs/workhub-2026-12-10.log`, kept 14 days unless changed in Settings). Each entry is one line: the local date and time, a level, its kind, and the message.
+The server writes its log to the terminal and to one file per day (`data/logs/workhub-2026-12-10.log`, kept 14 days unless changed in Settings). The dev database has files of its own in the same folder (`workhub-dev-2026-12-10.log`), where each entry has `DEV` after the time; live and dev each delete only their own old files, by their own setting. Each entry is one line: the local date and time, a level, its kind, and the message.
 
 ```
 [2026-12-10 21:30:12] INFO  Task     #24 "Fix the header": Status changed from To do to Waiting (by claude-agent (task #24))
