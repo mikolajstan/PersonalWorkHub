@@ -489,6 +489,32 @@ test("several tasks are selected and changed together", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test("a click anywhere on a task's row opens it, but not one on its controls", async ({ page }) => {
+  const errors = watchForErrors(page);
+  const id = await addTask(page, "Smoke: rowclick");
+  await page.goto("/tasks?q=rowclick");
+  const row = page.locator(`main [data-task-row="${id}"]`);
+
+  await page.getByLabel(`Select #${id}`).check();
+  await row.getByRole("button", { name: "Mark task as done" }).hover();
+  await expect(page).not.toHaveURL(/task=/);
+
+  // The row's bottom edge, under the title: empty space on a row with nothing but a title.
+  const { height, width } = (await row.boundingBox())!;
+  const empty = { x: width / 2, y: height - 4 };
+  await row.click({ position: empty });
+  await expect(page).toHaveURL(new RegExp(`task=${id}`));
+  await page.locator(".mantine-Drawer-close").click();
+  await expect(page).not.toHaveURL(/task=/);
+
+  // A pick in a menu opened from the row doesn't open the task.
+  await row.getByRole("button", { name: /To do/ }).click();
+  await page.getByRole("menuitem", { name: "In progress" }).click();
+  await expect(row.getByRole("button", { name: /In progress/ })).toBeVisible();
+  await expect(page).not.toHaveURL(/task=/);
+  expect(errors).toEqual([]);
+});
+
 test("a task shows its earliest open subtask's due date", async ({ page }) => {
   const errors = watchForErrors(page);
   const parentId = await addTask(page, "Smoke: due parent");
