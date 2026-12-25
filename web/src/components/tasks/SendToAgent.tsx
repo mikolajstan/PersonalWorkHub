@@ -53,9 +53,9 @@ export function SendToAgentButton({ task, large = false }: { task: Task; large?:
     <Tooltip label="Send to an agent" openDelay={400}>
       <ActionIcon
         variant="subtle"
-        color={task.agentAllowed ? undefined : "gray"}
+        color="blue"
         size="sm"
-        className={`${classes.glow} ${task.agentAllowed ? "" : classes.showOnHover}`}
+        className={`${classes.glow} ${classes.robot} ${task.agentAllowed ? "" : classes.showOnHover}`}
         onClick={() => setSendTasks([task.id])}
         aria-label={`Send #${task.id} to an agent`}
       >

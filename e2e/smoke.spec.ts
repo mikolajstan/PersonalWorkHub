@@ -212,7 +212,10 @@ test("a task made on My day starts there, and a finished one stays for the day",
   await page.getByRole("button", { name: "Add task", exact: true }).click();
 
   const panel = page.getByRole("dialog");
-  await expect(panel.getByRole("button", { name: "On My day" })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Take off My day", exact: true })).toBeVisible();
+  await panel.getByRole("button", { name: "Actions" }).click();
+  await expect(page.getByRole("menuitem", { name: "Take off My day" })).toBeVisible();
+  await page.keyboard.press("Escape");
   const id = new URL(page.url()).searchParams.get("task");
   expect(id).not.toBeNull();
   await page.keyboard.press("Escape");
@@ -512,6 +515,47 @@ test("a click anywhere on a task's row opens it, but not one on its controls", a
   await page.getByRole("menuitem", { name: "In progress" }).click();
   await expect(row.getByRole("button", { name: /In progress/ })).toBeVisible();
   await expect(page).not.toHaveURL(/task=/);
+  expect(errors).toEqual([]);
+});
+
+test("a task is put under another one from its panel", async ({ page }) => {
+  const errors = watchForErrors(page);
+  const parentId = await addTask(page, "Smoke: panel parent");
+  const otherId = await addTask(page, "Smoke: panel other");
+  const id = await addTask(page, "Smoke: panel child");
+  const parentOf = async () =>
+    ((await (await page.request.get(`/api/tasks/${id}`)).json()) as { parentId: number | null })
+      .parentId;
+  await page.goto(`/tasks?task=${id}`);
+  const panel = page.getByRole("dialog").first();
+  const actions = panel.getByRole("button", { name: "Actions" });
+  await actions.click();
+  await page.getByRole("menuitem", { name: "Put under a task…" }).click();
+  await page.getByText("Existing task").click();
+  await page.getByLabel("Search open tasks").fill("panel parent");
+  await page.getByRole("button", { name: `Put under #${parentId}` }).click();
+  // The parent's panel opens. It has subtasks now, so it can't go under another task.
+  await expect(panel.getByText("Subtasks (0/1)")).toBeVisible();
+  await actions.click();
+  await expect(page.getByRole("menuitem", { name: "Put under a task…" })).toHaveCount(0);
+  expect(await parentOf()).toBe(parentId);
+
+  await page.goto(`/tasks?task=${id}`);
+  await actions.click();
+  // A subtask has a parent already, so going under another one is changing it.
+  await expect(page.getByRole("menuitem", { name: "Put under a task…" })).toHaveCount(0);
+  await page.getByRole("menuitem", { name: "Change parent task…" }).click();
+  await page.getByText("Existing task").click();
+  await page.getByLabel("Search open tasks").fill("panel other");
+  await page.getByRole("button", { name: `Put under #${otherId}` }).click();
+  await expect(panel.getByText("Subtasks (0/1)")).toBeVisible();
+  expect(await parentOf()).toBe(otherId);
+
+  await page.goto(`/tasks?task=${id}`);
+  await actions.click();
+  await page.getByRole("menuitem", { name: "Take out of its task" }).click();
+  await expect(panel.getByText("subtask of")).toHaveCount(0);
+  expect(await parentOf()).toBeNull();
   expect(errors).toEqual([]);
 });
 

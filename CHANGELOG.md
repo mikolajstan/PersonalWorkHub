@@ -10,6 +10,20 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 1.15.3 (2026-12-25)
+
+### Fixed
+
+- **_Put under a task…_ in the task panel,** not only in the batch actions: it makes a task a subtask of a new or an existing task. A subtask has _Change parent task…_ and _Take out of its task_.
+- A long title in the list of tasks to put under no longer cuts off the _Put here_ button.
+
+### Changed
+
+- **The task panel's buttons are in an _Actions_ menu:** My day, and putting under or taking out of a task. _Send to agent_ stays a button of its own, and so does My day: a round sun beside _Actions_, yellow while the task is on My day and grey otherwise. The sun in the task list is yellow too, not orange, and the robot there (_Send to agent_) is blue, a deep one in Liquid Glass's dark mode.
+- **The glow under text edited in place is light blue in dark mode,** not white: titles, names, checklist steps and notes' labels.
+- **The sun changes as soon as you click it,** without a spinner while the change is saved.
+- The title is as wide as the panel, with more room above and below it, _Actions_ sits at the right edge, and the status is as tall as the buttons beside it.
+
 ## 1.15.2 (2026-12-25)
 
 ### Fixed
