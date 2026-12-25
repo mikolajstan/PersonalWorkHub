@@ -104,8 +104,8 @@ interface TaskRowProps {
 
 /**
  * One task in a list, on two lines: the title, then where it belongs and when it's due. Clicking
- * it opens the task panel. A task with subtasks has an arrow that shows them under it. In a list
- * whose tasks can be selected (SelectableTasks) it starts with a checkbox.
+ * it anywhere but on a control opens the task panel. A task with subtasks has an arrow that shows
+ * them under it. In a list whose tasks can be selected (SelectableTasks) it starts with a checkbox.
  */
 export function TaskRow({
   task,
@@ -257,6 +257,21 @@ export function TaskRow({
     )),
   ].filter(Boolean);
 
+  // A second click on the open task closes its panel.
+  function toggleTask() {
+    if (openTaskId === task.id) closeTask();
+    else openTask(task.id, { backTo: openedFrom });
+  }
+
+  // The whole row opens the task, not only its text. Buttons, links and the checkbox keep their own
+  // click, and so does a menu or popover opened from the row: it's the row's child in React, but not
+  // on the page.
+  function clickRow(event: MouseEvent<HTMLDivElement>) {
+    const target = event.target as Element;
+    if (!event.currentTarget.contains(target) || target.closest("a, button, input, label")) return;
+    toggleTask();
+  }
+
   return (
     <div>
       <Box
@@ -265,6 +280,7 @@ export function TaskRow({
         data-task-row={task.id}
         {...drag?.props}
         ref={drag?.ref}
+        onClick={clickRow}
         className={classes.row}
         data-active={openTaskId === task.id || undefined}
         data-nested={nested || undefined}
@@ -310,10 +326,7 @@ export function TaskRow({
 
           <UnstyledButton
             data-task-title
-            // A second click on the open task closes its panel.
-            onClick={() =>
-              openTaskId === task.id ? closeTask() : openTask(task.id, { backTo: openedFrom })
-            }
+            onClick={toggleTask}
             style={{ flex: 1, minWidth: 0 }}
             pt={nested ? 0 : 2}
           >

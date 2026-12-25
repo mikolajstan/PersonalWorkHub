@@ -10,6 +10,12 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 1.15.2 (2026-12-25)
+
+### Fixed
+
+- **A click anywhere on a task's row opens it.** Only the title and the line under it did, so on a task with nothing but a title most of the row did nothing. The checkbox, the status, mark as done, the timer, My day, send to agent, the subtasks arrow and tags still do only their own thing.
+
 ## 1.15.1 (2026-12-25)
 
 ### Fixed
