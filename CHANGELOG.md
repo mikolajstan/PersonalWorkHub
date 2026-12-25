@@ -10,6 +10,12 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 1.15.1 (2026-12-25)
+
+### Fixed
+
+- **The dev server has its own log files.** `npm run dev` wrote to the same files as `npm start`, with nothing saying which line was about which data. It now writes `data/logs/workhub-dev-YYYY-MM-DD.log`, with `DEV` after the time on each line, and deletes only its own old files. Lines already written to the shared files stay there.
+
 ## 1.15.0 (2026-12-24)
 
 ### Added
