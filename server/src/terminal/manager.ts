@@ -54,6 +54,17 @@ export interface TerminalManagerOptions {
   mcpUrl: string;
 }
 
+interface Opening {
+  /** Who asked for it, to tell them when it's there. */
+  clients: Set<WebSocket>;
+  /** The tasks it was asked for with. */
+  taskIds: number[];
+  chatId: string | null;
+}
+
+/** The variable a new chat's typed prompt is given to the shell in. */
+const PROMPT_ENV = "WORKHUB_PROMPT";
+
 const HOST_SCRIPT = fileURLToPath(new URL("./host.ts", import.meta.url));
 
 export class TerminalManager {
@@ -61,11 +72,9 @@ export class TerminalManager {
   private connecting: Promise<net.Socket | null> | null = null;
   private readonly sessions = new Map<string, HostSession>();
   private readonly clients = new Set<WebSocket>();
-  /** Who asked for each terminal that is opening, to tell them when it's there. */
-  private readonly opening = new Map<string, WebSocket>();
+  /** The terminals asked for that aren't there yet, by their session id. */
+  private readonly opening = new Map<string, Opening>();
   private changedTimer: NodeJS.Timeout | undefined;
-  /** The task each terminal that opening was asked for with a task works on. */
-  private readonly forTask = new Map<string, number[]>();
   private tasks: AgentTaskSource | null = null;
   private mcpEnabled: () => boolean = () => false;
 
@@ -176,6 +185,7 @@ export class TerminalManager {
       folder,
       addDirs = [],
       model,
+      prompt,
       trust,
       taskId,
       newChat,
@@ -201,6 +211,18 @@ export class TerminalManager {
         return fail(`Task #${id} isn't marked "An agent can do this". Mark it first.`);
       }
       tasks.push(found);
+    }
+    // A chat that's still starting isn't known to the task yet, so asking again (a second page
+    // taking the same request, a double send) would start a second one: it waits for the first.
+    const starting = [...this.opening.values()].find(
+      (each) => each.taskIds.some((id) => ids.includes(id)) || (!!resume && each.chatId === resume),
+    );
+    if (starting) {
+      if (ids.every((id) => starting.taskIds.includes(id))) {
+        starting.clients.add(client);
+        return;
+      }
+      return fail("A chat for one of these tasks is still starting. Send them again in a moment.");
     }
     const task = batch ? null : (tasks[0] ?? null);
     if (batch) {
@@ -251,8 +273,6 @@ export class TerminalManager {
       if (problem) logWarn("terminal", problem);
     }
 
-    const host = await this.connect(true);
-    if (!host) return fail("The terminal couldn't start. The server log says why.");
     const options = this.startOptions({
       cols,
       rows,
@@ -260,6 +280,8 @@ export class TerminalManager {
       cwd: cwd.folder,
       addDirs: extra,
       ...(model ? { model } : {}),
+      // What you typed for a new chat; a task's chat gets its own first message.
+      ...(prompt && !resume && ids.length === 0 ? { prompt } : {}),
       ...(batch
         ? {
             first: (tools: boolean) =>
@@ -281,8 +303,19 @@ export class TerminalManager {
             }
           : {}),
     });
-    this.opening.set(options.sessionId, client);
-    if (ids.length > 0) this.forTask.set(options.sessionId, ids);
+    // Noted before anything is awaited, so a second request arriving meanwhile finds it.
+    this.opening.set(options.sessionId, {
+      clients: new Set([client]),
+      taskIds: ids,
+      chatId: options.chatId,
+    });
+    const host = await this.connect(true);
+    if (!host) {
+      return this.failOpening(
+        options.sessionId,
+        "The terminal couldn't start. The server log says why.",
+      );
+    }
     send(host, { type: "start", options });
   }
 
@@ -293,6 +326,7 @@ export class TerminalManager {
     cwd,
     addDirs,
     model,
+    prompt,
     first: firstMessage,
   }: {
     cols: number;
@@ -302,6 +336,8 @@ export class TerminalManager {
     addDirs: string[];
     /** The model a new chat starts with; a resumed chat keeps the one it was last run with. */
     model?: AgentModel;
+    /** What you typed for a new chat: claude gets it as its first message. */
+    prompt?: string;
     /** Tasks sent to an agent: what it is asked first, with the Work Hub tools or without. */
     first?: (tools: boolean) => string;
   }): StartOptions {
@@ -335,7 +371,15 @@ export class TerminalManager {
     // A task's first message is given to claude as it starts, as its first argument. It comes before
     // the options: --add-dir takes every word after it as a folder, the message included.
     const first = firstMessage?.(enabled && mcpFile !== null) ?? "";
-    const given = first && chatId ? ` ${shellArg(first, windows)}` : "";
+    // What you typed can have several lines and any character, which the shell's line editor would
+    // act on (Tab completes), so it goes in a variable and the command only names it. A message
+    // starting with "-" would be read as an option, hence the space.
+    const typedPrompt = chatId && prompt ? prompt.replace(/^-/, " -") : "";
+    const given = typedPrompt
+      ? ` "$${windows ? "env:" : ""}${PROMPT_ENV}"`
+      : first && chatId
+        ? ` ${shellArg(first, windows)}`
+        : "";
     const typed = !chatId
       ? command
       : resume
@@ -349,7 +393,7 @@ export class TerminalManager {
       args: windows ? ["-NoLogo"] : ["-l"],
       cwd,
       addDirs: chatId ? addDirs : [],
-      env: this.terminalEnv(),
+      env: { ...this.terminalEnv(), ...(typedPrompt ? { [PROMPT_ENV]: typedPrompt } : {}) },
       command: typed,
       cols,
       rows,
@@ -392,7 +436,8 @@ export class TerminalManager {
       case "started": {
         const session = this.withFolder(message.session);
         this.sessions.set(session.id, { ...session, output: "" });
-        const taskIds = this.forTask.get(session.id) ?? [];
+        const opening = this.opening.get(session.id);
+        const taskIds = opening?.taskIds ?? [];
         log(
           "terminal",
           `Opened in ${session.folder}${session.chatId ? `, claude chat ${session.chatId}` : ""}${taskIds.length === 0 ? "" : ` for ${taskIds.length === 1 ? "task" : "tasks"} ${taskIds.map((id) => `#${id}`).join(", ")}`}`,
@@ -404,9 +449,9 @@ export class TerminalManager {
         }
         this.broadcast({ type: "sessions", sessions: this.list() });
         this.broadcast({ type: "snapshot", sessionId: session.id, output: "" });
-        const client = this.opening.get(session.id);
         this.opening.delete(session.id);
-        if (client) this.tell(client, { type: "opened", sessionId: session.id });
+        for (const client of opening?.clients ?? [])
+          this.tell(client, { type: "opened", sessionId: session.id });
         return;
       }
       case "output": {
@@ -423,19 +468,22 @@ export class TerminalManager {
       }
       case "closed":
         this.sessions.delete(message.sessionId);
-        this.forTask.delete(message.sessionId);
         return this.broadcast({ type: "sessions", sessions: this.list() });
       case "error": {
         logWarn("terminal", message.message);
-        const client = message.sessionId ? this.opening.get(message.sessionId) : undefined;
-        if (message.sessionId) {
-          this.opening.delete(message.sessionId);
-          this.forTask.delete(message.sessionId);
+        if (message.sessionId && this.opening.has(message.sessionId)) {
+          return this.failOpening(message.sessionId, message.message);
         }
-        const error = { type: "error", message: message.message } as const;
-        return client ? this.tell(client, error) : this.broadcast(error);
+        return this.broadcast({ type: "error", message: message.message });
       }
     }
+  }
+
+  /** A terminal that was asked for won't open: tells those who asked, and lets them ask again. */
+  private failOpening(sessionId: string, message: string): void {
+    const clients = this.opening.get(sessionId)?.clients ?? [];
+    this.opening.delete(sessionId);
+    for (const client of clients) this.tell(client, { type: "error", message });
   }
 
   /** The connection to the host, once there is one. With `start`, starts the host if needed. */
@@ -520,6 +568,7 @@ export class TerminalManager {
   private hostGone(socket: net.Socket): void {
     if (this.host !== socket) return;
     this.host = null;
+    for (const id of this.opening.keys()) this.failOpening(id, "The terminals stopped.");
     if (this.sessions.size === 0) return;
     this.sessions.clear();
     this.broadcast({ type: "sessions", sessions: [] });

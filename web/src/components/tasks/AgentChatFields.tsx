@@ -1,7 +1,9 @@
-import { Checkbox, TagsInput, TextInput } from "@mantine/core";
+import { Autocomplete, Checkbox, TagsInput } from "@mantine/core";
 import type { AgentModel } from "@workhub/shared";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { useTerminalStatus } from "../../api/terminal";
 import { AgentModelSelect } from "../../terminal/AgentModelSelect";
+import { allWhenChosen, folderSuggestions } from "../../terminal/folders";
 import type { OpenOptions } from "../../terminal/useTerminals";
 
 /** Where a new chat starts, and with what. */
@@ -42,15 +44,19 @@ export function AgentChatFields({
   defaultFolder: string;
   folderHint: ReactNode;
 }) {
+  const usual = useTerminalStatus().data?.folder;
+  const [suggestions] = useState(() => (usual ? folderSuggestions(usual) : []));
   const change = (changes: Partial<AgentChat>) => onChange({ ...value, ...changes });
   return (
     <>
-      <TextInput
+      <Autocomplete
         label="Folder"
         description={folderHint}
         placeholder={defaultFolder}
         value={value.folder}
-        onChange={(event) => change({ folder: event.currentTarget.value })}
+        onChange={(folder) => change({ folder })}
+        data={suggestions}
+        filter={allWhenChosen(suggestions)}
         spellCheck={false}
         autoComplete="off"
       />
@@ -60,6 +66,7 @@ export function AgentChatFields({
         placeholder={value.addDirs.length ? undefined : "~/work/another-project"}
         value={value.addDirs}
         onChange={(addDirs) => change({ addDirs })}
+        data={suggestions.filter((item) => item !== value.folder.trim())}
         spellCheck={false}
         clearable
       />

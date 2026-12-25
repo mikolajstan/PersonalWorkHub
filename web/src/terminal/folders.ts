@@ -1,3 +1,5 @@
+import type { OptionsFilter } from "@mantine/core";
+
 // The folders terminals ran in, and the extra folders claude got, kept in this browser as
 // suggestions for the next new chat. Only folders a terminal really opened in are kept, as the
 // real paths the server found, so a typo or a relative path never turns up as a suggestion.
@@ -27,3 +29,19 @@ export function rememberFolders(folders: string[], except: string): void {
     // Not kept: the suggestions just won't have them next time.
   }
 }
+
+/** The folders to suggest: the terminal's usual one, then those used before. */
+export function folderSuggestions(usual: string): string[] {
+  return [...new Set([usual, ...loadFolders()])];
+}
+
+/** Filters by what you typed, but shows every folder while the field holds one of them. */
+export const allWhenChosen =
+  (folders: string[]): OptionsFilter =>
+  ({ options, search }) => {
+    const typed = search.trim().toLowerCase();
+    if (folders.some((folder) => folder.toLowerCase() === typed)) return options;
+    return options.filter(
+      (option) => "value" in option && option.value.toLowerCase().includes(typed),
+    );
+  };

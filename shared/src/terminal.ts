@@ -81,6 +81,9 @@ export interface TerminalSessionInfo {
 /** The most terminals open at once. */
 export const TERMINAL_MAX_SESSIONS = 8;
 
+/** The longest first message a new chat can be given, in characters. */
+export const TERMINAL_PROMPT_MAX = 20_000;
+
 /** Sizes the browser may ask for, in characters. */
 const cols = z.number().int().min(2).max(1000);
 const rows = z.number().int().min(2).max(500);
@@ -130,6 +133,8 @@ export const TerminalClientMessageSchema = z.discriminatedUnion("type", [
     addDirs: z.array(folderPath).max(20).optional(),
     /** The model a new claude chat starts with (`claude --model`). Without it, claude's default. */
     model: AgentModelSchema.optional(),
+    /** The first message of a new claude chat. Not used with `resume` or with tasks. */
+    prompt: z.string().trim().max(TERMINAL_PROMPT_MAX).optional(),
     /**
      * Mark the folder (and `addDirs`) as trusted in claude's own settings first, so claude
      * doesn't ask whether to trust it. Only for a claude chat.
