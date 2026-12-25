@@ -24,7 +24,7 @@ function shared<T>(values: (T | null)[]): T | null {
 }
 
 /**
- * Makes the selected tasks subtasks of one task: a new one, named here, or one that's there. Then
+ * Makes the given tasks (those selected in a list, or the one in the panel) subtasks of one task: a new one, named here, or one that's there. Then
  * that task's panel opens. Subtasks are one level deep, so a task with subtasks of its own can't go.
  */
 export function GroupTasksModal({
@@ -34,7 +34,8 @@ export function GroupTasksModal({
 }: {
   tasks: Task[];
   onClose: () => void;
-  onDone: () => void;
+  /** Called once they're under the task, e.g. to clear a selection. */
+  onDone?: () => void;
 }) {
   const [mode, setMode] = useState<"new" | "existing">("new");
   const [title, setTitle] = useState("");
@@ -48,14 +49,18 @@ export function GroupTasksModal({
   const parents = tasks.filter((task) => task.subtaskProgress.total > 0);
   const selected = new Set(tasks.map((task) => task.id));
   const candidates = (found.data?.items ?? []).filter(
-    (task) => task.parentId === null && !selected.has(task.id),
+    // Not the task they're all under already.
+    (task) =>
+      task.parentId === null &&
+      !selected.has(task.id) &&
+      task.id !== shared(tasks.map((child) => child.parentId)),
   );
   const pending = createTask.isPending || updateTasks.isPending;
 
   async function putUnder(parentId: number) {
     await updateTasks.mutateAsync(tasks.map((task) => ({ id: task.id, parentId })));
     onClose();
-    onDone();
+    onDone?.();
     openTask(parentId);
   }
 
@@ -74,9 +79,15 @@ export function GroupTasksModal({
       .catch(() => {}); // already shown as a notification
   }
 
-  const count = tasks.length === 1 ? "1 task" : `${tasks.length} tasks`;
+  const single = tasks.length === 1 ? tasks[0] : undefined;
+  const what = single ? `#${single.id}` : `${tasks.length} tasks`;
   return (
-    <Modal opened onClose={onClose} title={`Put ${count} under a task`} size={520}>
+    <Modal
+      opened
+      onClose={onClose}
+      title={single?.parentId ? `Change the parent task of ${what}` : `Put ${what} under a task`}
+      size={520}
+    >
       {parents.length > 0 ? (
         <Alert color="orange" variant="light">
           {parents.map((task) => taskLabel(task.id, task.title)).join(", ")}{" "}
@@ -99,7 +110,11 @@ export function GroupTasksModal({
               <Stack gap="md">
                 <TextInput
                   label="Parent task's title"
-                  description="It takes the client and project the tasks share. The tasks keep everything of their own."
+                  description={
+                    single
+                      ? "It takes this task's client and project. This task keeps everything of its own."
+                      : "It takes the client and project the tasks share. The tasks keep everything of their own."
+                  }
                   placeholder="Visual fixes"
                   value={title}
                   maxLength={500}
@@ -136,7 +151,7 @@ export function GroupTasksModal({
                 <Stack gap={4} mah={360} style={{ overflowY: "auto" }}>
                   {candidates.slice(0, 30).map((task) => (
                     <Group key={task.id} justify="space-between" wrap="nowrap" gap="sm">
-                      <div style={{ minWidth: 0 }}>
+                      <div style={{ flex: 1, minWidth: 0 }}>
                         <Text size="sm" fw={500} lineClamp={1}>
                           {taskLabel(task.id, task.title)}
                         </Text>
@@ -149,6 +164,8 @@ export function GroupTasksModal({
                       <Button
                         size="compact-sm"
                         variant="light"
+                        // A long title is cut short, never the button.
+                        style={{ flexShrink: 0 }}
                         disabled={pending}
                         onClick={() => void putUnder(task.id)}
                         aria-label={`Put under #${task.id}`}
