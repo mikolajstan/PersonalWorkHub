@@ -17,9 +17,11 @@
   margin-bottom: 10px;
 }
 
-/* A light glow shows on dark, not on white: there it's a shadow in the app's colour. */
+/* The glow's colour, for every field with this class. On dark it's a light blue, at rest and under
+   the pointer (the pale highlight would look plain white there); on white, the app's colour. */
 [data-mantine-color-scheme="dark"] .inline {
-  --inline-glow: rgb(255 255 255 / 0.52);
+  --inline-glow: rgb(77 171 247 / 0.7);
+  --workhub-highlight: rgb(77 171 247);
 }
 
 [data-mantine-color-scheme="light"] .inline {

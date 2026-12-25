@@ -174,3 +174,9 @@
 .tagLink:hover {
   text-decoration: underline;
 }
+
+/* In Liquid Glass's dark mode Mantine's blue for a subtle button is nearly white: the robot on a
+   row is a deep blue there, to stay visible on its light blue hover. */
+:global(:root[data-theme="glass"][data-mantine-color-scheme="dark"]) .robot {
+  color: #212db3;
+}

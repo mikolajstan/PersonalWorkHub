@@ -47,7 +47,7 @@ import { ClientProjectPicker } from "./ClientProjectPicker";
 import { DeleteTaskButton } from "./DeleteTaskButton";
 import { DueDateField } from "./DueDateField";
 import { ExpandAllButton } from "./ExpandAllButton";
-import { MyDayButton } from "./MyDayButton";
+import { TaskActions } from "./TaskActions";
 import { StatusMenu } from "./StatusMenu";
 import { TaskDates } from "./TaskDates";
 import { TaskHistory } from "./TaskHistory";
@@ -369,33 +369,39 @@ export function TaskHeader({ task }: { task: TaskDetail }) {
           )}
         </Text>
       </Group>
-      <EditableText
-        value={task.title}
-        onSave={(title) => updateTask.mutateAsync({ id: task.id, title })}
-        fontSize="var(--mantine-font-size-xl)"
-        aria-label="Task title"
-      />
-      <Group gap="xs">
-        <StatusMenu status={task.status} onChange={setStatus} />
-        <MyDayButton task={task} large />
-        {task.isStuck && (
-          <Badge color="red" variant="light" leftSection={<IconAlertTriangle size={12} />}>
-            Stuck since {formatDateTime(task.statusChangedAt)}
-          </Badge>
-        )}
-        <SendToAgentButton task={task} large />
-        {task.agentChat && (
-          <Anchor
-            component="button"
-            size="xs"
-            onClick={() =>
-              requestTerminal({ resume: task.agentChat!.chatId, folder: task.agentChat!.folder })
-            }
-          >
-            Open the agent's chat
-          </Anchor>
-        )}
-      </Group>
+      {/* The title and buttons reach the panel's right edge, under the close button: its 28px
+          and the 12px beside it. */}
+      <Stack gap={4} mr={-40}>
+        <EditableText
+          value={task.title}
+          onSave={(title) => updateTask.mutateAsync({ id: task.id, title })}
+          fontSize="var(--mantine-font-size-xl)"
+          aria-label="Task title"
+          // Room for the close button above, and for the buttons below.
+          styles={{ wrapper: { marginTop: 10, marginBottom: 15 } }}
+        />
+        <Group gap="xs">
+          <StatusMenu status={task.status} onChange={setStatus} large />
+          {task.isStuck && (
+            <Badge color="red" variant="light" leftSection={<IconAlertTriangle size={12} />}>
+              Stuck since {formatDateTime(task.statusChangedAt)}
+            </Badge>
+          )}
+          <SendToAgentButton task={task} large />
+          {task.agentChat && (
+            <Anchor
+              component="button"
+              size="xs"
+              onClick={() =>
+                requestTerminal({ resume: task.agentChat!.chatId, folder: task.agentChat!.folder })
+              }
+            >
+              Open the agent's chat
+            </Anchor>
+          )}
+          <TaskActions task={task} />
+        </Group>
+      </Stack>
       {dialog}
     </Stack>
   );

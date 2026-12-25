@@ -8,9 +8,12 @@ import { colorCss } from "../../lib/colors";
 export function StatusMenu({
   status,
   onChange,
+  large = false,
 }: {
   status: TaskStatus;
   onChange: (status: TaskStatus) => void;
+  /** As tall as the buttons beside it, in the task panel. */
+  large?: boolean;
 }) {
   const statuses = useStatuses();
   return (
@@ -24,6 +27,7 @@ export function StatusMenu({
           variant="light"
           rightSection={<IconChevronDown size={12} />}
           style={{ cursor: "pointer" }}
+          h={large ? 30 : undefined}
         >
           {statuses.label(status)}
         </Badge>
