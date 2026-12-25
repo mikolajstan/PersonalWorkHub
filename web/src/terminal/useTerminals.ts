@@ -28,6 +28,8 @@ export interface OpenOptions {
   folder?: string;
   addDirs?: string[];
   model?: AgentModel;
+  /** The first message of a new claude chat. */
+  prompt?: string;
   /** Trust the folder in claude's settings, so claude doesn't ask. */
   trust?: boolean;
   taskId?: number;
@@ -140,6 +142,7 @@ export function useTerminals(container: HTMLDivElement | null, { visible }: { vi
       folder,
       addDirs,
       model,
+      prompt,
       trust,
       taskId,
       newChat,
@@ -155,6 +158,7 @@ export function useTerminals(container: HTMLDivElement | null, { visible }: { vi
         ...(folder ? { folder } : {}),
         ...(addDirs?.length ? { addDirs } : {}),
         ...(model ? { model } : {}),
+        ...(prompt ? { prompt } : {}),
         ...(trust ? { trust } : {}),
         ...(taskId ? { taskId, ...(newChat ? { newChat } : {}), ...(plan ? { plan } : {}) } : {}),
         ...(tasks ? { tasks, ...(sharedInstructions ? { sharedInstructions } : {}) } : {}),

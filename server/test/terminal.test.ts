@@ -553,6 +553,69 @@ describe.skipIf(process.platform === "win32")("terminals over the WebSocket", ()
     });
   }, 30_000);
 
+  it("gives a new chat what you typed, with its lines and quotes as they are", async () => {
+    vi.stubEnv("WORKHUB_TERMINAL_IDLE_MS", "1500");
+    cleanups.push(() => void vi.unstubAllEnvs());
+    const dir = tempDir();
+    const config = loadConfig({ DATABASE_PATH: ":memory:", TERMINAL_COMMAND: fakeClaude(dir) });
+    const server = await startServer(dir, config);
+    cleanups.push(server.stop);
+    const page = await connect(server.port);
+    cleanups.push(() => void page.ws.close());
+
+    const prompt = `- fix "this"\n\tand it's $HOME \`too\`!`;
+    page.ws.send(JSON.stringify({ type: "open", cols: 300, rows: 24, prompt }));
+    const { sessionId } = await page.waitFor(
+      (m): m is Extract<TerminalServerMessage, { type: "opened" }> => m.type === "opened",
+    );
+    // A space in front, so claude doesn't take it for an option.
+    await vi.waitFor(
+      () =>
+        expect(output(page.messages, sessionId)).toContain(
+          ` - fix "this"\r\n\tand it's $HOME \`too\`! --mcp-config`,
+        ),
+      { timeout: 10_000 },
+    );
+    page.ws.send(JSON.stringify({ type: "close", sessionId }));
+    await vi.waitFor(() => expect(server.terminal.status(true).running).toBe(0), {
+      timeout: 5_000,
+    });
+  }, 30_000);
+
+  it("starts one chat when two pages send the same task at once", async () => {
+    vi.stubEnv("WORKHUB_TERMINAL_IDLE_MS", "1500");
+    cleanups.push(() => void vi.unstubAllEnvs());
+    const dir = tempDir();
+    const config = loadConfig({ DATABASE_PATH: ":memory:", TERMINAL_COMMAND: fakeClaude(dir) });
+    const server = await startServer(dir, config);
+    cleanups.push(server.stop);
+    const pages = [await connect(server.port), await connect(server.port)];
+    for (const page of pages) cleanups.push(() => void page.ws.close());
+    const api = request(server.app);
+    const task = (await api.post("/api/tasks").send({ title: "Once", agentAllowed: true })).body;
+
+    for (const page of pages)
+      page.ws.send(JSON.stringify({ type: "open", cols: 80, rows: 24, taskId: task.id }));
+    const opened = await Promise.all(
+      pages.map((page) =>
+        page.waitFor(
+          (m): m is Extract<TerminalServerMessage, { type: "opened" }> => m.type === "opened",
+        ),
+      ),
+    );
+    expect(opened[0]!.sessionId).toBe(opened[1]!.sessionId);
+    expect(server.terminal.status(true).running).toBeLessThanOrEqual(1);
+    const listed = pages[0]!.messages.findLast((m) => m.type === "sessions") as Extract<
+      TerminalServerMessage,
+      { type: "sessions" }
+    >;
+    expect(listed.sessions).toHaveLength(1);
+    pages[0]!.ws.send(JSON.stringify({ type: "close", sessionId: opened[0]!.sessionId }));
+    await vi.waitFor(() => expect(server.terminal.status(true).running).toBe(0), {
+      timeout: 5_000,
+    });
+  }, 30_000);
+
   it("sends a task to an agent: its folder, its prompt, and the chat it resumes", async () => {
     vi.stubEnv("WORKHUB_TERMINAL_IDLE_MS", "1500");
     cleanups.push(() => void vi.unstubAllEnvs());

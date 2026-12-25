@@ -26,9 +26,17 @@ export function TerminalPage() {
   }, []);
 
   useEffect(() => {
+    // Tells this window from another one on the same page, so only one takes a request.
+    const pageId = crypto.randomUUID();
     const current = popoutChannel((message) => {
       if (message.type === "ask") current.post({ type: "open", running: running.current });
-      if (message.type === "request") setRequest(message.request);
+      if (message.type === "offer") {
+        current.post({ type: "ready", offerId: message.offerId, pageId });
+      }
+      if (message.type === "request" && message.pageId === pageId) {
+        setRequest(message.request);
+        window.focus(); // Where the browser allows it.
+      }
     });
     channel.current = current;
     current.post({ type: "open", running: running.current });
