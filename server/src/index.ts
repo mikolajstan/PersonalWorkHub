@@ -14,7 +14,7 @@ loadEnvFile();
 const config = loadConfig();
 // The log files start first, so the database's messages are in them too. How many days of files
 // to keep is a setting in the database, so old files are only cleared once it's open.
-if (config.logDir) startLogFiles(config.logDir);
+if (config.logDir) startLogFiles(config.logDir, null, config.database);
 // The first time npm run dev starts, the dev database begins as a copy of the live one.
 const copiedLive =
   config.database === "dev" &&

@@ -3,6 +3,7 @@ import { createWriteStream, mkdirSync, readdirSync, rmSync, type WriteStream } f
 import path from "node:path";
 import { inspect, styleText } from "node:util";
 import type { LogLevel } from "@workhub/shared";
+import type { DatabaseName } from "../config";
 import { addDays, localDate } from "./time";
 
 /*
@@ -14,7 +15,8 @@ import { addDays, localDate } from "./time";
  *   [2026-12-10 21:30:15] DEBUG Request  GET /api/health 200 (0.3 ms, 52 B, the app)
  *
  * Entries go to the terminal (in colour when it shows colour) and, once startLogFiles has run,
- * to one file per day. Debug entries only show while the log's level is "debug": LOG_LEVEL in
+ * to one file per day. The dev database has files of its own, and each line in them says DEV
+ * after the time, so they're never taken for the live ones. Debug entries only show while the log's level is "debug": LOG_LEVEL in
  * .env sets it when the server starts, and the switch in Settings changes it while it runs.
  */
 
@@ -149,7 +151,7 @@ function write(entryLevel: EntryLevel, kind: LogKind, message: string, error?: u
       ? `${styleText("dim", stamp)} ${styleText(COLORS[entryLevel], label)} ${styleText("bold", kindLabel)} ${message}${detail}`
       : `${stamp} ${label} ${kindLabel} ${message}${detail}`,
   );
-  files?.write(now, `${stamp} ${label} ${kindLabel} ${message}${detail}\n`);
+  files?.write(now, stamp, `${label} ${kindLabel} ${message}${detail}`);
 }
 
 /**
@@ -163,13 +165,18 @@ function colorWanted(): boolean {
 }
 
 /**
- * Also writes the log to files in `dir`, one per day (workhub-2026-12-10.log), and deletes the
- * ones older than `keepDays` days, today included. Called once when the server starts. Without
+ * Also writes the log to files in `dir`, one per day (workhub-2026-12-10.log, or
+ * workhub-dev-2026-12-10.log for the dev database), and deletes this database's files older
+ * than `keepDays` days, today included. Called once when the server starts. Without
  * `keepDays`, no file is deleted until setLogRetentionDays says how many to keep (the number is
  * a setting in the database, which opens after the log).
  */
-export function startLogFiles(dir: string, keepDays: number | null = null): void {
-  files = new DailyLogFiles(dir, keepDays);
+export function startLogFiles(
+  dir: string,
+  keepDays: number | null = null,
+  database: DatabaseName = "live",
+): void {
+  files = new DailyLogFiles(dir, keepDays, database);
 }
 
 /** Changes how many days of log files are kept, and deletes the older ones right away. */
@@ -184,9 +191,10 @@ export function stopLogFiles(): Promise<void> {
   return current ? current.close() : Promise.resolve();
 }
 
-/** The name of a day's log file, and the pattern that finds them again. */
-const fileName = (date: string) => `workhub-${date}.log`;
-const FILE_PATTERN = /^workhub-(\d{4}-\d{2}-\d{2})\.log$/;
+/** What a day's log file is called before its date, for each database. */
+const FILE_PREFIXES: Record<DatabaseName, string> = { live: "workhub-", dev: "workhub-dev-" };
+/** What follows the prefix. Only the whole rest matches, so live never takes a dev file. */
+const FILE_DATE = /^(\d{4}-\d{2}-\d{2})\.log$/;
 
 class DailyLogFiles {
   private date: string | null = null;
@@ -195,6 +203,7 @@ class DailyLogFiles {
   constructor(
     private readonly dir: string,
     private keepDays: number | null,
+    private readonly database: DatabaseName,
   ) {
     mkdirSync(dir, { recursive: true });
   }
@@ -204,13 +213,16 @@ class DailyLogFiles {
     this.removeOld(localDate());
   }
 
-  write(now: Date, text: string): void {
+  write(now: Date, stamp: string, entry: string): void {
     const date = localDate(now);
     // A new day (or the first entry): switch to that day's file, and clear out old ones.
     if (date !== this.date) {
       this.stream?.end();
       this.date = date;
-      this.stream = createWriteStream(path.join(this.dir, fileName(date)), { flags: "a" });
+      this.stream = createWriteStream(
+        path.join(this.dir, `${FILE_PREFIXES[this.database]}${date}.log`),
+        { flags: "a" },
+      );
       this.stream.on("error", (error) => {
         // Stop trying, and say so in the terminal only (writing it to the file would loop).
         files = null;
@@ -218,14 +230,17 @@ class DailyLogFiles {
       });
       this.removeOld(date);
     }
-    this.stream!.write(text);
+    const mark = this.database === "dev" ? " DEV" : "";
+    this.stream!.write(`${stamp}${mark} ${entry}\n`);
   }
 
   private removeOld(today: string): void {
     if (this.keepDays === null) return;
     const oldestKept = addDays(today, -(this.keepDays - 1));
+    const prefix = FILE_PREFIXES[this.database];
     for (const name of readdirSync(this.dir)) {
-      const date = FILE_PATTERN.exec(name)?.[1];
+      if (!name.startsWith(prefix)) continue;
+      const date = FILE_DATE.exec(name.slice(prefix.length))?.[1];
       if (date && date < oldestKept) rmSync(path.join(this.dir, name), { force: true });
     }
   }
