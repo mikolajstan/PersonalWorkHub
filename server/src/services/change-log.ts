@@ -1,9 +1,11 @@
+import type { Project } from "@workhub/shared";
 import { logChange, type LogKind } from "../lib/log";
 
 /*
  * Changes to everything other than tasks, in words, for the server log. (A task's changes are
- * written from its history, services/task-events.ts.) The routes call these once a change is
- * saved, so a refused change writes nothing here: the request log says why it was refused.
+ * written from its history, services/task-events.ts.) The routes and the agents' tools (src/mcp)
+ * call these once a change is saved, so a refused change writes nothing here: the request log says
+ * why it was refused.
  *
  *   Client   #3 "Acme": Added
  *   Client   #3 "Acme": Name changed from "Acme Inc" to "Acme"; Guidelines changed
@@ -95,4 +97,16 @@ export function formatValue(value: unknown): string {
 /** A name in quotes, cut after 60 characters so a long one doesn't flood the line. */
 function quote(text: string): string {
   return `"${text.length > 60 ? `${text.slice(0, 59)}…` : text}"`;
+}
+
+// Projects are changed by both the routes and the agents' tools, so what's logged is kept here.
+
+const PROJECT_FIELDS: LoggedField<Project>[] = [{ key: "name", label: "Name" }, ...PASSPORT_FIELDS];
+
+export function logProjectAdded(project: Project): void {
+  logChangeOf("project", named(project.id, project.name), "Added");
+}
+
+export function logProjectUpdate(before: Project, after: Project): void {
+  logUpdate("project", named(after.id, after.name), before, after, PROJECT_FIELDS);
 }

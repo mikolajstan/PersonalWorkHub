@@ -657,8 +657,9 @@ describe.skipIf(process.platform === "win32")("terminals over the WebSocket", ()
     await api.patch(`/api/tasks/${task.id}`).send({ agentAllowed: true }).expect(200);
 
     // The client's work folder is where it starts, with the prompt as claude's first argument.
-    // Extra folders and a model come after the prompt: --add-dir would take it as a folder.
-    open({ taskId: task.id, addDirs: [projectFolder], model: "sonnet" });
+    // Extra folders, a model and an effort come after the prompt: --add-dir would take it as a
+    // folder.
+    open({ taskId: task.id, addDirs: [projectFolder], model: "sonnet", effort: "xhigh" });
     const first = await page.waitFor(
       (m): m is Extract<TerminalServerMessage, { type: "opened" }> => m.type === "opened",
     );
@@ -668,7 +669,7 @@ describe.skipIf(process.platform === "win32")("terminals over the WebSocket", ()
         expect(text).toContain(`in:${clientFolder}`);
         expect(text).toMatch(/args:--session-id [\w-]+ Work on Work Hub task #\d+\./);
         expect(text).toContain(
-          `--add-dir ${projectFolder} --model sonnet --mcp-config ${config.terminal.mcpConfigPath}\r\n`,
+          `--add-dir ${projectFolder} --model sonnet --effort xhigh --mcp-config ${config.terminal.mcpConfigPath}\r\n`,
         );
         expect(text).toContain('"Starting prompt" or "Initial prompt"');
         expect(text).toContain("get_task");
@@ -676,7 +677,11 @@ describe.skipIf(process.platform === "win32")("terminals over the WebSocket", ()
       { timeout: 10_000 },
     );
     const chatId = (await api.get(`/api/tasks/${task.id}`)).body.agentChat;
-    expect(chatId).toMatchObject({ chatId: expect.any(String), folder: clientFolder });
+    expect(chatId).toMatchObject({
+      chatId: expect.any(String),
+      folder: clientFolder,
+      effort: "xhigh",
+    });
 
     // The chat is open still: sending again switches to it, and says so.
     open({ taskId: task.id });
@@ -700,12 +705,31 @@ describe.skipIf(process.platform === "win32")("terminals over the WebSocket", ()
         expect(text).toContain(`in:${clientFolder}`);
         expect(text).toContain(`args:--resume ${chatId.chatId} Continue working on Work Hub task`);
         expect(text).toContain("If that changed since you last read it");
-        // A resumed chat gets the MCP server too.
-        expect(text).toContain(`--mcp-config ${config.terminal.mcpConfigPath}\r\n`);
+        // A resumed chat gets the effort it was started with, and the MCP server too.
+        expect(text).toContain(`--effort xhigh --mcp-config ${config.terminal.mcpConfigPath}\r\n`);
       },
       { timeout: 10_000 },
     );
     page.ws.send(JSON.stringify({ type: "close", sessionId: second.sessionId }));
+    await vi.waitFor(() => expect(server.terminal.status(true).running).toBe(0), {
+      timeout: 5_000,
+    });
+
+    // Opened as a chat, not by sending the task (Open the agent's chat, or the terminal's own
+    // list), it's resumed at that effort too.
+    page.messages.length = 0;
+    open({ resume: chatId.chatId, folder: clientFolder });
+    const asChat = await page.waitFor(
+      (m): m is Extract<TerminalServerMessage, { type: "opened" }> => m.type === "opened",
+    );
+    await vi.waitFor(
+      () =>
+        expect(output(page.messages, asChat.sessionId)).toContain(
+          `args:--resume ${chatId.chatId} --effort xhigh --mcp-config`,
+        ),
+      { timeout: 10_000 },
+    );
+    page.ws.send(JSON.stringify({ type: "close", sessionId: asChat.sessionId }));
     await vi.waitFor(() => expect(server.terminal.status(true).running).toBe(0), {
       timeout: 5_000,
     });
@@ -725,6 +749,8 @@ describe.skipIf(process.platform === "win32")("terminals over the WebSocket", ()
         // Sent with plan: the agent is told to plan first, not to do what the note says.
         expect(text).toContain("this time I want your plan first");
         expect(text).toContain("work-hub-task skill");
+        // Another chat than the one with the effort, so it runs at claude's own.
+        expect(text).not.toContain("--effort");
         expect(text).not.toContain("--mcp-config");
         expect(text).not.toContain("--strict-mcp-config");
       },

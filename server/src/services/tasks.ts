@@ -480,29 +480,38 @@ const keepUpdatedAt = { updatedAt: sql`${tasks.updatedAt}` };
  * (their order in its panel, and under it in a list). Tasks that weren't sent keep theirs, so a
  * list that shows only some tasks (one client's) doesn't move the others.
  *
+ * With `after`, they go right after that task instead, and every sibling below it moves down by as
+ * many places as they need, which keeps the others in their order.
+ *
  * Top-level tasks start at position 0, and a new one gets 0 (the top of its place, as the newest);
  * a new subtask goes after its siblings. Shared positions can't be handed out in an order, so the
- * first time one of these tasks shares its position, all its siblings (all top-level tasks, or the
- * parent's subtasks) are numbered 1, 2, 3… in the order they're listed in now, which moves nothing.
- * Not recorded in the history, like other reordering.
+ * first time one of these tasks (or `after`) shares its position, all its siblings (all top-level
+ * tasks, or the parent's subtasks) are numbered 1, 2, 3… in the order they're listed in now, which
+ * moves nothing. Not recorded in the history, like other reordering.
  */
-export function orderTasks(db: Db, { ids }: TaskOrder): void {
+export function orderTasks(db: Db, { ids, after = null }: TaskOrder): void {
+  if (after !== null && ids.includes(after)) {
+    badRequest("after_itself", `Task ${after} can't go after itself: leave it out of ids.`);
+  }
   db.transaction((tx) => {
+    // The tasks whose positions the new ones come from.
+    const from = after === null ? ids : [after];
     const positionsOf = () =>
       new Map(
         tx
           .select({ id: tasks.id, position: tasks.position })
           .from(tasks)
-          .where(inArray(tasks.id, ids))
+          .where(inArray(tasks.id, from))
           .all()
           .map((row) => [row.id, row.position]),
       );
+    const sent = after === null ? ids : [...ids, after];
     const rows = tx
       .select({ id: tasks.id, parentId: tasks.parentId })
       .from(tasks)
-      .where(inArray(tasks.id, ids))
+      .where(inArray(tasks.id, sent))
       .all();
-    const missing = ids.find((id) => !rows.some((row) => row.id === id));
+    const missing = sent.find((id) => !rows.some((row) => row.id === id));
     if (missing !== undefined) notFound("task", missing);
     const parentId = rows[0]!.parentId;
     if (rows.some((row) => row.parentId !== parentId)) {
@@ -522,7 +531,7 @@ export function orderTasks(db: Db, { ids }: TaskOrder): void {
       .where(and(siblings, inArray(tasks.position, [...positions.values()])))
       .get()!.count;
     // Shared among these tasks, or with others.
-    if (new Set(positions.values()).size < ids.length || shared > ids.length) {
+    if (new Set(positions.values()).size < from.length || shared > from.length) {
       const all = tx
         .select({ id: tasks.id })
         .from(tasks)
@@ -539,7 +548,15 @@ export function orderTasks(db: Db, { ids }: TaskOrder): void {
       positions = positionsOf();
     }
 
-    const free = [...positions.values()].sort((a, b) => a - b);
+    let free = [...positions.values()].sort((a, b) => a - b);
+    if (after !== null) {
+      const place = positions.get(after)!;
+      tx.update(tasks)
+        .set({ position: sql`${tasks.position} + ${ids.length}`, ...keepUpdatedAt })
+        .where(and(siblings, gt(tasks.position, place)))
+        .run();
+      free = ids.map((_, index) => place + 1 + index);
+    }
     ids.forEach((id, index) =>
       tx
         .update(tasks)
@@ -548,6 +565,26 @@ export function orderTasks(db: Db, { ids }: TaskOrder): void {
         .run(),
     );
   });
+}
+
+/**
+ * These siblings in the order they're listed in. It's the order they were given (orderTasks) only
+ * among tasks with the same priority and due date: those come first.
+ */
+export function listedOrder(db: DbOrTx, ids: number[]): number[] {
+  const isTopLevel = db
+    .select({ parentId: tasks.parentId })
+    .from(tasks)
+    .where(inArray(tasks.id, ids))
+    .all()
+    .every((task) => task.parentId === null);
+  return db
+    .select({ id: tasks.id })
+    .from(tasks)
+    .where(inArray(tasks.id, ids))
+    .orderBy(...(isTopLevel ? SORTS.smart : SORTS.position))
+    .all()
+    .map((task) => task.id);
 }
 
 /** One task with everything the task panel shows: checklist, subtasks and history. */

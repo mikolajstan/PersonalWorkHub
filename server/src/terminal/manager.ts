@@ -6,6 +6,7 @@ import net from "node:net";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
+  type AgentEffort,
   type AgentModel,
   TERMINAL_MAX_SESSIONS,
   TerminalClientMessageSchema,
@@ -41,7 +42,12 @@ export interface AgentTaskSource {
   /** The task, or null when there is none. */
   find(taskId: number): AgentTask | null;
   /** Keeps the claude chat the task was sent to, so sending it again resumes it. */
-  remember(taskId: number, chatId: string, folder: string): void;
+  remember(
+    taskId: number,
+    chat: { chatId: string; folder: string; effort: AgentEffort | null },
+  ): void;
+  /** The effort a task's chat was started with, or null: claude's default, or no task's chat. */
+  effortOf(chatId: string): AgentEffort | null;
 }
 
 export interface TerminalManagerOptions {
@@ -60,6 +66,8 @@ interface Opening {
   /** The tasks it was asked for with. */
   taskIds: number[];
   chatId: string | null;
+  /** The effort it runs at; null: claude's default. */
+  effort: AgentEffort | null;
 }
 
 /** The variable a new chat's typed prompt is given to the shell in. */
@@ -185,6 +193,7 @@ export class TerminalManager {
       folder,
       addDirs = [],
       model,
+      effort,
       prompt,
       trust,
       taskId,
@@ -273,6 +282,9 @@ export class TerminalManager {
       if (problem) logWarn("terminal", problem);
     }
 
+    // claude forgets a chat's effort when it ends, so a task's chat is resumed at the one it was
+    // started with, wherever in the app it's resumed from.
+    const chatEffort = (resume ? this.tasks?.effortOf(resume) : effort) ?? null;
     const options = this.startOptions({
       cols,
       rows,
@@ -280,6 +292,7 @@ export class TerminalManager {
       cwd: cwd.folder,
       addDirs: extra,
       ...(model ? { model } : {}),
+      ...(chatEffort ? { effort: chatEffort } : {}),
       // What you typed for a new chat; a task's chat gets its own first message.
       ...(prompt && !resume && ids.length === 0 ? { prompt } : {}),
       ...(batch
@@ -308,6 +321,7 @@ export class TerminalManager {
       clients: new Set([client]),
       taskIds: ids,
       chatId: options.chatId,
+      effort: chatEffort,
     });
     const host = await this.connect(true);
     if (!host) {
@@ -326,6 +340,7 @@ export class TerminalManager {
     cwd,
     addDirs,
     model,
+    effort,
     prompt,
     first: firstMessage,
   }: {
@@ -336,6 +351,8 @@ export class TerminalManager {
     addDirs: string[];
     /** The model a new chat starts with; a resumed chat keeps the one it was last run with. */
     model?: AgentModel;
+    /** How much claude thinks, for a new chat and a resumed one. */
+    effort?: AgentEffort;
     /** What you typed for a new chat: claude gets it as its first message. */
     prompt?: string;
     /** Tasks sent to an agent: what it is asked first, with the Work Hub tools or without. */
@@ -348,7 +365,8 @@ export class TerminalManager {
     const chatId = this.runsClaude ? (resume ?? randomUUID()) : null;
     const extra =
       addDirs.map((dir) => ` --add-dir ${shellArg(dir, windows)}`).join("") +
-      (model ? ` --model ${model}` : "");
+      (model ? ` --model ${model}` : "") +
+      (effort ? ` --effort ${effort}` : "");
     // The chat gets the app's MCP server, a new chat and a resumed one alike. --mcp-config, like
     // --add-dir, takes every word after it, so it goes last: nothing but another option may follow.
     // A server given this way wins over one of the same name in your own claude settings (checked
@@ -444,7 +462,9 @@ export class TerminalManager {
         );
         // The task keeps its chat, so sending it again resumes it; the open pages show it.
         if (taskIds.length > 0 && session.chatId) {
-          for (const id of taskIds) this.tasks?.remember(id, session.chatId, session.folder);
+          const { chatId, folder } = session;
+          const effort = opening?.effort ?? null;
+          for (const id of taskIds) this.tasks?.remember(id, { chatId, folder, effort });
           this.dataChanged();
         }
         this.broadcast({ type: "sessions", sessions: this.list() });

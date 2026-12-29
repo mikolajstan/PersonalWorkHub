@@ -30,7 +30,7 @@ import { taskStatusRoutes } from "./routes/task-statuses";
 import { tagRoutes } from "./routes/tags";
 import { taskRoutes } from "./routes/tasks";
 import { terminalRoutes } from "./routes/terminal";
-import { getAgentTask, rememberAgentChat } from "./services/agent-chats";
+import { getAgentTask, getChatEffort, rememberAgentChat } from "./services/agent-chats";
 import { getSettings } from "./services/settings";
 import { TerminalManager } from "./terminal/manager";
 
@@ -94,7 +94,8 @@ export function createApp({
   // Send to agent: the terminal finds the task, and keeps the chat it was sent to, in the database.
   terminal.setTaskSource({
     find: (taskId) => getAgentTask(db, taskId),
-    remember: (taskId, chatId, folder) => rememberAgentChat(db, taskId, chatId, folder),
+    remember: (taskId, chat) => rememberAgentChat(db, taskId, chat),
+    effortOf: (chatId) => getChatEffort(db, chatId),
   });
   // Whether the MCP server is on, for the chats in the terminal (see terminal/manager.ts).
   terminal.setMcpEnabled(() => getSettings(db).mcpEnabled);
