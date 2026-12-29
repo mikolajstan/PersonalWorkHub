@@ -1,7 +1,7 @@
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { addDays, localDate } from "../src/lib/time";
-import { getAgentTask, rememberAgentChat } from "../src/services/agent-chats";
+import { getAgentTask, getChatEffort, rememberAgentChat } from "../src/services/agent-chats";
 import { createTestApp } from "./helpers";
 
 let test: ReturnType<typeof createTestApp>;
@@ -730,18 +730,23 @@ describe("sending a task to an agent", () => {
     expect(getAgentTask(test.db, 9999)).toBeNull();
 
     // A task has one chat: sending it again keeps it, and a new chat replaces it.
-    rememberAgentChat(test.db, task.id, "chat-1", "/work/shop");
+    const chat = { chatId: "chat-1", folder: "/work/shop", effort: "xhigh" } as const;
+    rememberAgentChat(test.db, task.id, chat);
     const first = (await api().get(`/api/tasks/${task.id}`)).body.agentChat;
-    expect(first).toMatchObject({ chatId: "chat-1", folder: "/work/shop" });
-    rememberAgentChat(test.db, task.id, "chat-1", "/work/shop");
+    expect(first).toMatchObject(chat);
+    expect(getChatEffort(test.db, "chat-1")).toBe("xhigh");
+    rememberAgentChat(test.db, task.id, chat);
     expect((await api().get(`/api/tasks/${task.id}`)).body.agentChat.startedAt).toBe(
       first.startedAt,
     );
-    rememberAgentChat(test.db, task.id, "chat-2", "/work/other");
+    rememberAgentChat(test.db, task.id, { chatId: "chat-2", folder: "/work/other" });
     expect((await api().get(`/api/tasks/${task.id}`)).body.agentChat).toMatchObject({
       chatId: "chat-2",
       folder: "/work/other",
+      effort: null,
     });
+    expect(getChatEffort(test.db, "chat-2")).toBeNull();
+    expect(getChatEffort(test.db, "chat-1")).toBeNull(); // no longer a task's chat
   });
 });
 
@@ -776,7 +781,7 @@ describe("deleting a task permanently (#76)", () => {
 
   it("takes the chat it was sent to with it", async () => {
     const task = await createTask({ title: "Sent to an agent" });
-    rememberAgentChat(test.db, task.id, "chat-1", "/work");
+    rememberAgentChat(test.db, task.id, { chatId: "chat-1", folder: "/work" });
     await setStatus(task.id, "cancelled");
     await api().delete(`/api/tasks/${task.id}/permanently`).expect(204);
     expect(test.sqlite.prepare("select count(*) as n from agent_chats").get()).toEqual({ n: 0 });
@@ -800,7 +805,8 @@ describe("reordering tasks", () => {
     (await api().get(`/api/tasks${query}`).expect(200)).body.items.map(
       (task: { title: string }) => task.title,
     );
-  const order = (ids: number[]) => api().post("/api/tasks/order").send({ ids });
+  const order = (ids: number[], after?: number | null) =>
+    api().post("/api/tasks/order").send({ ids, after });
 
   it("puts tasks with the same priority and due date in the order given", async () => {
     const a = await createTask({ title: "A" });
@@ -893,6 +899,45 @@ describe("reordering tasks", () => {
     expect(await titles()).toEqual(["Parent"]);
   });
 
+  it("puts tasks right after another one, and keeps the others in their order", async () => {
+    // Added last step first, so they're listed as 1, 2, 3: a new task goes to the top.
+    const steps: Record<string, number> = {};
+    for (const title of ["3", "2", "1"]) steps[title] = (await createTask({ title })).id;
+    expect(await titles()).toEqual(["1", "2", "3"]);
+
+    // Two new steps in the middle, while every task still shares its position with the others.
+    const b = await createTask({ title: "1b" });
+    const a = await createTask({ title: "1a" });
+    await order([a.id, b.id], steps["1"]).expect(204);
+    expect(await titles()).toEqual(["1", "1a", "1b", "2", "3"]);
+
+    // One that's below moves up, one that's above moves down, and one can go last.
+    await order([steps["3"]!], steps["1"]).expect(204);
+    expect(await titles()).toEqual(["1", "3", "1a", "1b", "2"]);
+    await order([steps["1"]!, a.id], b.id).expect(204);
+    expect(await titles()).toEqual(["3", "1b", "1", "1a", "2"]);
+    await order([steps["3"]!], steps["2"]).expect(204);
+    expect(await titles()).toEqual(["1b", "1", "1a", "2", "3"]);
+
+    // null is the same as leaving it out: they share out the places they have.
+    await order([steps["3"]!, b.id], null).expect(204);
+    expect(await titles()).toEqual(["3", "1", "1a", "2", "1b"]);
+  });
+
+  it("puts subtasks after another one without moving any other task's", async () => {
+    const parent = await createTask({ title: "Parent" });
+    const another = await createTask({ title: "Another" });
+    const subtasks: Record<string, number> = {};
+    for (const title of ["A", "B", "C"]) {
+      subtasks[title] = (await createTask({ title, parentId: parent.id })).id;
+      await createTask({ title: `Other ${title}`, parentId: another.id });
+    }
+    const listOf = (id: number) => titles(`?parentId=${id}&sort=position`);
+    await order([subtasks["C"]!], subtasks["A"]).expect(204);
+    expect(await listOf(parent.id)).toEqual(["A", "C", "B"]);
+    expect(await listOf(another.id)).toEqual(["Other A", "Other B", "Other C"]);
+  });
+
   it("refuses tasks that aren't siblings", async () => {
     const parent = await createTask({ title: "Parent" });
     const another = await createTask({ title: "Another" });
@@ -903,12 +948,16 @@ describe("reordering tasks", () => {
     expect(mixed.body.error.code).toBe("different_parents");
     const cousins = await order([sub.id, otherSub.id]).expect(400);
     expect(cousins.body.error.code).toBe("different_parents");
+    const afterCousin = await order([sub.id], otherSub.id).expect(400);
+    expect(afterCousin.body.error.code).toBe("different_parents");
   });
 
   it("refuses unknown and repeated tasks, and isn't recorded in the history", async () => {
     const a = await createTask({ title: "A" });
     await order([a.id, 999]).expect(404);
     await order([a.id, a.id]).expect(400);
+    await order([a.id], 999).expect(404);
+    expect((await order([a.id], a.id).expect(400)).body.error.code).toBe("after_itself");
 
     const b = await createTask({ title: "B" });
     await order([a.id, b.id]).expect(204);

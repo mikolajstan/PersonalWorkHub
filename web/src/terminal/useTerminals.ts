@@ -2,6 +2,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { Terminal, type ITheme } from "@xterm/xterm";
 import type {
+  AgentEffort,
   AgentModel,
   TerminalClientMessage,
   TerminalServerMessage,
@@ -28,6 +29,8 @@ export interface OpenOptions {
   folder?: string;
   addDirs?: string[];
   model?: AgentModel;
+  /** The effort a new chat runs at. A task's chat keeps it when it's resumed. */
+  effort?: AgentEffort;
   /** The first message of a new claude chat. */
   prompt?: string;
   /** Trust the folder in claude's settings, so claude doesn't ask. */
@@ -142,6 +145,7 @@ export function useTerminals(container: HTMLDivElement | null, { visible }: { vi
       folder,
       addDirs,
       model,
+      effort,
       prompt,
       trust,
       taskId,
@@ -158,6 +162,7 @@ export function useTerminals(container: HTMLDivElement | null, { visible }: { vi
         ...(folder ? { folder } : {}),
         ...(addDirs?.length ? { addDirs } : {}),
         ...(model ? { model } : {}),
+        ...(effort ? { effort } : {}),
         ...(prompt ? { prompt } : {}),
         ...(trust ? { trust } : {}),
         ...(taskId ? { taskId, ...(newChat ? { newChat } : {}), ...(plan ? { plan } : {}) } : {}),

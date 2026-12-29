@@ -1,5 +1,5 @@
-import { eq } from "drizzle-orm";
-import type { AgentChat } from "@workhub/shared";
+import { desc, eq } from "drizzle-orm";
+import type { AgentChat, AgentEffort } from "@workhub/shared";
 import type { Db, DbOrTx } from "../db";
 import { agentChats, clients, projects, tasks } from "../db/schema";
 import { blankToNull } from "../lib/text";
@@ -11,17 +11,41 @@ import { nowIso } from "../lib/time";
 /** The chat a task was sent to, or null. */
 export function getAgentChat(db: DbOrTx, taskId: number): AgentChat | null {
   const row = db.select().from(agentChats).where(eq(agentChats.taskId, taskId)).get();
-  return row ? { chatId: row.chatId, folder: row.folder, startedAt: row.createdAt } : null;
+  return row
+    ? { chatId: row.chatId, folder: row.folder, effort: row.effort, startedAt: row.createdAt }
+    : null;
 }
 
-/** Keeps the chat a task was sent to. A different chat than before replaces it, new from now. */
-export function rememberAgentChat(db: Db, taskId: number, chatId: string, folder: string): void {
+/** The effort a chat was started with, or null: claude's default, or not a task's chat. */
+export function getChatEffort(db: DbOrTx, chatId: string): AgentEffort | null {
+  const row = db
+    .select({ effort: agentChats.effort })
+    .from(agentChats)
+    .where(eq(agentChats.chatId, chatId))
+    .orderBy(desc(agentChats.id))
+    .get();
+  return row?.effort ?? null;
+}
+
+/**
+ * Keeps the chat a task was sent to, with the effort it started with. A different chat than before
+ * replaces it, new from now.
+ */
+export function rememberAgentChat(
+  db: Db,
+  taskId: number,
+  {
+    chatId,
+    folder,
+    effort = null,
+  }: { chatId: string; folder: string; effort?: AgentEffort | null },
+): void {
   const existing = db.select().from(agentChats).where(eq(agentChats.taskId, taskId)).get();
   if (!existing) {
-    db.insert(agentChats).values({ taskId, chatId, folder }).run();
+    db.insert(agentChats).values({ taskId, chatId, folder, effort }).run();
   } else if (existing.chatId !== chatId) {
     db.update(agentChats)
-      .set({ chatId, folder, createdAt: nowIso(), updatedAt: nowIso() })
+      .set({ chatId, folder, effort, createdAt: nowIso(), updatedAt: nowIso() })
       .where(eq(agentChats.taskId, taskId))
       .run();
   } else {

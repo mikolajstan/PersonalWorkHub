@@ -143,7 +143,7 @@ export function SendForm({
             <Text span ff="monospace">
               {chat.folder}
             </Text>
-            , with the model it ran on before.
+            , with the model {chat.effort && "and effort "}it ran on before.
           </Text>
         ) : (
           <AgentChatFields

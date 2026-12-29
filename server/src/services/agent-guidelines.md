@@ -16,16 +16,18 @@ Work only on a task marked **An agent can do this** in the app (`agentAllowed: t
 
 The app has an MCP server, `work-hub`, with a tool for each thing you'll do on a task. Every chat started in the app's terminal has it, unless it's switched off in the app's Settings. Use the tools rather than calling the API yourself: they answer shorter, and they name you in the history and the log.
 
-| To                                                                     | Tool                         |
-| ---------------------------------------------------------------------- | ---------------------------- |
-| Read a task, with its client's and project's guidelines and passports  | `get_task`                   |
-| Find tasks, or the ones on My day                                      | `list_tasks`, `get_my_day`   |
-| Find a client or project, and read its passport                        | `list_clients`, `get_client` |
-| Add a task or a subtask, e.g. for a bug found                          | `create_task`                |
-| Change its status or other fields                                      | `update_task`                |
-| Write down a plan or findings (the same label again adds to that note) | `add_note`                   |
-| Add checklist steps, tick them                                         | `update_checklist`           |
-| Track your time                                                        | `start_timer`, `stop_timer`  |
+| To                                                                     | Tool                               |
+| ---------------------------------------------------------------------- | ---------------------------------- |
+| Read a task, with its client's and project's guidelines and passports  | `get_task`                         |
+| Find tasks, or the ones on My day                                      | `list_tasks`, `get_my_day`         |
+| Find a client or project, and read its passport                        | `list_clients`, `get_client`       |
+| Add a task or a subtask, e.g. for a bug found                          | `create_task`                      |
+| Change its status or other fields                                      | `update_task`                      |
+| Put tasks in the order to do them, or after another one                | `order_tasks`                      |
+| Add a project, or change one and its passport                          | `create_project`, `update_project` |
+| Write down a plan or findings (the same label again adds to that note) | `add_note`                         |
+| Add checklist steps, tick them                                         | `update_checklist`                 |
+| Track your time                                                        | `start_timer`, `stop_timer`        |
 
 They can't delete anything or change the settings. Tasks have no delete: they're cancelled.
 
@@ -46,6 +48,8 @@ If you don't have the tools, or they don't answer, the API does the same:
 | Read its client, and its project        | `GET /clients/{id}`, `GET /projects/{id}`                                                                                |
 | Add a task, e.g. for a bug found        | `POST /tasks` `{"title": "...", "clientId": 3, "projectId": 7, "notes": [{"label": "Description", "body": "Markdown"}]}` |
 | Add a subtask                           | `POST /tasks` `{"title": "...", "parentId": 12}`                                                                         |
+| Put tasks in the order to do them       | `POST /tasks/order` `{"ids": [12, 15]}`; with `"after": 9`, right after that task                                        |
+| Add a project, or change one            | `POST /projects` `{"clientId": 3, "name": "..."}`, `PATCH /projects/{id}`; sending `passportFields` replaces all of them |
 | Change its status                       | `PATCH /tasks/{id}` `{"status": "in_progress"}`; the statuses' keys are in `GET /task-statuses`                          |
 | Write down a plan or findings           | `POST /tasks/{id}/notes` `{"label": "Plan", "body": "Markdown"}`                                                         |
 | Add to that note later                  | `POST /task-notes/{noteId}/entries` `{"body": "Markdown"}`                                                               |

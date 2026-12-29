@@ -15,6 +15,7 @@ import {
   TASK_PRIORITIES,
 } from "./domain";
 import { StatusCategorySchema } from "./task-statuses";
+import { AgentEffortSchema } from "./terminal";
 import { TimeEntrySchema } from "./time-tracking";
 
 export const TaskStatusSchema = z.string().regex(STATUS_KEY_PATTERN).meta({
@@ -227,6 +228,10 @@ export const AgentChatSchema = z
   .object({
     chatId: z.string().meta({ description: "The claude chat's id, to resume it." }),
     folder: z.string().meta({ description: "The folder the chat runs in." }),
+    effort: AgentEffortSchema.nullable().meta({
+      description:
+        "The effort the chat was started with, and is resumed at. null: claude's default.",
+    }),
     startedAt: TimestampSchema.meta({ description: "When the task was first sent to it." }),
   })
   .meta({
@@ -379,6 +384,10 @@ export const TaskOrderSchema = z
         description:
           "Top-level tasks, or subtasks of one task, in the order they should have among themselves.",
       }),
+    after: IdSchema.nullable().optional().meta({
+      description:
+        "Put them right after this task, a sibling that isn't one of them. The tasks after it move down to make room. Without it, they share out the places they have now.",
+    }),
   })
   .meta({
     id: "TaskOrder",
