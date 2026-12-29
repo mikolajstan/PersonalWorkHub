@@ -10,6 +10,19 @@ How a release is made:
 2. Each release raises the version and adds a section here.
 3. When `develop` is ready, it's merged into `master`.
 
+## 1.16.0 (2026-12-29)
+
+### Added
+
+- **Initialize project** on a client's page, beside _Add project_: say what you want to build, and an agent plans the project with you in the terminal. It asks about everything that isn't clear, leaves the important choices to you, and writes a proposal. Once you approve it, it creates the project with its passport, its folder, and its tasks in the order to do them. It always runs on Opus, at extra effort.
+- **Project setup instructions** in Settings (App tab): what that agent is told. They're the app's built-in text until you change them.
+- **Three more tools for agents:** `create_project`, `update_project` (which keeps the passport details it isn't sent) and `order_tasks`. The projects agents add and change are in the server log.
+- **Tasks can be placed right after another one:** `order_tasks`, and `after` in `POST /api/tasks/order`. The tasks below move down to make room.
+
+### Changed
+
+- **A task's chat keeps the effort it was started with** when it's resumed.
+
 ## 1.15.4 (2026-12-25)
 
 ### Added

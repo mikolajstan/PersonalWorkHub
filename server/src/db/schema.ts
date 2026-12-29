@@ -36,6 +36,7 @@ import {
   TASK_EVENT_TYPES,
   STATUS_CATEGORIES,
   TASK_PRIORITIES,
+  type AgentEffort,
   type TaskChangeField,
   type TaskDateField,
 } from "@workhub/shared";
@@ -314,6 +315,8 @@ export const agentChats = sqliteTable("agent_chats", {
     .references(() => tasks.id, { onDelete: "cascade" }),
   chatId: text("chat_id").notNull(),
   folder: text("folder").notNull(),
+  /** The effort it was started with (claude --effort), given again when it's resumed. */
+  effort: text("effort").$type<AgentEffort>(),
   ...timestamps(),
 });
 
@@ -461,6 +464,8 @@ export const settings = sqliteTable(
     agentGuidelines: text("agent_guidelines"),
     /** What the review's "Summarize with agent" asks (plain text). null: the built-in request. */
     reviewSummaryPrompt: text("review_summary_prompt"),
+    /** What Initialize project tells its agent (Markdown). null: project-setup-prompt.md. */
+    projectSetupPrompt: text("project_setup_prompt"),
     updatedAt: text("updated_at")
       .notNull()
       .default(now)

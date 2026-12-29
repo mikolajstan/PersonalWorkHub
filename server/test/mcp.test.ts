@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp, createTerminalManager } from "../src/app";
 import { loadConfig } from "../src/config";
 import { openDatabase } from "../src/db";
-import { setLogLevel } from "../src/lib/log";
+import { setChangeLogging, setLogLevel } from "../src/lib/log";
 
 const cleanups: (() => unknown)[] = [];
 afterEach(async () => {
@@ -20,12 +20,12 @@ beforeEach(async () => {
 });
 
 /** The app listening on a free port, with an empty database. */
-async function startApp(env: NodeJS.ProcessEnv = {}, logRequests = false) {
+async function startApp(env: NodeJS.ProcessEnv = {}, logRequests = false, logChanges = false) {
   const config = loadConfig({ DATABASE_PATH: ":memory:", DEV_DATABASE_PATH: ":memory:", ...env });
   const { db, sqlite } = openDatabase(config.databasePath);
   const terminal = createTerminalManager(config);
   const changed = vi.spyOn(terminal, "dataChanged");
-  const app = createApp({ db, config, terminal, logRequests, logChanges: false });
+  const app = createApp({ db, config, terminal, logRequests, logChanges });
   const server: Server = await new Promise((resolve) => {
     const started = app.listen(0, "127.0.0.1", () => resolve(started));
   });
@@ -74,10 +74,13 @@ const TOOLS = [
   "get_my_day",
   "create_task",
   "update_task",
+  "order_tasks",
   "add_note",
   "update_checklist",
   "start_timer",
   "stop_timer",
+  "create_project",
+  "update_project",
 ];
 const READS = TOOLS.slice(0, 7);
 
@@ -250,6 +253,172 @@ describe("MCP server", () => {
       }),
     );
     expect(test.changed).toHaveBeenCalledTimes(2);
+  });
+
+  it("creates a project, and changes only what it's sent", async () => {
+    const client = await connect();
+    const acme = await post("/clients", { name: "Acme" });
+    const made = await call(client, "create_project", {
+      clientId: acme.id,
+      name: "Shop",
+      workFolder: "~/work/shop",
+      guidelines: "## Goal\n\nSell more.",
+      passport: [
+        { label: "Repository", value: "github.com/acme/shop" },
+        { label: "Hosting", value: "OVH" },
+      ],
+    });
+    expect(made.data).toEqual({ id: expect.any(Number), name: "Shop", clientId: acme.id });
+    expect(test.changed).toHaveBeenCalled();
+    const id = made.data.id as number;
+    const project = async () => (await api().get(`/api/projects/${id}`).expect(200)).body;
+    expect(await project()).toMatchObject({
+      clientId: acme.id,
+      workFolder: "~/work/shop",
+      guidelines: "## Goal\n\nSell more.",
+      passportFields: [
+        { label: "Repository", value: "github.com/acme/shop" },
+        { label: "Hosting", value: "OVH" },
+      ],
+    });
+
+    // A label that's there changes its line in place, whatever the case; a new one goes last.
+    const changed = await call(client, "update_project", {
+      id,
+      domain: "shop.example",
+      passport: [
+        { label: "repository", value: "gitlab.com/acme/shop" },
+        { label: "Contact", value: "Jo" },
+      ],
+    });
+    const passport = [
+      { label: "Repository", value: "gitlab.com/acme/shop" },
+      { label: "Hosting", value: "OVH" },
+      { label: "Contact", value: "Jo" },
+    ];
+    // The guidelines can be long, so the answer leaves them out.
+    expect(changed.data).toEqual({
+      id,
+      name: "Shop",
+      domain: "shop.example",
+      workFolder: "~/work/shop",
+      passport,
+    });
+    expect(await project()).toMatchObject({
+      guidelines: "## Goal\n\nSell more.",
+      passportFields: passport,
+    });
+
+    await call(client, "update_project", { id, name: "Web shop", domain: null });
+    expect(await project()).toMatchObject({
+      name: "Web shop",
+      domain: null,
+      passportFields: passport,
+    });
+  });
+
+  it("refuses project changes it can't make sense of, and changes nothing", async () => {
+    const client = await connect();
+    const acme = await post("/clients", { name: "Acme" });
+    const twice = [
+      { label: "Hosting", value: "OVH" },
+      { label: "Hosting", value: "Backup host" },
+    ];
+    const shop = await post("/projects", {
+      clientId: acme.id,
+      name: "Shop",
+      passportFields: twice,
+    });
+    const refused = async (name: string, args: Record<string, unknown>) => {
+      const answer = await call(client, name, args);
+      expect(answer.failed).toBe(true);
+      return answer.text;
+    };
+    const update = (args: Record<string, unknown>) =>
+      refused("update_project", { id: shop.id, ...args });
+
+    expect(await refused("create_project", { clientId: 999, name: "X" })).toContain(
+      "client_not_found",
+    );
+    expect(await update({})).toContain("nothing_to_change");
+    expect(await update({ passport: [] })).toContain("nothing_to_change");
+    // Two lines have this label, so it isn't clear which one is meant.
+    expect(await update({ passport: [{ label: "hosting", value: "New" }] })).toContain(
+      "label_repeated: The passport has 2 lines",
+    );
+    expect(
+      await update({
+        name: "Renamed",
+        passport: [
+          { label: "Contact", value: "Jo" },
+          { label: "contact", value: "Al" },
+        ],
+      }),
+    ).toContain("label_repeated");
+    const lines = Array.from({ length: 99 }, (_, i) => ({ label: `Line ${i}`, value: "x" }));
+    expect(await update({ passport: lines })).toContain("too_many_lines");
+    const after = (await api().get(`/api/projects/${shop.id}`).expect(200)).body;
+    expect(after.name).toBe("Shop");
+    expect(after.passportFields).toMatchObject(twice);
+
+    await api().delete(`/api/projects/${shop.id}`).expect(200);
+    expect(await update({ name: "Renamed" })).toContain("project_deleted");
+    expect(await refused("update_project", { id: 999, name: "X" })).toContain("project_not_found");
+  });
+
+  it("puts tasks in order, and says when lists show another one", async () => {
+    const client = await connect();
+    const task = async (title: string, more = {}) =>
+      (await createTask({ title, ...more })).id as number;
+    const [design, build, launch] = [await task("Design"), await task("Build"), await task("Go")];
+    const order = async (args: Record<string, unknown>) =>
+      (await call(client, "order_tasks", args)).data;
+    const listed = async () =>
+      (await call(client, "list_tasks")).data.tasks.map((each: { id: number }) => each.id);
+
+    expect(await order({ ids: [design, build, launch] })).toEqual({
+      order: [design, build, launch],
+    });
+    expect(await listed()).toEqual([design, build, launch]);
+
+    // A step in the middle of the plan, added later.
+    const test = await task("Test");
+    expect(await order({ ids: [test], after: build })).toEqual({ order: [build, test] });
+    expect(await listed()).toEqual([design, build, test, launch]);
+
+    // Lists show a more urgent task first, whatever the order.
+    await call(client, "update_task", { id: launch, priority: "high" });
+    const urgent = await order({ ids: [design, launch] });
+    expect(urgent.order).toEqual([launch, design]);
+    expect(urgent.note).toContain("priorities or due dates differ");
+
+    // Subtasks stay in the order given, whatever their priority.
+    const first = await task("First", { parentId: design, priority: "low" });
+    const second = await task("Second", { parentId: design, priority: "high" });
+    expect(await order({ ids: [first, second] })).toEqual({ order: [first, second] });
+
+    const mixed = await call(client, "order_tasks", { ids: [first, build] });
+    expect(mixed.failed).toBe(true);
+    expect(mixed.text).toContain("different_parents");
+  });
+
+  it("logs the projects it adds and changes, like the API", async () => {
+    test = await startApp({}, false, true);
+    const lines: string[] = [];
+    vi.spyOn(console, "log").mockImplementation((line) => void lines.push(String(line)));
+    cleanups.push(() => {
+      vi.restoreAllMocks();
+      setChangeLogging(false);
+    });
+    const client = await connect();
+    const acme = await post("/clients", { name: "Acme" });
+    const { id } = (await call(client, "create_project", { clientId: acme.id, name: "Shop" })).data;
+    await call(client, "update_project", { id, name: "Web shop", guidelines: "Be quick." });
+    const log = lines.join("\n");
+    expect(log).toContain(`#${id} "Shop": Added (by claude-agent)`);
+    expect(log).toContain(
+      `#${id} "Web shop": Name changed from "Shop" to "Web shop"; Guidelines added (by claude-agent)`,
+    );
   });
 
   it("adds to a note that has the label already", async () => {

@@ -108,10 +108,10 @@ export function taskRoutes(api: ApiContext, { db }: { db: Db }): void {
       tag,
       summary: "Reorder tasks",
       description:
-        "Puts tasks in the given order among themselves: the order set by dragging in the app. Either top-level tasks: lists sort by priority, then due date, then this order, then newest first, so it only changes the order of tasks with the same priority and due date. Or subtasks of one task: their order in its panel and under it in a list. Tasks not sent keep their places. Not recorded in the history, and updatedAt stays.",
+        "Puts tasks in the given order among themselves: the order set by dragging in the app. Either top-level tasks: lists sort by priority, then due date, then this order, then newest first, so it only changes the order of tasks with the same priority and due date. Or subtasks of one task: their order in its panel and under it in a list. Tasks not sent keep their places. With `after`, they go right after that task instead, and the ones below it move down. Not recorded in the history, and updatedAt stays.",
       body: TaskOrderSchema,
       errors: {
-        400: "Invalid input, or the tasks aren't siblings: some top-level and some subtasks, or subtasks of different tasks (different_parents).",
+        400: "Invalid input, the tasks aren't siblings: some top-level and some subtasks, or subtasks of different tasks (different_parents), or `after` is one of them (after_itself).",
         404: "One of the tasks does not exist.",
       },
     },

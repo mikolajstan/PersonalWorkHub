@@ -7,6 +7,7 @@ import { sendError } from "../http/errors";
 import { originCheck } from "../http/host-check";
 import { logWarn } from "../lib/log";
 import { getSettings } from "../services/settings";
+import { registerProjectTools } from "./project-tools";
 import { registerReadTools } from "./read-tools";
 import type { McpDeps } from "./tool-runner";
 import { registerWriteTools } from "./write-tools";
@@ -42,6 +43,7 @@ export function mountMcp(app: express.Express, deps: McpDeps): void {
       const headers = requestInfo?.headers ?? new Headers();
       registerReadTools(server, deps, headers);
       registerWriteTools(server, deps, headers);
+      registerProjectTools(server, deps, headers);
       return server;
     },
     {

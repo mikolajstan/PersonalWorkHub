@@ -1,12 +1,15 @@
-import { Anchor, Badge, Card, Group, Stack, Switch, Text } from "@mantine/core";
+import { Anchor, Badge, Button, Card, Group, Stack, Switch, Text } from "@mantine/core";
+import { IconBrain } from "@tabler/icons-react";
 import { useState } from "react";
 import { Link } from "react-router";
 import { useCreateProject, useProjects } from "../../api/clients";
-import { NameModal } from "../NameModal";
-import { CardTitle } from "./CardTitle";
 import { AddButton } from "../Buttons";
+import { NameModal } from "../NameModal";
+import { useCanSend } from "../tasks/SendToAgent";
+import { CardTitle } from "./CardTitle";
+import { InitializeProjectModal } from "./InitializeProjectModal";
 
-/** A client's projects, with a button to add one. */
+/** A client's projects, with a button to add one, and one to plan it with an agent first. */
 export function ProjectsCard({
   clientId,
   disabled,
@@ -22,6 +25,8 @@ export function ProjectsCard({
   const projects = useProjects({ clientId, includeDeleted: showDeleted });
   const createProject = useCreateProject();
   const [adding, setAdding] = useState(false);
+  const canSend = useCanSend();
+  const [initializing, setInitializing] = useState(false);
 
   return (
     <Card withBorder padding="md">
@@ -66,9 +71,18 @@ export function ProjectsCard({
           </Group>
         ))}
         {!disabled && (
-          <AddButton mt={4} onClick={() => setAdding(true)}>
-            Add project
-          </AddButton>
+          <Group justify="space-between" mt={4}>
+            <AddButton onClick={() => setAdding(true)}>Add project</AddButton>
+            {canSend && (
+              <Button
+                size="xs"
+                leftSection={<IconBrain size={14} />}
+                onClick={() => setInitializing(true)}
+              >
+                Initialize project
+              </Button>
+            )}
+          </Group>
         )}
       </Stack>
       <NameModal
@@ -78,6 +92,13 @@ export function ProjectsCard({
         submitLabel="Add project"
         placeholder="Shop speed-up"
         onSubmit={(name) => createProject.mutateAsync({ clientId, name })}
+      />
+      <InitializeProjectModal
+        // One per client: what you wrote for one isn't in another's.
+        key={clientId}
+        clientId={clientId}
+        opened={initializing}
+        onClose={() => setInitializing(false)}
       />
     </Card>
   );

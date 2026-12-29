@@ -7,7 +7,6 @@ import {
   ProjectListSchema,
   ProjectSchema,
   ProjectUpdateSchema,
-  type Project,
 } from "@workhub/shared";
 import type { Db } from "../db";
 import { defineRoute, type ApiContext } from "../http/route";
@@ -18,18 +17,11 @@ import {
   setProjectDeleted,
   updateProject,
 } from "../services/projects";
-import {
-  logChangeOf,
-  logUpdate,
-  named,
-  PASSPORT_FIELDS,
-  type LoggedField,
-} from "../services/change-log";
+import { logProjectAdded, logProjectUpdate, named } from "../services/change-log";
 import { softDeleteRoutes } from "./soft-delete";
 
 export function projectRoutes(api: ApiContext, { db }: { db: Db }): void {
   const tag = "Projects";
-  const loggedFields: LoggedField<Project>[] = [{ key: "name", label: "Name" }, ...PASSPORT_FIELDS];
 
   defineRoute(
     api,
@@ -66,7 +58,7 @@ export function projectRoutes(api: ApiContext, { db }: { db: Db }): void {
     },
     ({ body }) => {
       const project = createProject(db, body);
-      logChangeOf("project", named(project.id, project.name), "Added");
+      logProjectAdded(project);
       return project;
     },
   );
@@ -101,7 +93,7 @@ export function projectRoutes(api: ApiContext, { db }: { db: Db }): void {
     ({ params, body }) => {
       const before = getProject(db, params.id);
       const project = updateProject(db, params.id, body);
-      logUpdate("project", named(project.id, project.name), before, project, loggedFields);
+      logProjectUpdate(before, project);
       return project;
     },
   );

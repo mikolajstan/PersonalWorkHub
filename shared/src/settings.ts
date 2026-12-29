@@ -75,6 +75,14 @@ const reviewSummaryPrompt = z.string().max(REVIEW_SUMMARY_PROMPT_MAX).meta({
     "What the review's \"Summarize with agent\" asks the agent to write: how to group, what to put in, the language and the format. The range's time entries and notes are added under it every time. Until changed, the app's built-in text.",
 });
 
+/** The longest project setup instructions the app keeps, in characters. */
+export const PROJECT_SETUP_PROMPT_MAX = 20_000;
+
+const projectSetupPrompt = z.string().max(PROJECT_SETUP_PROMPT_MAX).meta({
+  description:
+    "What an agent is told to do when a project is started with Initialize project, in Markdown: what to ask, how to write the proposal, and how to create the project and its tasks. Each one gets a copy, as the Starting prompt of its setup task. Until changed, the app's built-in text.",
+});
+
 export const SettingsSchema = z
   .object({
     stuckAfterDays,
@@ -90,6 +98,10 @@ export const SettingsSchema = z
     reviewSummaryPrompt,
     reviewSummaryPromptDefault: z.boolean().meta({
       description: "Whether reviewSummaryPrompt is the app's built-in text, not changed yet.",
+    }),
+    projectSetupPrompt,
+    projectSetupPromptDefault: z.boolean().meta({
+      description: "Whether projectSetupPrompt is the app's built-in text, not changed yet.",
     }),
     updatedAt: TimestampSchema,
   })
@@ -110,6 +122,10 @@ export const SettingsUpdateSchema = z
     reviewSummaryPrompt: reviewSummaryPrompt.nullable().optional().meta({
       description:
         "New request for the review's summary. null (or an empty text) goes back to the app's built-in text.",
+    }),
+    projectSetupPrompt: projectSetupPrompt.nullable().optional().meta({
+      description:
+        "New project setup instructions, in Markdown. null (or an empty text) goes back to the app's built-in text.",
     }),
   })
   .meta({ id: "SettingsUpdate" });

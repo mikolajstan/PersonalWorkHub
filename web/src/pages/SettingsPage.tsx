@@ -50,6 +50,7 @@ import { LookCard } from "../components/settings/LookCard";
 import { McpCard } from "../components/settings/McpCard";
 import { MorningSummaryCard } from "../components/settings/MorningSummaryCard";
 import { ModulesCard } from "../components/settings/ModulesCard";
+import { ProjectSetupCard } from "../components/settings/ProjectSetupCard";
 import { ReviewSummaryCard } from "../components/settings/ReviewSummaryCard";
 import { ShortcutsCard } from "../components/settings/ShortcutsCard";
 import { TaskStatusesCard } from "../components/settings/TaskStatusesCard";
@@ -123,7 +124,8 @@ export function SettingsPage() {
             <ApiDocsCard />
             <McpCard />
             <ReviewSummaryCard />
-            {/* Last, as it's long. */}
+            {/* Last, as they're long. */}
+            <ProjectSetupCard />
             <AgentGuidelinesCard />
           </Stack>
         </Tabs.Panel>

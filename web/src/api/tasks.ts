@@ -7,23 +7,25 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import type {
-  ChecklistItem,
-  ChecklistItemUpdate,
-  TaskActivityList,
-  TaskActivityQuery,
-  TaskCreate,
-  TaskDetail,
-  TaskList,
-  TaskListQuery,
-  TaskNote,
-  TaskNoteCreate,
-  TaskNoteEntry,
-  TaskNoteUpdate,
-  TaskUpdate,
-  TimeEntry,
-  TimeEntryCreate,
-  TimeEntryUpdate,
+import {
+  STARTING_PROMPT_LABEL,
+  type ChecklistItem,
+  type ChecklistItemUpdate,
+  type Settings,
+  type TaskActivityList,
+  type TaskActivityQuery,
+  type TaskCreate,
+  type TaskDetail,
+  type TaskList,
+  type TaskListQuery,
+  type TaskNote,
+  type TaskNoteCreate,
+  type TaskNoteEntry,
+  type TaskNoteUpdate,
+  type TaskUpdate,
+  type TimeEntry,
+  type TimeEntryCreate,
+  type TimeEntryUpdate,
 } from "@workhub/shared";
 import { queryString } from "../lib/query-string";
 import { api } from "./client";
@@ -82,6 +84,36 @@ export function useTaskActivity(query: TaskActivityQuery) {
 
 export const useCreateTask = () =>
   useApiMutation((body: TaskCreate) => api.post<TaskDetail>("/tasks", body));
+
+/**
+ * Initialize project: the task an agent plans the new project on. What you want to build is its
+ * Description, and the setup instructions from Settings are what the agent is asked to do. The
+ * agent creates the project itself, once you approve its proposal.
+ */
+export const useCreateSetupTask = () =>
+  useApiMutation(
+    async ({
+      clientId,
+      name,
+      description,
+    }: {
+      clientId: number;
+      name: string;
+      description: string;
+    }) => {
+      // The instructions as they are now, which may be newer than what this page loaded.
+      const { projectSetupPrompt } = await api.get<Settings>("/settings");
+      return api.post<TaskDetail>("/tasks", {
+        title: `Initialize project: ${name}`,
+        clientId,
+        agentAllowed: true,
+        notes: [
+          { label: "Description", body: description },
+          { label: STARTING_PROMPT_LABEL, body: projectSetupPrompt },
+        ],
+      } satisfies TaskCreate);
+    },
+  );
 
 export const useUpdateTask = () =>
   useApiMutation(({ id, ...body }: TaskUpdate & { id: number }) =>

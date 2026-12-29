@@ -5,18 +5,20 @@ import {
   secondsBetween,
   TaskCreateSchema,
   TaskNoteCreateSchema,
+  TaskOrderSchema,
   TaskUpdateSchema,
 } from "@workhub/shared";
 import { addChecklistItem, updateChecklistItem } from "../services/checklist";
 import { badRequest, conflict } from "../services/errors";
 import { addNoteEntry, createNote, listTaskNotes } from "../services/notes";
-import { createTask, getTask, updateTask } from "../services/tasks";
+import { createTask, getTask, listedOrder, orderTasks, updateTask } from "../services/tasks";
 import { listTimeEntries, startTimer, stopTimer } from "../services/time-entries";
 import { id, priority, readStatuses, reminderFor, taskId } from "./common";
 import { addTool, type McpDeps } from "./tool-runner";
 import { taskSummary } from "./views";
 
-// The tools that change data. None of them deletes anything or changes settings.
+// The tools that change tasks (a project's are in project-tools.ts). None of them deletes anything
+// or changes settings.
 
 const create = TaskCreateSchema.shape;
 const update = TaskUpdateSchema.shape;
@@ -121,6 +123,36 @@ export function registerWriteTools(server: McpServer, deps: McpDeps, headers: He
       }
       const updated = updateTask(db, task, changes);
       return { ...taskSummary(updated), ...reminderFor(db, updated) };
+    },
+  );
+
+  addTool(
+    server,
+    deps,
+    headers,
+    {
+      name: "order_tasks",
+      title: "Put tasks in order",
+      description:
+        "Put tasks in the order to do them: top-level tasks, or subtasks of one task. It counts among tasks with the same priority and due date, which lists sort by first. New top-level tasks start at the top, newest first; new subtasks at the end.",
+      input: z.strictObject({
+        ids: TaskOrderSchema.shape.ids.describe("The tasks' numbers, first to do first."),
+        after: TaskOrderSchema.shape.after.describe(
+          "Put them right after this task, e.g. to add steps in the middle of a plan. Without it, they share out the places they have now.",
+        ),
+      }),
+      writes: { idempotent: true },
+    },
+    ({ ids, after }) => {
+      orderTasks(db, { ids, after });
+      const asked = after == null ? ids : [after, ...ids];
+      const order = listedOrder(db, asked);
+      return {
+        order,
+        note: order.every((task, index) => task === asked[index])
+          ? null
+          : "Lists show them in this order, not the one you sent: their priorities or due dates differ, and those come first.",
+      };
     },
   );
 

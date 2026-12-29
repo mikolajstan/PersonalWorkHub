@@ -115,6 +115,11 @@ export const AGENT_MODELS = ["opus", "sonnet", "haiku"] as const;
 export const AgentModelSchema = z.enum(AGENT_MODELS);
 export type AgentModel = z.infer<typeof AgentModelSchema>;
 
+/** How much a claude chat thinks before it answers, as claude's `--effort` knows it. */
+export const AGENT_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
+export const AgentEffortSchema = z.enum(AGENT_EFFORTS);
+export type AgentEffort = z.infer<typeof AgentEffortSchema>;
+
 /** What the browser sends over the WebSocket. */
 export const TerminalClientMessageSchema = z.discriminatedUnion("type", [
   /**
@@ -133,6 +138,11 @@ export const TerminalClientMessageSchema = z.discriminatedUnion("type", [
     addDirs: z.array(folderPath).max(20).optional(),
     /** The model a new claude chat starts with (`claude --model`). Without it, claude's default. */
     model: AgentModelSchema.optional(),
+    /**
+     * The effort a new claude chat runs at (`claude --effort`). Without it, claude's default. A
+     * task keeps it with its chat, and the chat is resumed at it: claude forgets it when it ends.
+     */
+    effort: AgentEffortSchema.optional(),
     /** The first message of a new claude chat. Not used with `resume` or with tasks. */
     prompt: z.string().trim().max(TERMINAL_PROMPT_MAX).optional(),
     /**

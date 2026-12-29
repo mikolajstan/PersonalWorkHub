@@ -356,6 +356,120 @@ test("a task is sent to an agent with a starting prompt", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test("a new project is planned with an agent, from its client's page", async ({ page }) => {
+  const errors = watchForErrors(page);
+  const clientId = await addClient(page, "Smoke: planned client");
+  const otherClientId = await addClient(page, "Smoke: another client");
+
+  // No real terminal: the page is told whether one can run, and the socket's messages are collected.
+  let enabled = true;
+  await page.route("**/api/terminal", (route) =>
+    route.fulfill({
+      json: {
+        enabled,
+        available: true,
+        unavailableReason: null,
+        running: 0,
+        folder: "/tmp/workhub",
+        command: "claude",
+        chats: true,
+      },
+    }),
+  );
+  const sent: Record<string, unknown>[] = [];
+  await page.routeWebSocket("**/api/terminal", (socket) => {
+    socket.onMessage((message) =>
+      sent.push(JSON.parse(String(message)) as Record<string, unknown>),
+    );
+    socket.send(JSON.stringify({ type: "sessions", sessions: [] }));
+  });
+
+  // From one client's page straight to another's, as the search bar goes.
+  await page.goto(`/clients/${otherClientId}`);
+  await expect(page.getByLabel("Client name")).toHaveValue("Smoke: another client");
+  await page.evaluate((path) => {
+    history.pushState(null, "", path);
+    dispatchEvent(new PopStateEvent("popstate"));
+  }, `/clients/${clientId}`);
+  await expect(page.getByLabel("Client name")).toHaveValue("Smoke: planned client");
+  const open = page.getByRole("button", { name: "Initialize project", exact: true });
+  const popup = page.getByRole("dialog", { name: "Initialize project" });
+  const name = popup.getByLabel("Name");
+  const description = popup.getByLabel("Description");
+  await open.click();
+  // It needs both.
+  await name.fill("Smoke shop");
+  await expect(popup.getByRole("button", { name: "Start planning" })).toBeDisabled();
+  await description.fill("A shop for socks.\n\nWith a blog.");
+  await expect(popup.getByRole("button", { name: "Start planning" })).toBeEnabled();
+
+  // Closed by mistake, it still has what was typed.
+  await popup.getByRole("button", { name: "Cancel" }).click();
+  await expect(popup).toBeHidden();
+  await open.click();
+  await expect(name).toHaveValue("Smoke shop");
+  await expect(description).toHaveValue("A shop for socks.\n\nWith a blog.");
+
+  // The instructions are the ones in Settings at that moment, not when the page was opened.
+  const change = (projectSetupPrompt: string | null) =>
+    page.request.patch("/api/settings", { data: { projectSetupPrompt } });
+  try {
+    await change("Ask me three things.");
+    await description.press("Control+Enter");
+    await expect(popup).toBeHidden();
+  } finally {
+    await change(null);
+  }
+
+  // The chat is asked for with the best model and extra effort, on a task that has it all.
+  await expect.poll(() => sent.filter((message) => message.type === "open")).toHaveLength(1);
+  const message = sent.find((each) => each.type === "open")!;
+  expect(message).toMatchObject({ model: "opus", effort: "xhigh" });
+  const task = (await (await page.request.get(`/api/tasks/${message.taskId}`)).json()) as {
+    title: string;
+    clientId: number;
+    agentAllowed: boolean;
+    notes: { label: string; entries: { body: string }[] }[];
+  };
+  expect(task).toMatchObject({
+    title: "Initialize project: Smoke shop",
+    clientId,
+    agentAllowed: true,
+  });
+  expect(task.notes.map((note) => [note.label, note.entries[0]?.body])).toEqual([
+    ["Description", "A shop for socks.\n\nWith a blog."],
+    ["Starting prompt", "Ask me three things."],
+  ]);
+
+  // Sent, so the pop-up starts empty the next time.
+  const terminal = page.getByRole("dialog", { name: "Terminal" });
+  await terminal.getByRole("button", { name: "Hide the terminal" }).click();
+  await open.click();
+  await expect(name).toHaveValue("");
+  await expect(description).toHaveValue("");
+  await name.fill("For this client only");
+  await popup.getByRole("button", { name: "Cancel" }).click();
+
+  // Back on the other client's page, that isn't there.
+  await page.goBack();
+  await expect(page.getByLabel("Client name")).toHaveValue("Smoke: another client");
+  await open.click();
+  await expect(name).toHaveValue("");
+
+  // With the terminal off there's no agent to plan with.
+  enabled = false;
+  await page.goto(`/clients/${clientId}`);
+  await expect(page.getByRole("button", { name: "Add project" })).toBeVisible();
+  await expect(open).toHaveCount(0);
+
+  // What the agent is told is in Settings, the app's own text until it's changed.
+  await page.goto("/settings?tab=app");
+  const card = page.getByTestId("project-setup-card");
+  await expect(card.getByText("Built-in", { exact: true })).toBeVisible();
+  await expect(card.getByRole("heading", { name: "Ask first" })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test("the terminal's own window takes a task once, and a new chat takes a prompt", async ({
   page,
   context,

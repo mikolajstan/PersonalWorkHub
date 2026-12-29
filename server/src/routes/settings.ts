@@ -36,6 +36,12 @@ export function settingsRoutes(
       label: "Built-in review summary request",
       format: (builtIn) => (builtIn ? "in use" : "not in use"),
     },
+    { key: "projectSetupPrompt", label: "Project setup instructions", long: true },
+    {
+      key: "projectSetupPromptDefault",
+      label: "Built-in project setup instructions",
+      format: (builtIn) => (builtIn ? "in use" : "not in use"),
+    },
   ];
 
   defineRoute(

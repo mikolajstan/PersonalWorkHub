@@ -81,44 +81,40 @@ describe("settings", () => {
     }
   });
 
-  it("start with the built-in review summary request, and keep yours until you go back", async () => {
-    const start = (await api().get("/api/settings").expect(200)).body;
-    expect(start.reviewSummaryPromptDefault).toBe(true);
-    expect(start.reviewSummaryPrompt).toContain("Always name a task by its title");
+  describe.each([
+    { setting: "reviewSummaryPrompt", says: "Always name a task by its title", max: 10_000 },
+    { setting: "projectSetupPrompt", says: "Don't assume anything", max: 20_000 },
+  ])("$setting", ({ setting, says, max }) => {
+    const isDefault = `${setting}Default`;
+    const change = (text: string | null) =>
+      api()
+        .patch("/api/settings")
+        .send({ [setting]: text });
 
-    const mine = "Write three lines per client.";
-    const changed = await api()
-      .patch("/api/settings")
-      .send({ reviewSummaryPrompt: `  ${mine}\n\n` })
-      .expect(200);
-    expect(changed.body).toMatchObject({
-      reviewSummaryPrompt: mine,
-      reviewSummaryPromptDefault: false,
+    it("is the built-in text until you change it, and again when you go back", async () => {
+      const start = (await api().get("/api/settings").expect(200)).body;
+      expect(start[isDefault]).toBe(true);
+      expect(start[setting]).toContain(says);
+
+      const mine = "Write three lines per client.";
+      const changed = await change(`  ${mine}\n\n`).expect(200);
+      expect(changed.body).toMatchObject({ [setting]: mine, [isDefault]: false });
+      // Another setting changes, the text stays; the agent guidelines are a separate setting.
+      const other = await api().patch("/api/settings").send({ stuckAfterDays: 9 }).expect(200);
+      expect(other.body).toMatchObject({ [setting]: mine, agentGuidelinesDefault: true });
+
+      // null, an empty text, or the built-in text itself: the built-in text again.
+      for (const text of [null, "   ", start[setting]]) {
+        await change(mine).expect(200);
+        const back = await change(text).expect(200);
+        expect(back.body).toMatchObject({ [setting]: start[setting], [isDefault]: true });
+      }
     });
-    // Another setting changes, the request stays; the agent guidelines are a separate setting.
-    const other = await api().patch("/api/settings").send({ stuckAfterDays: 9 }).expect(200);
-    expect(other.body).toMatchObject({
-      reviewSummaryPrompt: mine,
-      agentGuidelinesDefault: true,
+
+    it("is refused when it's too long", async () => {
+      const res = await change("x".repeat(max + 1)).expect(400);
+      expect(res.body.error.code).toBe("validation_failed");
     });
-
-    // null, an empty text, or the built-in text itself: the built-in text again.
-    for (const reviewSummaryPrompt of [null, "   ", start.reviewSummaryPrompt]) {
-      await api().patch("/api/settings").send({ reviewSummaryPrompt: mine }).expect(200);
-      const back = await api().patch("/api/settings").send({ reviewSummaryPrompt }).expect(200);
-      expect(back.body).toMatchObject({
-        reviewSummaryPrompt: start.reviewSummaryPrompt,
-        reviewSummaryPromptDefault: true,
-      });
-    }
-  });
-
-  it("refuse a review summary request that is too long", async () => {
-    const res = await api()
-      .patch("/api/settings")
-      .send({ reviewSummaryPrompt: "x".repeat(10_001) })
-      .expect(400);
-    expect(res.body.error.code).toBe("validation_failed");
   });
 
   it("count guidelines saved before the built-in text caught up with them as the built-in text", async () => {
